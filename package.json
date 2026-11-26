@@ -2,7 +2,9 @@
   "name": "tyranny-rise-to-power",
   "private": true,
   "scripts": {
-    "test": "node --test tests/*.test.cjs"
+    "test": "node --test tests/*.test.cjs",
+    "dev:test": "node tools/dev-test-server.cjs",
+    "dev:test:lan": "node tools/dev-test-server.cjs --lan"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.0"

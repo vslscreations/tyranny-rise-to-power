@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>iMap MoneyTree isolated UI preview</title>
+  <link rel="stylesheet" href="../../imap/imap-encounter.css">
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #080b12; color: #f2ecdd; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 18px; }
+    .shell { position: relative; width: min(100%, 900px); min-height: min(760px, calc(100dvh - 36px)); overflow: hidden; border: 1px solid #293142; border-radius: 22px; background: radial-gradient(ellipse at 50% 20%, #20283a, #0d1119 72%); }
+    .top { position: relative; z-index: 45; padding: 18px; display: grid; gap: 10px; }
+    .title { margin: 0; font-size: 1.1rem; }
+    .notice { margin: 0; max-width: 680px; color: #bbc5d6; font-size: .85rem; line-height: 1.45; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+    .controls button { min-height: 40px; padding: 8px 12px; border: 1px solid #566077; border-radius: 10px; background: #171d29; color: inherit; font: inherit; }
+    .status { padding: 8px 12px; border-radius: 10px; background: #101723; color: #a9c6ff; font-size: .8rem; }
+    .frame { position: absolute; inset: 0; }
+    .imap-enc { position: absolute; }
+    @media (max-width: 699px) {
+      body { padding: 0; }
+      .shell { width: 100%; min-height: 100dvh; border: 0; border-radius: 0; }
+      .top { padding: 12px; }
+      .notice { font-size: .78rem; }
+      .controls button { flex: 1 1 44%; }
+    }
+  </style>
+  <script src="../../imap/imap-encounter.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <h1 class="title">MoneyTree encounter · isolated UI preview</h1>
+      <p class="notice">Uses the production encounter controller and renderer with an in-memory RPC stub. No Supabase client, credentials, or network requests are used. Controls simulate server validation failure, a lost response/replay, refresh recovery, and success.</p>
+      <div class="controls" aria-label="Test scenarios">
+        <button id="validation">Simulate validation / cooldown rejection</button>
+        <button id="lost">Simulate committed response lost</button>
+        <button id="refresh">Refresh encounter state</button>
+        <button id="reset">Reset preview</button>
+      </div>
+      <output id="status" class="status" aria-live="polite">Mock state: encounter open · walking blocked</output>
+    </header>
+    <div id="frame" class="frame"></div>
+  </main>
+<script>
+(() => {
+  const user = 'isolated-preview-citizen';
+  const encId = 'isolated-preview-encounter';
+  const storeKey = 'imap-moneytree-ui-preview-server-state';
+  const status = document.querySelector('#status');
+  const frame = document.querySelector('#frame');
+  let rejectNext = false;
+  let loseNext = false;
+  let requestNo = 0;
+  let fallback = new Map();
+  let server = { status: 'open', last: null };
+  try { server = JSON.parse(localStorage.getItem(storeKey) || 'null') || server; } catch {}
+  const persist = () => { try { localStorage.setItem(storeKey, JSON.stringify(server)); } catch {} };
+  const storage = {
+    getItem(key) { try { return localStorage.getItem(key); } catch { return fallback.get(key) ?? null; } },
+    setItem(key, value) { try { localStorage.setItem(key, value); } catch { fallback.set(key, value); } },
+    removeItem(key) { try { localStorage.removeItem(key); } catch { fallback.delete(key); } },
+  };
+  const openEncounter = () => ({ id: encId, status: 'open', category: 'moneytree', kind: 'moneytree', title: 'A question for your walk', body: 'How can public institutions earn and preserve the trust of the people they serve?', discussion_id: 'isolated-preview-discussion', choices: [{ key: 'challenge', label: 'Submit a response' }] });
+  const rpc = async (name, args) => {
+    if (name === 'imap_get_encounter') return { data: { open: server.status === 'open' ? openEncounter() : null, last: server.last }, error: null };
+    if (name !== 'submit_imap_moneytree_encounter_contribution') return { data: null, error: { message: `Unexpected RPC in isolated preview: ${name}` } };
+    if (rejectNext) { rejectNext = false; return { data: null, error: { code: '23514', message: 'validation or contribution cooldown rejected' } }; }
+    if (server.last?.resolve_request_id === args.p_submission_request_id) return { data: { result: 'replayed', encounter: server.last, state: { can_step: true } }, error: null };
+    if (server.status !== 'open') return { data: { result: 'already_resolved', encounter: server.last, state: { can_step: true } }, error: null };
+    server.status = 'resolved';
+    server.last = { ...openEncounter(), status: 'resolved', resolve_request_id: args.p_submission_request_id, choice_key: 'challenge', outcome: { result_text: 'Your response passed automatic validation. Walking is unlocked; moderation still controls payment.', payable: false, simulated: true, simulated_money: 0, simulated_xp: 0 } };
+    persist();
+    if (loseNext) { loseNext = false; return { data: null, error: { message: 'simulated response lost after commit' } }; }
+    return { data: { result: 'resolved', encounter: server.last, state: { can_step: true } }, error: null };
+  };
+  const view = window.TyrannyIMapEncounter.createEncounterView({ document, container: frame, onMoneyTreeDraft: (value) => controller.setMoneyTreeDraft(value, false), onMoneyTreeSubmit: (value) => controller.submitMoneyTree(value), onContinue: () => { controller.acknowledge(); paint(); }, onPhone: () => { status.textContent = 'Return-to-phone action received (preview host remains visible).'; } });
+  const controller = window.TyrannyIMapEncounter.createEncounterController({ rpc, storage, uuid: () => `preview-request-${++requestNo}`, onChange: paint });
+  function paint() {
+    const state = controller.view();
+    view.render(state);
+    status.textContent = state.phase === 'outcome' ? 'Mock state: validated · walking unlocked immediately · no payment' : `Mock state: ${state.phase}${state.encounter?.status === 'open' ? ' · walking blocked' : ''}`;
+  }
+  document.querySelector('#validation').addEventListener('click', () => { rejectNext = true; status.textContent = 'Next submit will return a server validation/cooldown rejection.'; });
+  document.querySelector('#lost').addEventListener('click', () => { loseNext = true; status.textContent = 'Next submit commits in the mock, loses its response, and retries the same request id.'; });
+  document.querySelector('#refresh').addEventListener('click', () => { void controller.start(user); });
+  document.querySelector('#reset').addEventListener('click', () => { server = { status: 'open', last: null }; persist(); storage.removeItem(`tyranny_imap_pending_resolve:${user}`); controller.acknowledge(); void controller.start(user); });
+  void controller.start(user);
+})();
+</script>
+</body>
+</html>

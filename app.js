@@ -190,6 +190,12 @@ const profileState = {
 };
 
 const appCatalog = {
+  imap: {
+    name: 'iMap',
+    icon: './images/icons/imap.svg',
+    color: '#f5c451',
+    unread: 0,
+  },
   social: {
     name: 'FakeBook',
     icon: './images/icons/socialmedia.webp',
@@ -12281,7 +12287,12 @@ function openCreatorNotificationTarget(item) {
   openApp('moderator');
 }
 
-function openApp(appId, mode = 'normal') {
+function openApp(appId, mode = 'normal', options = {}) {
+  if (appId === 'imap') {
+    imapReturnNav()?.clear();
+    window.TyrannyIMap?.open();
+    return;
+  }
   if (appId !== 'moderator') window.TyrannyActivityCenter?.deactivate();
   window.TyrannyCreatorNotifications?.close(false);
   if (appId !== 'social') cleanupSocialChatRealtime();
@@ -12308,11 +12319,42 @@ function openApp(appId, mode = 'normal') {
   lockScreen.classList.add('hidden');
   notificationCenter.classList.add('hidden');
   floatingHome.style.display = 'grid';
+  imapReturnNav()?.noteAppOpened(appId, options?.source);
   lockVisible = false;
   window.TyrannyNotifications?.render();
 }
 
+// iMap building navigation (Phase 2E). One shared "Return to iMap" button beside the floating Home
+// button, shown only while an app visit that started from an iMap building lasts. All rules live in
+// imap/imap-return.js; openApp(), returnHome() and sign-out are the only call sites.
+let imapReturnNavInstance = null;
+function imapReturnNav() {
+  if (imapReturnNavInstance || !window.TyrannyIMapReturnNav) return imapReturnNavInstance;
+  let button = document.getElementById('floatingIMapReturn');
+  if (!button) {
+    button = document.createElement('button');
+    button.id = 'floatingIMapReturn';
+    button.type = 'button';
+    button.className = 'imap-return-btn';
+    button.hidden = true;
+    button.setAttribute('aria-label', 'Return to iMap');
+    button.innerHTML = '<span aria-hidden="true">&#x1F5FA;&#xFE0E;</span><small>iMap</small>';
+    button.addEventListener('click', () => { imapReturnNav()?.returnToIMap(); });
+    floatingHome.insertAdjacentElement('afterend', button);
+  }
+  imapReturnNavInstance = window.TyrannyIMapReturnNav.createReturnNav({
+    currentUser: () => profileState.citizen?.auth_user_id ?? null,
+    showButton: () => { button.hidden = false; },
+    hideButton: () => { button.hidden = true; },
+    closeApps: () => returnHome(),
+    openIMap: () => window.TyrannyIMap?.open(),
+  });
+  window.TyrannyIMapReturn = imapReturnNavInstance;
+  return imapReturnNavInstance;
+}
+
 function returnHome() {
+  imapReturnNav()?.clear();
   window.TyrannyActivityCenter?.deactivate();
   cleanupSocialChatRealtime();
   document.querySelectorAll('.app-window').forEach((windowNode) => {
@@ -13028,6 +13070,8 @@ function initializeAuthUi() {
       }
 
       if (event === 'SIGNED_OUT') {
+        imapReturnNav()?.clear();
+        window.TyrannyIMap?.close();
         window.TyrannyLeveling?.reset();
         window.TyrannyActivityCenter?.reset();
         window.TyrannyCreatorNotifications?.stop();
