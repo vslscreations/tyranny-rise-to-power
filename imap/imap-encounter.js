@@ -323,6 +323,26 @@
     }
 
     function simulatedBlock(outcome, e) {
+      const rewards = root.TyrannyIMapRewards;
+      if (e.kind === 'moneytree') {
+        const box = el('div', 'imap-enc-sim');
+        box.setAttribute('data-imap-enc', 'reward');
+        if (outcome?.payable === true && outcome?.simulated === false) {
+          box.appendChild(el('strong', null, 'Pending moderator review'));
+          box.appendChild(el('span', null, 'Approval pays the canonical MoneyTree $10 + 5 XP reward. No iMap bonus is added.'));
+        } else {
+          box.appendChild(el('span', null, 'This simulated encounter does not pay money or XP.'));
+        }
+        return box;
+      }
+      if (rewards?.isRealReward?.(outcome)) {
+        const described = rewards.describeEncounterReward(outcome, e);
+        const box = el('div', 'imap-enc-sim');
+        box.setAttribute('data-imap-enc', 'reward');
+        if (described.headline) box.appendChild(el('strong', null, described.headline));
+        box.appendChild(el('span', null, described.detail));
+        return box;
+      }
       const money = Number(outcome?.simulated_money) || 0;
       const xp = Number(outcome?.simulated_xp) || 0;
       const box = el('div', 'imap-enc-sim');

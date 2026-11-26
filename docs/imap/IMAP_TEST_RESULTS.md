@@ -1,5 +1,18 @@
 # iMap Test Results
 
+## 2026-12-01 — Phase 5B MoneyTree compatibility and reward UI (local only)
+
+| Check | Result |
+|---|---|
+| Full project regression `npm test` | **230/230 passed**, 0 failures/cancellations/skips (fresh run on the final synchronized local worktree, including Phase 5C migrations 0010 and 0011) |
+| Phase 4 + Phase 5B focused PGlite regressions | Passed: canonical payable MoneyTree approval credits exactly $10 + 5 XP; rejection pays neither; encounter created while off stays permanently simulated; emergency stop permanently withholds pending contributions; no iMap MoneyTree ledger/bonus; duplicate moderation refused; ordinary MoneyTree remains payable with iMap payouts off; automatic unlock and no re-lock preserved |
+| Realtime and account updates | Canonical cash emits private `balance_changed`; XP awards emit `xp_changed`. Database test asserts both signals; existing `live-balance.test.cjs` and leveling tests pass in the full suite. |
+| Reward helper integration | `index.html` loads `imap-rewards.js` before the encounter view. Helper only renders server-settled reward blocks; MoneyTree shows pending moderation and the canonical reward, never immediate payment. Static integration check passed. |
+| Isolated browser UI preview | Local file preview at 390×844, in-memory RPC only and no Supabase/network/credentials: MoneyTree submit showed immediate walking unlock plus “Pending moderator review” and canonical $10 + 5 XP/no-iMap-bonus text. A synthetic server-settled trivia outcome rendered “High reward: $15.00 · +3 XP” through the helper. |
+| True multi-connection Phase 5B harness | **Not run:** missing `pg` initially; the documented temporary dependency install warned `ENOSPC` and did not install the macOS embedded-Postgres binary. The harness then stopped before starting PostgreSQL or opening any connection. The full PGlite suite still passed afterward. |
+| Remote/prod operations | **None:** no Supabase access, migration application, remote setting change, payout enablement, push or deployment. Payouts remain disabled by default. |
+| Not tested | Authenticated full-app UI against TEST; real-PostgreSQL concurrency for the new Phase 4/5B migration; remote rollback-only test. The local concurrency harness requires disk space and its platform binary; remote tests require separate owner approval. |
+
 ## 2026-11-25 — Phase 3D.3 full content library on TEST (Claude, Session 22)
 Target confirmed as `lbudrtbplhztjsazbito` before any database operation. Production was not accessed. Questions, answers and outcomes are kept in the private repository and not reproduced here.
 
@@ -416,3 +429,84 @@ Target was verified as TEST project `lbudrtbplhztjsazbito` before each database 
 ### Remaining TEST action
 - Authenticated full-app browser playtest is still pending. The app opened in the integrated browser with the TEST banner/title, but that browser could not reach the local one-use session bridge, and no password/token was sent through browser-tool arguments. Use an owner-controlled TEST session at `http://localhost:8787` to verify the encounter UI, validation feedback, refresh recovery, phone return, and ordinary MoneyTree surfaces. Do not use production Pages.
 - The temporary test account passwords were deliberately random, memory-only, and discarded. Create a fresh owner-controlled TEST login or use a secure owner-managed credential reset; never recover or publish credentials from logs.
+
+## 2026-11-26 — Phase 5B reward infrastructure (Claude)
+### Automated (local)
+- `node --test tests/imap-rewards-database.test.cjs` (PGlite; TEST-like schema + Copilot 0053–0055 unchanged + both Phase 5B migrations): **22 pass, 0 fail**. Covers:
+  - Defaults and locks; browser/service grants; balance-guard forgery.
+  - Payouts off (no pay, laps unpaid); encounters created before activation never paid; admin switch audit/replay.
+  - Correct trivia pays once with replay/`already_resolved`; incorrect trivia; every moral tier; rare exceptional; level-up cash once.
+  - Emergency stop → `withheld`; settlement immutability and forgery; fixture and unmapped content; disabled XP rule.
+  - Laps $20 + 5 XP ×2 with daily limit and replay; insert-only ledger/tier map; MoneyTree encounter (no iMap bonus); citizen-deletion cascade; compatibility no-op.
+  - Production-like lap audit variant.
+- `node --test tests/imap-rewards.test.cjs`: **6 pass, 0 fail**.
+- `node tests/manual/imap-rewards-concurrency.cjs` (embedded PostgreSQL 17, 12 parallel connections): **6/6** in each of 3 consecutive runs. Covers:
+  - 12 parallel resolutions with different request IDs: one payment.
+  - 12 parallel retries of the same request: one payment, identical outcomes.
+  - Parallel lap-completing steps: one move, one lap payment.
+  - Cross-citizen settlement + concurrent XP awards: no deadlock, no lost update, level-up once.
+  - Emergency stop racing resolution: paid or withheld, never partial.
+  - Ledger/XP reconciliation.
+### TEST (lbudrtbplhztjsazbito), rollback-only
+- One batch: compatibility migration + settlement migration + tier map loader + `supabase/tests/imap_phase5b_rollback_behavior.sql`, ending in a forced exception. Migrations applied cleanly over live TEST schema (including Copilot's deployed Phase 4).
+- Tier map:
+  - 814 rows; trivia tiers common 102 / moderate 136 / high 102.
+  - 0 approved encounters or choices without tiers.
+  - Library key/choice hashes matched.
+  - Tier-map fingerprint `504157fc…` equals the private full SQL path.
+- Payouts off: a real moral encounter stayed simulated, with no reward block, no balance change and no ledger rows.
+- Payouts on: 6 real library encounters settled:
+  - Results: trivia moderate $6/2 XP, moral high $15/3 XP, trivia incorrect $0, trivia common $3/1 XP, and two moral no-reward-tier.
+  - In every case the outcome matched the ledger, balance and XP deltas were exact, there was one ledger row each, and replay and second submission did not pay.
+- Lap: $20 + 5 XP, `reward_status` `paid`.
+- Emergency stop: the next encounter was `simulated_never_payable`.
+- Other citizens: balance delta 0, laps unchanged.
+- Installed function fingerprint matched the local reference (`a6ccaa05…`).
+- Post-check: no reward tables, the original settlement CHECK and the original balance guard; nothing persisted.
+### Not yet tested
+- Authenticated full-app browser display of real rewards (frontend wiring deferred until Phase 4 closes).
+- Applied (committed) TEST deployment and owner playtest with payouts enabled.
+## 2026-11-26 — Phase 5C financial settlement (Claude, local only)
+- **`node --test tests/imap-financial-settlement-database.test.cjs`** (PGlite; Copilot's 0053–0055 and `20261201000002` unchanged, plus 5B and `20261201000010`; financial/crime enabled only in the disposable database): **18 pass, 0 fail**. Covers:
+  - Locked configuration; `unresolved` rounding default; Petty Crime as the only class.
+  - All 10,000 rolls mapping exactly to 4000/3000/2000/1000 (crime) and 1000/3000/2000/2000/2000 (investment).
+  - Per-stake EV for $1–$100 per rounding option: exact cents 95.00% for all stakes; floor 70–95%; half-up 95–120%; half-even 93.33–100%.
+  - Stake rule at 13 balances.
+  - Effect-map guards.
+  - Payouts off: crime, investment and moral-loss encounters stay simulated with no money moved.
+  - Every moral tier at seven balances.
+  - Every crime outcome at $0, $10, $100, $500, $1,000, $5,000, $10,000 and $100,000.
+  - Rounding and cap thresholds (for example $1,234.56 → $24 / $61 / $100; $999.99 → $99; $4,999.99 → $99; $5,000 → $100).
+  - Investments: withheld while rounding is unresolved; every outcome at $1,000, $35 (odd $3 stake → $4.50), $5 (minimum $1) and $100,000 (cap $100); below-minimum; decline.
+  - One-open enforcement with full rollback; duplicate requests.
+  - Emergency stop: withheld, no loss.
+  - The negative-balance guard; browser and service access denied.
+  - Summary net, and unchanged 5B gains, walking, stale and replay behavior.
+- **`node --test tests/imap-rewards.test.cjs`:** 8/8, including Copilot's UI-wiring test.
+- **`node tests/manual/imap-financial-concurrency.cjs`** (embedded PostgreSQL 17, separate connections): **6/6** in each of 2 runs. Covers:
+  - Crime racing an overdraft-guarded purchase, serialized with no negative balance (8 rounds).
+  - 12 parallel investment acceptances: one settlement.
+  - 12 parallel retries of one crime request: one loss.
+  - Emergency stop racing crime and investment: settled or withheld, never partial.
+  - 100,000-draw CSPRNG chi-square (crime 1.87–3.07; investment 2.34–3.24; thresholds 16.27 / 18.47).
+  - Ledger reconciliation.
+- **`node tests/manual/imap-rewards-concurrency.cjs`** (5B, now with Copilot's bridge): 6/6 in each of 2 runs.
+- **Combined regression, `node --test tests/*.test.cjs`** (23 files, current repository including Copilot's integration and Phase 5C): **227 tests, 227 pass, 0 fail, 0 cancelled, 0 skipped**.
+- Not run: TEST database verification for 5C (no remote access in this assignment).
+
+## 2026-11-26 — Phase 5C final rules and private content (Claude, local only)
+Migration `20261201000011_imap_phase5c_final_settlement.sql` (forward-only; `…010` unchanged).
+- **`tests/imap-financial-settlement-database.test.cjs`** (PGlite, rewritten for the final rules): **21 pass, 0 fail**. Covers:
+  - Locked configuration (`randomized_dollar`, $10 minimum balance, config version 3).
+  - Every stake $1–$100: exact expected return 95.00% under randomized rounding; coin drawn only for fractional returns.
+  - Eligibility below, at and above $10 ($9.99 / $10 / $10.01 …); quote recorded at offer; quote vs confirmation when the balance rises or falls (never charges more than quoted; below $10 at settlement → no payment or loss).
+  - Every outcome × coin; persisted rounding; retries return the stored outcome with no new draw.
+  - Profit-XP thresholds ($1, $5, $6, $15, $16, $49, $50+); break-even, negative and declined → 0 XP; level-up cash in the same settlement.
+  - Petty Crime at all balances; avoidance +1 XP; a losing outcome that rounds to $0 → no XP; $100 cap.
+  - Moral loss tiers and limits; emergency stop (gains, losses, laps, XP forfeited); replay and duplicates; cross-session signals; content guards; simulated exclusion; unauthorized access; walking regression.
+- **`tests/imap-rewards.test.cjs`:** 8/8.
+- **`tests/manual/imap-financial-concurrency.cjs`** (embedded PostgreSQL 17): **8/8** in each of 3 runs. Adds investment racing a purchase (stake revalidated, never above the quote) and a 200,000-draw rounding check (coin χ² 3.92; mean gross/stake 0.9519). Distributions χ² 9.55 (crime) within thresholds.
+- **Other real-PostgreSQL suites:** rewards 6/6, encounters 8/8, walking 7/7.
+- **Combined regression `node --test tests/*.test.cjs`** (23 files): **230 tests, 230 pass, 0 fail, 0 cancelled**.
+- **Private content (private repository, `scripts/verify_import_sql.cjs`, PGlite with every migration through `…011`):** 13/13 — new batches import on top of the 25 original files; all version-1 rows, choices and tiers byte-identical; second full run changes nothing; the original tier file refuses to re-run after version 2 publication; complete tier/effect mappings; 60 financial (one investment, ≥1 decline, no tiered cash); 40 crime (all Petty, 82 choices); 22 moral version 2 with 25 loss choices; no effects on trivia/rare; no duplicate titles among new content; categories still disabled; a tampered mapping is refused. Regenerating the SQL is byte-identical. Private tool tests 14/14. Original tier map unchanged (md5 3e803a17…).
+- Not run: anything remote. No TEST import, no migration applied, payouts off.

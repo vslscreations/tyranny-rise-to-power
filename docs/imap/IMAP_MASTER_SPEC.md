@@ -517,3 +517,23 @@ These requirements come from the part of the master specification that was missi
 - Do not implement new backend gameplay during visual refinement.
 - Do not flatten interactive elements into a background image; squares, hotspots, avatars and billboard screens stay independently controllable.
 - Do not deploy or begin Phase 2 without approval.
+
+### Rewards (Phase 5, approved 2026-11-25)
+- Encounter tiers: Common $3 + 1 XP, Moderate $6 + 2 XP, High $15 + 3 XP, Exceptional $50 + 5 XP. Lap completion $20 + 5 XP (max 2/day). No daily cash cap; the 80-step limit applies.
+- Incorrect trivia: no reward, no penalty. MoneyTree: canonical moderated $10 + 5 XP only.
+- Moral outcomes may gain, lose or be neutral (loss rules pending). Investments: 10% of balance capped at $100, 95% expected gross return, explicit consent (distribution pending). Crime losses ≤10% of available balance, never negative (distribution pending).
+- Simulated encounters are never payable. All rewards are server-authoritative, atomic and idempotent, with an audited emergency stop; payouts start disabled. Details: `IMAP_PHASE5A_REWARD_ARCHITECTURE.md`, `IMAP_PHASE5B_REWARD_IMPLEMENTATION.md`.
+- Phase 5B MoneyTree compatibility is local-only in forward migration `20261201000002`: only immutable `payable_v1` encounters submitted while payouts are enabled can enter canonical moderated MoneyTree payment. Emergency-stopped pending contributions remain permanently unpaid; MoneyTree never receives a separate iMap reward. The three Phase 5B/reconciliation migrations have not been applied remotely, and payouts remain off.
+
+### Losses, investments and Petty Crime (Phase 5C, final approval 2026-11-26; P5.14–P5.22)
+- **P5.14 Moral losses:** Common $3, Moderate $6, High $15, Exceptional $50; never more than floor(10% of available balance) and never negative. Only newly versioned content may carry losses; original versions stay immutable. 22 of 115 moral encounters (19%) have an approved version 2 with loss choices.
+- **P5.15 Investment outcomes:** 10% ×2 · 30% ×1.5 · 20% ×1 · 20% ×0.5 · 20% ×0 (95% expected return). Profit XP by net profit after rounding: $1–5 → 1, $6–15 → 2, $16–49 → 3, $50+ → 5; break-even, negative and declined → 0.
+- **P5.16 Stake and eligibility:** minimum available balance $10; stake = floor(10%), $1–$100, never more than 10%. Explicit consent; the quoted stake is revalidated at settlement and never exceeded. Below $10 the offer resolves with no payment or loss.
+- **P5.17 Petty Crime:** 40% avoided (+1 XP) · 30% lose 2% · 20% lose 5% · 10% lose 10%; floor to whole dollars; max $100 and 10% of balance; never negative. A loss that rounds to $0 gives no XP. Major Crime is future-only.
+- **P5.18 Rounding:** whole-dollar economy. Losses and stakes round down. Investment returns use unbiased randomized rounding drawn once at settlement and stored; retries never re-draw; the client has no influence.
+- **P5.19 XP:** negative outcomes give 0 XP; XP is never deducted.
+- **P5.20 MoneyTree:** canonical $10 + 5 XP after approval (Copilot).
+- **P5.21 Emergency stop:** blocks and permanently forfeits gains and losses (encounters, laps, investments, moral penalties, crime, related XP and level-up cash, payable iMap MoneyTree). Ordinary MoneyTree unaffected.
+- **P5.22 Activation:** owner only, separately for TEST and production. Payouts off by default.
+- **Content:** 60 financial and 40 Petty Crime encounters approved (Claude under owner delegation). Content supplies only a tier or an effect; amounts, odds, caps and XP are server-locked.
+- **Categories:** financial and crime stay disabled until the owner enables them after TEST verification.

@@ -216,6 +216,13 @@ Each entry: date · decision · status (Approved by developer / Technical, made 
 | 118 | Fixture content remains enabled on TEST (`allow_fixture_content = true` since Phase 3C), so fixtures can still be served during playtesting. Recommendation: turn it off on TEST before the owner playtest. | **Done** (owner-requested, 22:26 UTC) | TEST setting only; fixtures preserved; no change to probabilities, cooldowns or rewards |
 | 119 | Private publication history recorded for TEST (25 versions). Source records corrected for 4 questions (editorial only; approvals unaffected). | Done (private repo, commit pending) | |
 
+## 2026-12-01 — Phase 5B MoneyTree compatibility review (local)
+
+| # | Decision | Status | Notes |
+|---|---|---|---|
+| 120 | P5.7 reconciliation: a payable iMap MoneyTree encounter may receive only the canonical moderated $10 + 5 XP after approval; no iMap MoneyTree bonus/ledger entry. Simulated encounters and contributions pending when the audited payout switch is stopped are permanently unpaid. Rejection never pays or re-locks walking. | Implemented locally; no remote apply | Forward migration `20261201000002`; payouts remain disabled. Ordinary MoneyTree behavior is preserved. |
+| 121 | Encounter reward presentation uses `imap/imap-rewards.js` only for server-settled real reward blocks. MoneyTree remains pending until moderation; the interface must not imply payment at automatic-validation/unlock time. | Implemented locally | `index.html` loads the helper before the encounter module. Authenticated full-app UI verification remains pending. |
+
 ## Open questions for the developer
 - **Run the TEST preflight** (`supabase/tests/imap_walking_preflight.sql`) and share the output.
 - Lap reward amounts (money and XP).
@@ -242,3 +249,45 @@ Each entry: date · decision · status (Approved by developer / Technical, made 
 | 131 | TEST-specific MoneyTree browse/feed/dashboard functions may serve only the local TEST launcher, not the production Pages origin. | Security boundary | Deployed CORS preflights allow `http://localhost:8787`; `https://vslscreations.github.io` receives 403. |
 | 132 | Do not provision Auth users by direct SQL or bypass email confirmation/RLS/moderator checks when admin credentials are unavailable. | Security invariant | Preserved. On 2026-11-26, the authenticated CLI's documented `--reveal` path securely supplied TEST keys to a Node process without printing them; users were created through Auth Admin, citizens through `create-citizen`, and moderator membership through the service-role grant. Random passwords were memory-only and discarded. |
 | 133 | Keep the MoneyTree category disabled until dedicated TEST player/moderator, temporary question pool and genuine independent-session concurrency checks are complete. | TEST release gate | Gate passed on 2026-11-26. Category enabled only in TEST after the checks; weight 1500, null cooldown, other category weights/cooldowns, encounter trigger settings, 500-entry published library and fixture-disabled setting are unchanged. Authenticated full-app browser playtest remains pending. |
+
+## 2026-11-26 — Phase 5A approval and Phase 5B reward infrastructure (Claude)
+Numbered R1–R14 to avoid colliding with Phase 4 numbering.
+
+| # | Decision | Status | Notes |
+|---|---|---|---|
+| R1 | P5.1 encounter cash: Common $3, Moderate $6, High $15, Exceptional $50. | **Approved** by owner | CHECK-locked in `imap_reward_tiers` until Phase 10. |
+| R2 | P5.2 XP: Common 1, Moderate 2, High 3, Exceptional 5. | **Approved** by owner | Rows in `xp_activity_rules` (`imap_encounter_*`). |
+| R3 | P5.3 lap: $20 + 5 XP per lap, max 2/day. | **Approved** by owner | `imap_reward_settings.lap_cash`, rule `imap_lap`. |
+| R4 | P5.4 no daily cash cap; 80-step limit is the volume limit. | **Approved** by owner | No cap implemented. |
+| R5 | P5.5 incorrect trivia: no reward, no penalty. | **Approved** by owner | Ledger `no_reward` / `incorrect`. |
+| R6 | P5.6 moral gains, losses and neutral outcomes; hidden until resolution. | **Approved** by owner | Positive and neutral implemented. Loss limits pending, and approved content is not rewritten. |
+| R7 | P5.7 MoneyTree: canonical moderated $10 + 5 XP only, no iMap bonus. | **Approved** by owner | No iMap settlement for MoneyTree. Phase 4 currently suppresses payment of iMap contributions; reconciliation is an open item. |
+| R8 | P5.8 investments: 10% of balance, cap $100, 95% expected gross return, consent, immediate settlement, one at a time. | **Approved** by owner | Not implemented; outcome distribution pending. |
+| R9 | P5.9 crime losses up to 10% of available balance, never negative. | **Approved** by owner | Not implemented; distribution pending. |
+| R10 | P5.10 simulated encounters permanently non-payable; no retroactive rewards or conversion. | **Approved**; implemented | Settlement fixed at insert, immutable; settlement raises on simulated rows. |
+| R11 | P5.11 all payment safeguards; P5.13 Phase 10 admin configuration. | **Approved**; safeguards implemented | Admin configuration deferred to Phase 10. |
+| R12 | P5.12 change amounts only after reviewing real data; no automatic move to Balanced. | **Approved** by owner | Monitoring list in Phase 5A §9. |
+| R13 | Payouts disabled by default; settlement attached by triggers so Phase 4 functions stay unchanged; tier map is server-only, insert-only private reference data (trivia stored per version with key `*`). | Technical | Migrations `20261201000000`/`…01`, not applied. |
+| R14 | Rewards withheld during an emergency stop are forfeited, not paid later. | Technical default — owner to confirm | Ledger `withheld` / `payouts_disabled`. |
+
+## 2026-11-26 — Phase 5C decisions P5.14–P5.22 and settlement (Claude)
+Continues the R-numbering. The owner restored the **original P5.14–P5.22 numbering** on 2026-11-26 (final Phase 5C approval). An earlier draft of this log used a reconstructed order (stake as P5.15, outcomes as P5.16); that is corrected below. Refinements approved on 2026-11-26 are recorded under their own decision, without renumbering.
+
+| # | Decision | Status | Notes |
+|---|---|---|---|
+| R15 | **P5.14 moral financial penalties:** $3 / $6 / $15 / $50 by tier, ≤ floor(10% of balance), never negative. Only new versioned content may carry losses. | **Approved**; implemented | `imap_moral_loss_tiers` + `imap_encounter_choice_effects` (`moral_loss`). Original versions unchanged. 2026-11-26: 22 of 115 moral encounters (19%) get a version 2 with loss choices (R30). |
+| R16 | **P5.15 investment outcome distribution:** 10% ×2 · 30% ×1.5 · 20% ×1 · 20% ×0.5 · 20% ×0 (expected return 95%). | **Approved**; implemented | Picker maps 10,000 rolls exactly. **Refinement (2026-11-26):** profitable investments earn XP by net profit after rounding — $1–5: 1 · $6–15: 2 · $16–49: 3 · $50+: 5; break-even, negative and declined: 0. XP and any level-up cash settle in the same transaction. |
+| R17 | **P5.16 minimum investment stake:** stake = floor(10% of balance), minimum $1, maximum $100, never more than 10%. | **Approved**; implemented | **Refinement (2026-11-26):** minimum available balance **$10**; below $10 the citizen is ineligible and the offer resolves with no payment or loss (`below_minimum`). Explicit consent; the stake is quoted when the offer appears, revalidated at settlement and never exceeds the quoted amount (`least(quoted, current)`). Supersedes R25. |
+| R18 | **P5.17 Petty Crime:** 40% avoided · 30% lose 2% · 20% lose 5% · 10% lose 10%; floor to whole dollars; **max $100**; ≤ floor(10%); never negative. Major Crime stays future-only. | **Approved**; implemented | **Refinement (2026-11-26):** 1 XP only for the avoidance outcome; a losing outcome that rounds to $0 gives no XP (`no_reward` / `no_loss`). |
+| R19 | **P5.18 financial rounding:** whole-dollar economy; percentage losses and stakes round down. | **Approved**; implemented | **Refinement (2026-11-26):** investment returns use unbiased, server-authoritative randomized rounding ($7.50 → $7 or $8 with equal probability), drawn once at atomic settlement and persisted; retries return the stored outcome. Preserves the 95% expected return for every integer stake. Resolves R24. |
+| R20 | **P5.19 negative-outcome XP:** negative outcomes award 0 XP; existing XP is never deducted. | **Approved**; implemented | Ledger CHECK: charged rows carry no XP; settled rows carry XP only when cash > debit. |
+| R21 | **P5.20 MoneyTree payments:** canonical $10 + 5 XP after approval, no iMap bonus. Copilot owns the integration. | **Approved**; Copilot | Phase 5C does not touch MoneyTree. |
+| R22 | **P5.21 emergency-stop forfeiture:** blocked outcomes are forfeited permanently. | **Approved**; implemented | **Confirmed (2026-11-26)** for gains **and** losses: encounter and lap rewards, investments, moral penalties, Petty Crime, associated XP, indirect level-up cash and payable iMap MoneyTree rewards. Ordinary MoneyTree is unaffected. |
+| R23 | **P5.22 owner-only payout activation**, separately for TEST and production; default off. | **Approved** | No activation performed. |
+| R24 | Investment gross-return rounding. | **Resolved** by R19 refinement | `investment_return_rounding = 'randomized_dollar'` (CHECK-locked), migration `20261201000011`. |
+| R25 | $1 stake for balances $1–$9.99. | **Superseded** by R17 refinement | Balances below $10 cannot invest. |
+| R26 | Major Crime is a documented future expansion only. | **Approved** direction | No content, thresholds or limits added. |
+| R27 | Migration numbering: `20261201000003`–`09` left for Copilot; Phase 5 uses `20261201000010`+. | Coordination | `…010` (settlement) and `…011` (final approved rules). |
+| R28 | Content cannot override mechanics: amounts, odds, caps and XP live only in locked server tables; content supplies a tier or an effect. Financial and crime text may not contain amounts, digits or currency symbols. | Technical | Enforced by the private validator and the database. |
+| R29 | The owner delegated editorial review and approval of Phase 5C content to Claude (2026-11-26). | **Approved** | 60 financial, 40 Petty Crime and 22 moral version-2 encounters approved under delegation; recorded in each approval file. |
+| R30 | Moral revisions: 22 of 115 (19%). Chosen where greed always paid (now it can backfire) plus a few where generosity is exploited or simply costs; some greedy choices still succeed and some outcomes stay neutral. | Claude editorial, under R29 | Keeps losses an occasional surprise rather than a pattern; about 1 in 9 moral encounters ends in a loss for a typical player. |

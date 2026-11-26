@@ -26,6 +26,7 @@
       .controls button { flex: 1 1 44%; }
     }
   </style>
+  <script src="../../imap/imap-rewards.js"></script>
   <script src="../../imap/imap-encounter.js"></script>
 </head>
 <body>
@@ -70,7 +71,7 @@
     if (server.last?.resolve_request_id === args.p_submission_request_id) return { data: { result: 'replayed', encounter: server.last, state: { can_step: true } }, error: null };
     if (server.status !== 'open') return { data: { result: 'already_resolved', encounter: server.last, state: { can_step: true } }, error: null };
     server.status = 'resolved';
-    server.last = { ...openEncounter(), status: 'resolved', resolve_request_id: args.p_submission_request_id, choice_key: 'challenge', outcome: { result_text: 'Your response passed automatic validation. Walking is unlocked; moderation still controls payment.', payable: false, simulated: true, simulated_money: 0, simulated_xp: 0 } };
+    server.last = { ...openEncounter(), status: 'resolved', resolve_request_id: args.p_submission_request_id, choice_key: 'challenge', outcome: { result_text: 'Your response passed automatic validation. Walking is unlocked; moderator approval controls the canonical MoneyTree reward.', payable: true, simulated: false, simulated_money: 0, simulated_xp: 0 } };
     persist();
     if (loseNext) { loseNext = false; return { data: null, error: { message: 'simulated response lost after commit' } }; }
     return { data: { result: 'resolved', encounter: server.last, state: { can_step: true } }, error: null };
@@ -80,7 +81,7 @@
   function paint() {
     const state = controller.view();
     view.render(state);
-    status.textContent = state.phase === 'outcome' ? 'Mock state: validated · walking unlocked immediately · no payment' : `Mock state: ${state.phase}${state.encounter?.status === 'open' ? ' · walking blocked' : ''}`;
+    status.textContent = state.phase === 'outcome' ? 'Mock state: validated · walking unlocked immediately · payment awaits moderation' : `Mock state: ${state.phase}${state.encounter?.status === 'open' ? ' · walking blocked' : ''}`;
   }
   document.querySelector('#validation').addEventListener('click', () => { rejectNext = true; status.textContent = 'Next submit will return a server validation/cooldown rejection.'; });
   document.querySelector('#lost').addEventListener('click', () => { loseNext = true; status.textContent = 'Next submit commits in the mock, loses its response, and retries the same request id.'; });

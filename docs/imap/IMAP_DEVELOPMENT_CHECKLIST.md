@@ -208,3 +208,42 @@ Full design: `docs/imap/IMAP_PHASE2A_WALKING_ARCHITECTURE.md`.
 - [ ] Authenticated full-app browser playtest (validation UI, refresh recovery, phone return) remains unverified: the integrated browser cannot reach the local one-use credential bridge. Do not send passwords or tokens through chat/browser-tool arguments; owner can playtest using an owner-controlled TEST account/session.
 - [ ] Before wiring any service-role Edge/server wrapper for exclusive-question creation or recovery, bind creator/operator attribution to authenticated authorized server context; never trust a client-supplied citizen/operator ID.
 - [x] No production database operation, GitHub push, production deploy, private content-repository access or OS dependency installation occurred.
+
+## Phase 5 — Rewards (Claude, 2026-11-26)
+### 5A Economics
+- [x] Reward architecture and model comparison; owner approved P5.1–P5.13 (`IMAP_PHASE5A_REWARD_ARCHITECTURE.md`).
+- [x] Projections recalculated with approved amounts (expected, perfect-play, theoretical ceilings).
+- [ ] Owner decisions pending: moral loss limits, investment distribution, crime loss distribution, rounding, XP for negative outcomes, final withheld-reward policy, activation.
+### 5B Infrastructure (local + TEST rollback only; not applied)
+- [x] TEST XP compatibility migration `20261201000000` (no-op where leveling exists).
+- [x] Settlement migration `20261201000001`: locked tiers/XP rules, immutable settlement, atomic encounter and lap settlement, insert-only ledger, scoped balance flag, summary RPC, audited emergency switch; payouts **off** by default.
+- [x] Forward-only `20261201000002_imap_moneytree_payable_compatibility.sql`: payable iMap MoneyTree submissions use only canonical moderated $10 + 5 XP; simulated, rejected, and emergency-stopped contributions stay unpaid; ordinary MoneyTree remains independent of the iMap switch.
+- [x] Private tier map for the 500 approved encounters (814 rows) generated in the private repository.
+- [x] PGlite regressions cover canonical approval/rejection, emergency stop and no retroactive pay, immediate unlock/non-relock, no iMap MoneyTree ledger, ordinary MoneyTree behavior, and both balance/XP signals.
+- [x] `imap/imap-rewards.js` loaded before `imap/imap-encounter.js`; real encounter rewards render from server outcomes, while MoneyTree shows pending moderation without claiming immediate payment.
+- [x] Local targeted Phase 4/5B regressions passed. Full suite result recorded in `IMAP_TEST_RESULTS.md`.
+- [ ] Owner approval to apply the three migrations and tier map to TEST. Keep payouts disabled until a separate explicit activation approval.
+- [ ] Production: not started.
+
+### 5C Moral penalties, investments and Petty Crime (Claude, 2026-11-26; local only)
+- [x] P5.14–P5.22 recorded with the owner's original numbering restored (decision log R15–R30, master spec, reward architecture §6, §8, §10–§15).
+- [x] Migration `20261201000010` (forward-only; numbering coordinated). Adds:
+  - locked rules;
+  - the choice-effect map (insert-only, category-bound);
+  - investment obligations (one open per citizen);
+  - debit/detail ledger columns;
+  - atomic class-driven settlement;
+  - an investment quote RPC;
+  - a summary with losses and net.
+  It enables no category and changes no weight or content.
+- [x] Per-stake expected return for $1–$100 under four rounding options; crime and moral losses at $0–$100,000; net projections by balance.
+- [x] Tests:
+  - PGlite: 18/18.
+  - Display helper (`imap-rewards.test.cjs`, including Copilot's UI-wiring test): 8/8.
+  - Real-PostgreSQL concurrency: 6/6, twice, including a CSPRNG chi-square.
+  - Combined regression across all 23 test files: **227/227**.
+- [x] Owner decisions (2026-11-26): randomized whole-dollar rounding, $10 minimum balance, profit XP, avoidance XP, emergency-stop forfeiture of gains and losses.
+- [x] Migration `20261201000011` (final rules). PGlite 21/21; concurrency 8/8 ×3; combined regression 230/230.
+- [x] Private content approved under delegation: 60 financial, 40 Petty Crime, 22 moral version 2 (19% of moral). TEST import SQL generated, verified locally (13/13), **not applied**.
+- [x] Final projections with the actual inventory (reward architecture §15).
+- [ ] TEST application and enabling of financial/crime categories (separate owner authorization).
