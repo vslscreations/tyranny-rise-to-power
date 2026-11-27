@@ -66,7 +66,7 @@ The first nine batch files are transactional and use identity/content/mapping fi
 - Before starting, make a local private-repository checkpoint and verify all ten source files and their approval/fingerprint records. Do not push that repository as part of this runbook.
 - Each SQL file is its own transaction. If a batch fails and the transaction rolls back, inspect the error and existing target state before retrying that same file. If commit status is uncertain, query the TEST database for the affected batch's stored fingerprints and publication state before taking action.
 - For a new batch, replay only when stored content/mappings match its approved fingerprint. A mismatch is a hard stop; do not delete, overwrite, or force-publish rows.
-- Keep both moral-v2 batches last and gated on resolution/acceptance of the 19 consistency flags. If interruption occurs before moral v2, resume with the first unverified new batch after comparing stored fingerprints. If moral v2 has already committed, never rerun `reward_tiers.sql`; verify both revision batches and resume only from fingerprint-matched new-batch state.
+- Keep both moral-v2 batches last. The signed-value consistency check reports zero best-choice mismatches across all 22 moral-v2 encounters, and the original 500 version-1 best-choice results are unchanged. Require explicit owner authorization before publication. If interruption occurs before moral v2, resume with the first unverified new batch after comparing stored fingerprints. If moral v2 has already committed, never rerun `reward_tiers.sql`; verify both revision batches and resume only from fingerprint-matched new-batch state.
 - Record each publication in the **private** publication history only after verifying that its SQL transaction committed and its counts/fingerprints match. Do not record a failed or uncertain import.
 
 ## Expected publication inventory
@@ -94,6 +94,8 @@ The canonical MoneyTree definition is counted separately and is not part of the 
 
 The Phase 3 category CHECK/lock does not currently permit financial or crime. A separate, reviewed forward migration that widens that lock is required before either category can be enabled. Do not implement, apply, or enable that migration during this deployment preparation. Payout activation and category enablement require separate explicit owner authorization.
 
-## Outstanding gate
+## Resolved gate and remaining authorization
 
-Claude is independently investigating **19 moral-v2 consistency flags**. This manifest does not duplicate that investigation. Keep moral-v2 publication blocked until Claude reports resolution and the owner accepts it; then update this manifest's gate status before proceeding.
+The moral-v2 best-choice consistency gate is resolved: the corrected signed-value validator reports **zero mismatches across all 22 moral-v2 encounters**, and the original **500 version-1 best-choice results are unchanged**. Positive rewards and neutral choices retain their existing ranking behavior; moral-loss reward tiers rank as negative financial values.
+
+This is a validator result, not deployment approval. The Phase 5 TEST deployment remains unperformed and requires separate explicit owner authorization. No migration, content import, payout activation, or category enablement is authorized by this status. Production remains out of scope.
