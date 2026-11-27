@@ -61,45 +61,97 @@
     return n;
   }
 
+  // Errors that mean the session can no longer use the Control Center (not an owner any more,
+  // expired/invalid JWT). Only acted on when the integration passes `onAccessLost`.
+  const ACCESS_LOST = new Set(['42501', '28000', 'PGRST301', 'PGRST302', 'PGRST303']);
+  function isAccessLost(e) { return !!e && (ACCESS_LOST.has(String(e.code)) || e.status === 401); }
+  function staleError() { return Object.assign(new Error('The session changed; this response was discarded.'), { code: 'STALE_SESSION', stale: true }); }
+
   function createAdmin(opts = {}) {
     const doc = opts.document || root.document;
     const rpcRaw = opts.rpc;                                       // async (fn, args) => data (throws {code,message})
     const sections = new Map();
     let shell = null, whoami = null, current = null, cleanup = [];
+    // Session lifecycle: `epoch` changes on reset() (sign-out, account switch, access lost);
+    // `view` changes whenever the visible section changes or the shell closes. A response is only
+    // delivered to the code that asked for it if both are unchanged when it arrives; otherwise the
+    // caller receives a STALE_SESSION error and nothing from that response reaches the interface.
+    let epoch = 0, view = 0;
 
-    async function rpc(fn, args) { return rpcRaw(fn, args || {}); }
+    async function call(fn, args, myEpoch, myView) {
+      const live = () => myEpoch === epoch && (myView === undefined || myView === view);
+      let out;
+      try { out = await rpcRaw(fn, args || {}); }
+      catch (e) {
+        if (!live()) throw staleError();
+        if (opts.onAccessLost && isAccessLost(e)) {               // fail closed: drop everything
+          reset();
+          try { opts.onAccessLost(e); } catch { /* integration hook */ }
+          throw staleError();
+        }
+        throw e;
+      }
+      if (!live()) throw staleError();
+      return out;
+    }
+    const rpc = (fn, args) => call(fn, args, epoch, undefined);
 
     function registerSection(def) {
       if (!def || typeof def.id !== 'string' || typeof def.render !== 'function') throw new Error('Invalid section');
       sections.set(def.id, def);
     }
 
+    // Always asks the server. Fails closed: any error, a non-owner answer, or a session change
+    // while waiting all mean "no access".
     async function checkAccess() {
-      try { whoami = await rpc('imap_admin_whoami'); } catch { whoami = { is_owner: false }; }
-      return !!(whoami && whoami.is_owner === true);
+      const my = epoch;
+      let w = null;
+      try { w = await call('imap_admin_whoami', {}, my); } catch { w = null; }
+      if (my !== epoch) return false;
+      whoami = w && w.is_owner === true ? w : null;
+      return !!whoami;
     }
 
-    function ctx() {
+    function ctx(myEpoch, myView) {
       return {
-        doc, h: (...a) => h(doc, ...a), rpc, newRequestId, validReason, errorMessage,
+        doc, h: (...a) => h(doc, ...a), rpc: (fn, args) => call(fn, args, myEpoch, myView), newRequestId, validReason, errorMessage,
         refreshPublicBillboards: opts.refreshPublicBillboards || (() => {}),
         onCleanup: (fn) => cleanup.push(fn),
       };
     }
 
     async function open(sectionId) {
-      if (!(await checkAccess())) return false;                     // non-owners get nothing rendered
+      const my = epoch;
+      if (!(await checkAccess())) {                                // non-owners get nothing rendered
+        if (my === epoch) reset();                                 // access revoked/expired: clear any old shell
+        return false;
+      }
+      if (my !== epoch) return false;
       if (!shell) shell = buildShell();
       (opts.host || doc.body).appendChild(shell.root);
       shell.root.setAttribute('data-open', '1');
       await show(sectionId || current || 'overview');
-      return true;
+      return my === epoch;
     }
 
     function close() {
+      view++;
       runCleanup();
       if (shell && shell.root.parentNode) shell.root.parentNode.removeChild(shell.root);
       if (shell) shell.root.removeAttribute('data-open');
+    }
+
+    // Sign-out / account switch / access lost: close the interface, discard the shell (and with it
+    // every section closure holding protected data), forget the owner answer, and invalidate all
+    // pending requests. The next open() starts from a fresh server-side owner check.
+    function reset() {
+      epoch++; view++;
+      runCleanup();
+      if (shell) {
+        shell.root.removeAttribute('data-open');
+        if (shell.root.parentNode) shell.root.parentNode.removeChild(shell.root);
+      }
+      shell = null; whoami = null; current = null;
     }
 
     function runCleanup() { while (cleanup.length) { try { cleanup.pop()(); } catch { /* ignore */ } } }
@@ -130,22 +182,32 @@
     }
 
     async function show(id) {
+      if (!shell || !whoami) return;                               // nothing to show without a confirmed owner
       runCleanup();
+      const myView = ++view, myEpoch = epoch, main = shell.main;
       current = SECTIONS.some((s) => s.id === id) ? id : 'overview';
       const states = renderNav();
       const st = states.find((s) => s.id === current);
-      while (shell.main.firstChild) shell.main.removeChild(shell.main.firstChild);
+      while (main.firstChild) main.removeChild(main.firstChild);
       if (!st.available) {
-        shell.main.appendChild(h(doc, 'div', { class: 'imap-admin-unavailable', 'data-unavailable': current },
+        main.appendChild(h(doc, 'div', { class: 'imap-admin-unavailable', 'data-unavailable': current },
           h(doc, 'h3', { text: st.title }),
           h(doc, 'p', { text: 'This section is not available yet. Its server controls have not been built, so nothing is shown here.' })));
         return;
       }
-      try { await sections.get(current).render(ctx(), shell.main); }
-      catch (e) { shell.main.appendChild(h(doc, 'p', { class: 'imap-admin-error', role: 'alert', text: errorMessage(e) })); }
+      try { await sections.get(current).render(ctx(myEpoch, myView), main); }
+      catch (e) {
+        if ((e && e.stale) || myView !== view || myEpoch !== epoch) return;
+        main.appendChild(h(doc, 'p', { class: 'imap-admin-error', role: 'alert', text: errorMessage(e) }));
+      }
     }
 
-    return { open, close, show, registerSection, checkAccess, isOpen: () => !!(shell && shell.root.parentNode), current: () => current, _sections: sections };
+    return {
+      open, close, reset, show, registerSection, checkAccess,
+      isOpen: () => !!(shell && shell.root.parentNode), current: () => current, _sections: sections,
+      // Test/diagnostic view: whether any owner-only state is still held in memory.
+      _holdsProtectedState: () => !!(shell || whoami || cleanup.length),
+    };
   }
 
   /* ---------- built-in sections: Overview and Audit history ---------- */
@@ -177,7 +239,7 @@
         const list = c.h('ol', { class: 'imap-admin-audit' });
         wrap.appendChild(list); mount.appendChild(wrap);
         let before = null;
-        const more = c.h('button', { type: 'button', class: 'imap-admin-btn', text: 'Load older', onclick: () => void load() });
+        const more = c.h('button', { type: 'button', class: 'imap-admin-btn', text: 'Load older', onclick: () => void load().catch(() => {}) });
         async function load() {
           const rows = await c.rpc('imap_admin_audit_list', { p_domain: null, p_before_id: before, p_limit: 50 });
           for (const a of rows) {
@@ -198,60 +260,121 @@
     };
   }
 
-  const exported = { createAdmin, sectionStates, newRequestId, validReason, errorMessage, overviewSection, auditSection, SECTIONS, h };
+  /* ---------- browser wiring (session lifecycle) ---------- */
+  // One wiring per page. Tracks the signed-in user id from Supabase auth events:
+  //  - SIGNED_OUT / no session      → teardown (button removed, dashboard closed, data dropped)
+  //  - a different user id          → teardown, then a fresh server-side owner check
+  //  - same user (token refresh, tab refocus) → keep the current decision
+  // The entry button is a convenience only; every dashboard action is authorized by the server.
+  function wireBrowser(env) {
+    const win = env.window, d = env.document;
+    const getClient = env.getClient || (() => win.TYRANNY_SUPABASE);
+    const pending = [];
+    let admin = null, observer = null, sessionUser = null, gen = 0, entry = 'none';  // none|checking|shown|denied
+
+    function instance() {
+      const client = getClient();
+      if (!client || typeof client.rpc !== 'function') return null;
+      if (!admin) {
+        admin = createAdmin({
+          document: d,
+          rpc: async (fn, args) => { const { data, error } = await client.rpc(fn, args); if (error) throw error; return data; },
+          host: d.querySelector('.phone-screen') || d.body,
+          // Phase 9 billboards re-fetch (etag) when restarted; only while iMap is open.
+          refreshPublicBillboards: () => {
+            const scr = d.getElementById('imap-screen');
+            if (scr && win.TyrannyBillboards && win.TyrannyIMap && win.TyrannyIMap.isOpen()) {
+              try { win.TyrannyBillboards.stop(); win.TyrannyBillboards.start(scr); } catch { /* optional */ }
+            }
+          },
+          // Server says this session may no longer use the Control Center: hide the entry point too.
+          onAccessLost: () => { gen++; removeEntry(); entry = 'denied'; },
+        });
+        admin.registerSection(overviewSection());
+        admin.registerSection(auditSection());
+        for (const s of pending) admin.registerSection(s);
+        pending.length = 0;
+      }
+      return admin;
+    }
+
+    function removeEntry() {
+      if (observer) { observer.disconnect(); observer = null; }
+      for (const b of d.querySelectorAll('.imap-admin-entry')) if (b.parentNode) b.parentNode.removeChild(b);
+    }
+
+    function teardown() {
+      gen++;                                   // invalidates in-flight owner checks and placements
+      removeEntry();
+      if (admin) admin.reset();                // closes the dashboard, clears owner data, voids pending requests
+      entry = 'none';
+    }
+
+    function placeEntry(a, my) {
+      const place = () => {
+        if (my !== gen) return true;           // superseded: stop trying
+        const scr = d.getElementById('imap-screen');
+        if (!scr) return false;
+        if (!scr.querySelector('.imap-admin-entry')) {
+          scr.appendChild(h(d, 'button', { type: 'button', class: 'imap-admin-entry', 'aria-label': 'Open iMap Control Center', text: '⚙',
+            onclick: async () => {
+              const ok = await a.open();       // re-checks ownership on the server every time
+              if (!ok && my === gen) { removeEntry(); entry = 'denied'; }
+            } }));
+        }
+        return true;
+      };
+      if (place()) return;
+      if (observer) observer.disconnect();
+      observer = new win.MutationObserver(() => { if (place() && observer) { observer.disconnect(); observer = null; } });
+      observer.observe(d.body, { childList: true, subtree: true });
+    }
+
+    async function evaluate() {
+      const my = ++gen;
+      removeEntry();
+      const a = instance();
+      if (!a) { entry = 'none'; return false; }
+      entry = 'checking';
+      let ok = false;
+      try { ok = await a.checkAccess(); } catch { ok = false; }
+      if (my !== gen) return false;            // signed out / switched while waiting
+      if (!ok) { entry = 'denied'; return false; }
+      entry = 'shown';
+      placeEntry(a, my);
+      return true;
+    }
+
+    function onAuth(event, session) {
+      const uid = (session && session.user && session.user.id) || null;
+      if (event === 'SIGNED_OUT' || !uid) { sessionUser = null; teardown(); return; }
+      if (uid !== sessionUser) { sessionUser = uid; teardown(); void evaluate(); return; }
+      // Same user: a repeated SIGNED_IN (e.g. tab refocus) re-checks only if no answer is held.
+      if (event === 'SIGNED_IN' && entry !== 'shown' && entry !== 'checking') void evaluate();
+    }
+
+    let subscription = null;
+    const client = getClient();
+    if (client && client.auth && typeof client.auth.onAuthStateChange === 'function') {
+      try { const r = client.auth.onAuthStateChange(onAuth); subscription = r && r.data && r.data.subscription; } catch { /* auth unavailable */ }
+    }
+
+    const api = {
+      open: (section) => (instance() && sessionUser ? instance().open(section) : Promise.resolve(false)),
+      close: () => admin && admin.close(),
+      registerSection: (def) => (admin ? admin.registerSection(def) : pending.push(def)),
+      _session: () => ({ user: sessionUser, entry, generation: gen, observing: !!observer, holdsProtectedState: !!(admin && admin._holdsProtectedState()) }),
+      _onAuth: onAuth,
+      _unsubscribe: () => { try { subscription && subscription.unsubscribe(); } catch { /* ignore */ } },
+    };
+    return api;
+  }
+
+  const exported = { createAdmin, wireBrowser, sectionStates, newRequestId, validReason, errorMessage, isAccessLost, overviewSection, auditSection, SECTIONS, h };
   if (typeof module === 'object' && module.exports) module.exports = exported;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (window.TyrannyIMapAdmin && window.TyrannyIMapAdmin.__wired) return;   // loaded twice: keep the first wiring
 
-  /* ---------- browser wiring ---------- */
-  let admin = null;
-  function instance() {
-    const client = window.TYRANNY_SUPABASE;
-    if (!client || typeof client.rpc !== 'function') return null;
-    if (!admin) {
-      admin = createAdmin({
-        rpc: async (fn, args) => { const { data, error } = await client.rpc(fn, args); if (error) throw error; return data; },
-        host: document.querySelector('.phone-screen') || document.body,
-        // Phase 9 billboards re-fetch (etag) when restarted; only while iMap is open.
-        refreshPublicBillboards: () => {
-          const scr = document.getElementById('imap-screen');
-          if (scr && window.TyrannyBillboards && window.TyrannyIMap && window.TyrannyIMap.isOpen()) {
-            try { window.TyrannyBillboards.stop(); window.TyrannyBillboards.start(scr); } catch { /* optional */ }
-          }
-        },
-      });
-      admin.registerSection(overviewSection());
-      admin.registerSection(auditSection());
-      for (const s of pending) admin.registerSection(s);
-      pending.length = 0;
-    }
-    return admin;
-  }
-  const pending = [];
-
-  // Entry point: an owner-only button added to the iMap overlay once the server confirms ownership.
-  async function addEntryButton() {
-    const a = instance();
-    if (!a || !(await a.checkAccess())) return;
-    const place = () => {
-      const scr = document.getElementById('imap-screen');
-      if (!scr || scr.querySelector('.imap-admin-entry')) return !!scr;
-      scr.appendChild(h(document, 'button', { type: 'button', class: 'imap-admin-entry', 'aria-label': 'Open iMap Control Center',
-        text: '⚙', onclick: () => void a.open() }));
-      return true;
-    };
-    if (place()) return;
-    const mo = new MutationObserver(() => { if (place()) mo.disconnect(); });
-    mo.observe(document.body, { childList: true, subtree: true });
-  }
-
-  window.TyrannyIMapAdmin = {
-    open: (section) => (instance() ? instance().open(section) : Promise.resolve(false)),
-    close: () => admin && admin.close(),
-    registerSection: (def) => (admin ? admin.registerSection(def) : pending.push(def)),
-    ...exported,
-  };
-  const client = window.TYRANNY_SUPABASE;
-  if (client && client.auth && typeof client.auth.onAuthStateChange === 'function') {
-    client.auth.onAuthStateChange((event) => { if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') void addEntryButton(); });
-  }
+  const wired = wireBrowser({ window, document });
+  window.TyrannyIMapAdmin = { ...exported, ...wired, __wired: true };
 })(typeof window !== 'undefined' ? window : globalThis);
