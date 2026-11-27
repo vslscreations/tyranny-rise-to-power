@@ -1,8 +1,17 @@
 # iMap Handoff
 
-_Last updated: 2026-12-01 · Phase 5B MoneyTree compatibility implemented locally; no remote migration or payout activation_
+_Last updated: 2026-12-01 · Phase 5 private content published and verified on TEST; payouts/categories remain off_
 
 ## Current phase
+**Phase 5 — private content publication and verification: COMPLETE on TEST.** All five Phase 5 migrations and the approved reward map plus nine content batches were applied and fingerprint-verified on `lbudrtbplhztjsazbito`. TEST contains 600 approved definitions (excluding canonical MoneyTree), 622 version rows, and the original 500 v1 records unchanged. Private publication history records 622 TEST versions and zero production versions.
+
+- Fresh Advisors: security 22 warnings / 35 informational (historical 19/16); three added warnings are scoped SECURITY DEFINER RPC advisories and 19 added info notices concern protected RLS tables. Performance 6 warnings / 36 info; all six warnings are pre-existing policy findings.
+- Local PostgreSQL 17.12 concurrency harness: 8/8. Rollback-only TEST checks passed for Phase 5B rewards/laps/emergency stop; Phase 5C trivia, moral, financial and Petty Crime settlements; and MoneyTree moderation/replay/isolation. Post-rollback protected-state fingerprints matched.
+- Payouts remain disabled. Financial, crime, and social categories remain disabled. No category unlock, production operation, frontend deployment, or GitHub push occurred.
+- Direct browser-table privileges were checked through the database catalog and caller-scoped RPC behavior was exercised with TEST identities. No authenticated browser HTTP request was made in this task.
+- Next gates are separate owner authorization for payout/category activation and any frontend/browser playtest. Production remains prohibited.
+
+## Previous phases
 **Phase 3D.3 — Full encounter library on TEST: COMPLETE; OWNER PLAYTEST GATE (2026-11-25, Session 22, Claude).** Trivia 340, moral 115 and rare 45 were approved under the delegated workflow, published to TEST and verified exactly against the private approved files. Fixtures are excluded and settings are unchanged. Rollback-only RPC tests passed for all three categories and nothing persisted. Production untouched; no migrations. This entry does not change the Phase 4 MoneyTree status below, which is maintained separately by Copilot. Details: `IMAP_TEST_RESULTS.md` (Session 22), checklist 3D.3, content plan §12.
 
 **Phase 3D.2 — Trivia batch 001 on TEST: INDEPENDENTLY VERIFIED; OWNER PLAYTEST GATE (2026-11-25, Session 21, Claude).** Copilot continued 3D.2 while Claude was unavailable. Claude then audited the result independently against the private repository and TEST. Production untouched; no migrations; `…0048` pending; no new batches.
@@ -265,16 +274,16 @@ The integration plan from Phase 1B is now built. The full, authoritative list of
 - **Pending frontend step:** render `TyrannyIMapRewards.describeEncounterReward` in `imap-encounter.js` `simulatedBlock`.
 - **Pending owner decisions:** see Phase 5A §8.
 
-### Phase 5B compatibility follow-up (2026-12-01, local only)
+### Phase 5B compatibility follow-up (2026-12-01, local implementation record before TEST deployment; historical)
 - Reviewed the Phase 5B immutable encounter settlement and reconciled P5.7 with Phase 4 through new forward migration `20261201000002_imap_moneytree_payable_compatibility.sql`. Applied Phase 4 migrations 0053–0055 and Claude's Phase 5B migrations 00000–00001 were not edited.
 - A MoneyTree encounter is canonically eligible only when its immutable settlement is `payable_v1` and the audited payout switch is still enabled at submission/moderation. Approval then uses the existing MoneyTree `$10` ledger/payment and `moneytree_approved` 5 XP activity. Rejection, simulated encounters, and pending contributions caught by an emergency stop receive no cash or XP. The emergency transition permanently marks pending linked contributions simulated, so restoring the switch cannot pay them retroactively.
 - Automatic validation still resolves the encounter and unlocks walking atomically; later moderation cannot re-lock it. MoneyTree remains outside the iMap reward ledger and receives no separate iMap reward. Ordinary MoneyTree submissions remain on the existing canonical path, including when iMap payouts are off.
 - `imap/imap-rewards.js` is now loaded before the encounter module and renders only a server-settled reward block. Payable MoneyTree results show pending moderation rather than immediate payment. The existing private `balance_changed` / `xp_changed` channel is retained; the canonical cash path now emits the wallet invalidation signal.
 - Local PGlite checks cover canonical approval and rejection, emergency withholding/no retroactive pay, disabled-at-creation permanence, ordinary MoneyTree compatibility, no iMap MoneyTree ledger entry, duplicate moderation, immediate unlock/non-relock, and balance/XP signals. Full suite results are recorded in `IMAP_TEST_RESULTS.md`.
-- At the Phase 5B compatibility milestone, the complete `npm test` suite passed 227/227. The separate multi-connection harness could not start: temporary dependencies were unavailable, and installation hit `ENOSPC` before installing the macOS embedded-Postgres binary. It made no database connection; independent-session coverage remains outstanding.
-- Payouts remain disabled by default. This session did not access Supabase or production, apply migrations, change remote settings, push, or deploy. A real authenticated full-app browser playtest and owner approval before any remote migration/activation remain outstanding.
+- At the Phase 5B compatibility milestone, `npm test` passed 227/227. The multi-connection harness could not start at that checkpoint because the embedded-Postgres binary was unavailable; the later genuine PostgreSQL harness passed 8/8 as recorded in the current status above.
+- No remote operations occurred at that milestone. The subsequent TEST deployment and private publication are recorded above. An authenticated full-app browser playtest remains outstanding; payout activation and category unlock require separate owner authorization.
 
-### Phase 5C settlement (Claude, 2026-11-26; local only)
+### Phase 5C settlement (Claude, 2026-11-26; local implementation snapshot, superseded by current status above)
 - **Approved:** moral losses, investments and Petty Crime (P5.14–P5.22, $100 crime cap amendment). The settlement is implemented in `20261201000010_imap_phase5c_financial_settlement.sql`, which is not applied anywhere.
 - **Still disabled:** financial and crime categories, and payouts.
 - **Resolved 2026-11-26:** rounding and the other open items (see "Phase 5C final" below).
@@ -282,23 +291,16 @@ The integration plan from Phase 1B is now built. The full, authoritative list of
   - Copilot's `20261201000002` and its encounter-UI wiring are untouched.
   - `imap/imap-rewards.js` gained display states for losses, investments and declines (backward-compatible).
   - Copilot's edits to `tests/imap-rewards-database.test.cjs`, `tests/imap-rewards.test.cjs` and `tests/helpers/imap-rewards-env.cjs` were preserved and merged.
-- **Next:**
+- **Next at that checkpoint (superseded):**
   - Owner rounding decision.
   - Private content for financial, crime and loss-bearing moral versions, including the effect map.
   - Owner-authorized TEST application.
   - Optional: a financial-offer UI that calls `imap_get_investment_quote` before acceptance.
 
-### Phase 5C final (Claude, 2026-11-26; local only)
+### Phase 5C final (Claude, 2026-11-26; local implementation record, superseded by current status above)
 - **Owner decisions applied:** P5.14–P5.22 with original numbering; randomized rounding, $10 minimum balance, profit XP, avoidance XP, emergency-stop forfeiture (decision log R15–R30).
 - **Game repository:** new forward-only `supabase/migrations/20261201000011_imap_phase5c_final_settlement.sql`; updated `tests/helpers/imap-rewards-env.cjs`, `tests/imap-financial-settlement-database.test.cjs`, `tests/manual/imap-financial-concurrency.cjs`, `imap/imap-rewards.js` (avoided state, profit XP, $10 minimum text, `describeInvestmentQuote`), `tests/imap-rewards.test.cjs`. Copilot's `…002` and UI wiring untouched.
-- **Private repository:** 9 approved batches (financial-001…004, crime-001…003, moral-v2-001…002), TEST import SQL in `generated/sql/test/`, verifier `scripts/verify_import_sql.cjs`. Nothing published.
+- **Private repository at this pre-publication checkpoint:** 9 approved batches (financial-001…004, crime-001…003, moral-v2-001…002), TEST import SQL in `generated/sql/test/`, verifier `scripts/verify_import_sql.cjs`. Publication was completed later; see the current status above.
 - **Still off:** payouts; financial and crime categories.
-- **Final local integration verification (2026-12-01):** the synchronized worktree passed `npm test` 230/230, with 0 failures, cancellations or skips. This is a local-only result; no private content repository or remote database was accessed, and no migration was applied, payout/category switch enabled, push or deployment performed. The true multi-connection harness remains unrun because its PostgreSQL dependencies/platform binary are unavailable and disk space is constrained.
-- **TEST deployment steps (owner authorization required for each):**
-  1. Apply to TEST (lbudrtbplhztjsazbito), in order: `20261201000000`, `…001`, Copilot's `…002`, any Copilot `…003`–`…009`, then `…010`, `…011`.
-  2. Run the original private tier map `generated/sql/test/rewards/reward_tiers.sql` (must precede step 3).
-  3. Run the new batch files in `generated/sql/test/`: `financial-001…004`, `crime-001…003`, `moral-v2-001`, `moral-v2-002`. Each is a single transaction and refuses on any mismatch.
-  4. Record publication: `node tools/content.cjs record-publication <batch> --env test` for each batch.
-  5. Verify: run the advisors; check counts (60 financial, 40 crime, 22 moral at version 2); confirm `imap_financial_settings.investment_return_rounding = 'randomized_dollar'` and both categories disabled.
-  6. Optional rollback-only smoke test with payouts briefly on inside a rolled-back transaction.
-  7. Separately, when the owner decides: enable payouts on TEST (P5.22), then enable the financial and crime categories (requires a migration that widens the `imap_encounter_categories_phase3` lock).
+- **Final local integration verification (2026-12-01, before publication):** the synchronized worktree passed `npm test` 230/230. No remote changes occurred at that checkpoint. The multi-connection harness was unavailable then; it later passed 8/8 on isolated PostgreSQL 17.12.
+- **TEST rollout:** completed as recorded in the current status above: infrastructure, reward map, and nine approved batches were applied and verified; publication history contains 622 TEST versions and zero production versions. Payout activation and category unlock remain separate owner-authorized actions.

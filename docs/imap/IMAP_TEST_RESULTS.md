@@ -1,5 +1,40 @@
 # iMap Test Results
 
+## 2026-12-01 — Phase 5 private content publication and live TEST verification
+
+Target was explicitly `lbudrtbplhztjsazbito` (TEST). Production `msbaewlbbipflcmvjkjf` was not accessed. No encounter text, answers, hidden outcomes, or private mappings are included here.
+
+| Check | Result |
+|---|---|
+| Private source checkpoint and imports | **Pass**: private checkpoint matched; all ten SQL files were fingerprint-verified and applied individually. The reward map ran first, followed by four financial batches, three crime batches, then two moral-v2 batches. |
+| Published inventory | **Pass**: 600 approved definitions excluding canonical MoneyTree; 622 version rows; 600 v1 records including the unchanged original 500; 22 moral v2 records. All 622 approved version fingerprints match TEST. |
+| Reward/effect maps and settings | **Pass**: 879 reward-tier rows, 124 financial effects, 82 crime effects, 65 moral-v2 tier mappings, and 25 moral-loss choices. Fixtures and category weights are unchanged; payouts and financial/crime/social categories remain off. |
+| Access controls | **Pass**: six protected content/reward/effect tables retain RLS with no policies or anon/authenticated table privileges. Payout administration and settlement helpers remain non-callable by browsers. |
+| Security Advisor | **Reviewed**: 22 warnings / 35 informational versus historical 19/16. Three added warnings are scoped caller SECURITY DEFINER RPC advisories; 19 added informational notices cover protected RLS tables. No direct browser table access was found. |
+| Performance Advisor | **Reviewed**: 6 warnings / 36 informational. Six warnings concern pre-existing policy findings on `citizens`, `store_purchases`, and `citizen_inventory`; Phase 5 index/FK suggestions are informational follow-up. |
+| Genuine concurrency | **Pass**: real PostgreSQL 17.12 harness passed 8/8 on an isolated local server, not a Supabase project. |
+| Rollback-only Phase 5B checks | **Pass**: six real paid encounters, lap reward, level-up accounting, replay/idempotency, emergency stop, simulated nonpayable settlement, and other-citizen isolation. |
+| Rollback-only Phase 5C checks | **Pass**: correct/incorrect trivia; positive/neutral/negative moral; quotes and settlements at $9/$10/$1,000; explicit decline; 60 investment samples (26 fractional returns, both rounding coins); 100 Petty Crime settlements (40 avoided, exactly 1 XP each). |
+| Rollback-only MoneyTree checks | **Pass**: 11 scenario groups including simulated approval with no cash/XP, ordinary approval with $10 + 5 XP, replay, isolation, replacement, rejection, and canonical moderation. |
+| No persistent gameplay changes | **Pass**: protected table fingerprints matched before/after each transaction; balances, XP, walking, encounters, ledgers, audits, investments, quotes, and settings were restored. Payouts/categories remain off. |
+| Browser verification limit | SQL privileges and caller-scoped RPC behavior were checked; no authenticated browser HTTP request was made. |
+| Publication history | **Pass**: private history has 600 unique TEST keys and 622 TEST versions; production remains at zero. |
+| Operations not performed | No production access, payout activation, category unlock, frontend deployment, GitHub push, or Gemini worktree edits. |
+
+## 2026-11-26 — Owner-authorized Phase 5 TEST infrastructure deployment (historical checkpoint; superseded by 2026-12-01 results above)
+
+| Check | Result |
+|---|---|
+| Project identity and checkpoints | **Pass**: metadata confirmed `lbudrtbplhztjsazbito` as Tyranny: Rise to Power - Store TEST; requested game/private checkpoint hashes matched. Production ref was not targeted. |
+| Migration checksums and history | **Pass**: all five checksums matched the manifest. `20261201000000`, `20261201000001`, `20261201000002`, `20261201000010`, and `20261201000011` applied individually, verified, then recorded in order. No bulk `db push`. |
+| Original content and existing state | **Pass**: all 500 published v1 encounters (340 trivia, 115 moral, 45 rare) retain the pre-deployment fingerprint. Citizen balances, XP values, walking state/steps/blocks, encounters, and category weights/flags match baseline. |
+| Required infrastructure and defaults | **Pass**: reward/XP, investment, and Petty Crime settlement structures exist. Payouts remain off; financial, crime, and social remain disabled. Investment rounding is `randomized_dollar`; minimum eligible balance is $10; Petty Crime maximum is $100 and additionally capped at 10% of balance. |
+| Protected settlement access | **Pass**: all 19 protected XP/settlement tables have RLS, no policies, and no anon/authenticated table privileges for reads or writes. Payout administration and settlement helpers are not browser-callable; only intended user-scoped progress, summary, and quote RPCs are callable by authenticated users. No browser accessed protected settlement infrastructure. |
+| Rollback-only infrastructure checks | **Pass**: audited payout-toggle transaction, audit insertion, stake/rounding helpers, outcome boundaries, and locked minimum/crime-cap constraints passed. The transaction rolled back; payouts remained off and no audit, ledger, mapping, investment, quote, balance, XP, or walking residue remained. No private mappings or content-dependent settlements were tested. |
+| Security Advisor | At this checkpoint, the dashboard returned HTTP 401 and the historical baseline was 19 warnings / 16 informational. Refreshed Advisors were reviewed on 2026-12-01; see the latest results above. |
+| Genuine PostgreSQL concurrency | Not run at this checkpoint because the embedded-Postgres binary was unavailable. The harness later passed 8/8 on isolated PostgreSQL 17.12; see the latest results above. |
+| Private content and activation | Private content had not yet been imported at this checkpoint; publication and content-dependent rollback verification were completed on 2026-12-01. Payouts remain off and categories remain locked; no frontend deployment or GitHub push occurred. |
+
 ## 2026-12-01 — Phase 5B MoneyTree compatibility and reward UI (local only)
 
 | Check | Result |

@@ -213,8 +213,8 @@ Full design: `docs/imap/IMAP_PHASE2A_WALKING_ARCHITECTURE.md`.
 ### 5A Economics
 - [x] Reward architecture and model comparison; owner approved P5.1–P5.13 (`IMAP_PHASE5A_REWARD_ARCHITECTURE.md`).
 - [x] Projections recalculated with approved amounts (expected, perfect-play, theoretical ceilings).
-- [ ] Owner decisions pending: moral loss limits, investment distribution, crime loss distribution, rounding, XP for negative outcomes, final withheld-reward policy, activation.
-### 5B Infrastructure (local + TEST rollback only; not applied)
+- [x] Owner decisions for moral loss limits, investment distribution, crime loss distribution, rounding, XP, and withheld outcomes are resolved in Phase 5C. Payout activation remains a separate authorization.
+### 5B Infrastructure (applied to TEST; content published, payouts off)
 - [x] TEST XP compatibility migration `20261201000000` (no-op where leveling exists).
 - [x] Settlement migration `20261201000001`: locked tiers/XP rules, immutable settlement, atomic encounter and lap settlement, insert-only ledger, scoped balance flag, summary RPC, audited emergency switch; payouts **off** by default.
 - [x] Forward-only `20261201000002_imap_moneytree_payable_compatibility.sql`: payable iMap MoneyTree submissions use only canonical moderated $10 + 5 XP; simulated, rejected, and emergency-stopped contributions stay unpaid; ordinary MoneyTree remains independent of the iMap switch.
@@ -222,10 +222,12 @@ Full design: `docs/imap/IMAP_PHASE2A_WALKING_ARCHITECTURE.md`.
 - [x] PGlite regressions cover canonical approval/rejection, emergency stop and no retroactive pay, immediate unlock/non-relock, no iMap MoneyTree ledger, ordinary MoneyTree behavior, and both balance/XP signals.
 - [x] `imap/imap-rewards.js` loaded before `imap/imap-encounter.js`; real encounter rewards render from server outcomes, while MoneyTree shows pending moderation without claiming immediate payment.
 - [x] Local targeted Phase 4/5B regressions passed. Full suite result recorded in `IMAP_TEST_RESULTS.md`.
-- [ ] Owner approval to apply the three migrations and tier map to TEST. Keep payouts disabled until a separate explicit activation approval.
+- [x] Owner-authorized migrations `20261201000000`–`20261201000002` applied and verified on TEST; payouts remain disabled.
+- [x] The approved 814-row private reward map was applied before moral-v2 publication and verified with zero orphan mappings.
+- [ ] Payout activation and financial/crime category enablement remain separately authorized; a forward migration is required before either category can be enabled.
 - [ ] Production: not started.
 
-### 5C Moral penalties, investments and Petty Crime (Claude, 2026-11-26; local only)
+### 5C Moral penalties, investments and Petty Crime (migrations and content published to TEST)
 - [x] P5.14–P5.22 recorded with the owner's original numbering restored (decision log R15–R30, master spec, reward architecture §6, §8, §10–§15).
 - [x] Migration `20261201000010` (forward-only; numbering coordinated). Adds:
   - locked rules;
@@ -244,6 +246,11 @@ Full design: `docs/imap/IMAP_PHASE2A_WALKING_ARCHITECTURE.md`.
   - Combined regression across all 23 test files: **227/227**.
 - [x] Owner decisions (2026-11-26): randomized whole-dollar rounding, $10 minimum balance, profit XP, avoidance XP, emergency-stop forfeiture of gains and losses.
 - [x] Migration `20261201000011` (final rules). PGlite 21/21; concurrency 8/8 ×3; combined regression 230/230.
-- [x] Private content approved under delegation: 60 financial, 40 Petty Crime, 22 moral version 2 (19% of moral). TEST import SQL generated, verified locally (13/13), **not applied**.
+- [x] Private content approved under delegation: 60 financial, 40 Petty Crime, 22 moral version 2 (19% of moral); all nine batches published to TEST in the approved order and fingerprint-verified.
 - [x] Final projections with the actual inventory (reward architecture §15).
-- [ ] TEST application and enabling of financial/crime categories (separate owner authorization).
+- [x] Migrations `20261201000010` and `20261201000011` applied and verified on TEST. Payouts remain off; financial, crime, and social categories remain disabled.
+- [x] TEST inventory verified: 600 approved definitions excluding canonical MoneyTree; 622 version rows; all 622 version fingerprints match; 500 original v1 records unchanged.
+- [x] Fresh TEST Advisors reviewed: security 22 warnings/35 informational versus historical 19/16; performance 6 warnings/36 informational with six pre-existing policy warnings.
+- [x] Genuine PostgreSQL 17.12 concurrency harness passed 8/8; rollback-only TEST settlement checks passed for rewards/laps, trivia/moral, investments, crime and MoneyTree. Protected-state fingerprints matched after rollback.
+- [x] Private publication history records 622 TEST versions and zero production versions.
+- [ ] Financial/crime category unlock and payout activation remain separate owner-authorized actions.
