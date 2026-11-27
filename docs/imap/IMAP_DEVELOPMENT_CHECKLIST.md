@@ -254,3 +254,10 @@ Full design: `docs/imap/IMAP_PHASE2A_WALKING_ARCHITECTURE.md`.
 - [x] Genuine PostgreSQL 17.12 concurrency harness passed 8/8; rollback-only TEST settlement checks passed for rewards/laps, trivia/moral, investments, crime and MoneyTree. Protected-state fingerprints matched after rollback.
 - [x] Private publication history records 622 TEST versions and zero production versions.
 - [ ] Financial/crime category unlock and payout activation remain separate owner-authorized actions.
+
+### Final hardening (2026-12-01; local only, not applied)
+- [x] Migration `20261201000012_imap_immutable_settlement_terms.sql` snapshots payable encounter economics at creation, preserves live payout/XP stops and wallet revalidation, and refuses ambiguous open/pending payable records. Read-only TEST counts were zero for all ambiguity classes.
+- [x] Migration `20261201000013_imap_phase5_category_unlock.sql` permits only financial/crime in the category CHECK; it does not enable them, alter weights/cooldowns, or permit social.
+- [x] Focused PGlite suite: 24/24; genuine PostgreSQL 17.12 concurrency/RNG harness: 9/9; full `npm test`: 233/233.
+- [x] MoneyTree rollback SQL now asserts simulated approval pays no XP and ordinary canonical approval remains $10 + 5 XP.
+- [ ] Apply migrations 12/13 to TEST, activate payouts, enable categories, publish additional content, deploy, push, or access production: not authorized/performed.

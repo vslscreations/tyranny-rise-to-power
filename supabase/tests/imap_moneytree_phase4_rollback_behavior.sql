@@ -15,6 +15,8 @@ DECLARE
   v_walk_json jsonb;
   v_initial_balance_a numeric;
   v_initial_balance_b numeric;
+  v_initial_xp_a bigint;
+  v_initial_xp_b bigint;
   v_primary jsonb;
   v_replacement jsonb;
   v_ordinary_id uuid := gen_random_uuid();
@@ -68,6 +70,11 @@ BEGIN
   END IF;
   SELECT balance INTO v_initial_balance_a FROM public.citizen_private WHERE citizen_id=v_citizen_a;
   SELECT balance INTO v_initial_balance_b FROM public.citizen_private WHERE citizen_id=v_citizen_b;
+  SELECT total_xp INTO v_initial_xp_a FROM public.citizen_xp WHERE citizen_id=v_citizen_a;
+  SELECT total_xp INTO v_initial_xp_b FROM public.citizen_xp WHERE citizen_id=v_citizen_b;
+  IF (SELECT xp_amount FROM public.xp_activity_rules WHERE activity_key='moneytree_approved') <> 5 THEN
+    RAISE EXCEPTION 'MoneyTree XP baseline differs from the approved 5 XP behavior.';
+  END IF;
 
   -- Preserve the existing category weights and all published content; enable only in this rolled-back transaction.
   UPDATE public.imap_encounter_categories SET enabled=true,disabled_reason=NULL,updated_at=now() WHERE key='moneytree';
@@ -187,13 +194,15 @@ BEGIN
   SELECT * INTO v_moderation FROM public.moderate_moneytree_contribution(v_contribution_b,'approved','Rollback-only simulated approval check.');
   IF v_moderation.moderation_state <> 'approved' THEN RAISE EXCEPTION 'Simulated moderation approval failed.'; END IF;
   IF (SELECT balance FROM public.citizen_private WHERE citizen_id=v_citizen_b) <> v_initial_balance_b
+     OR (SELECT total_xp FROM public.citizen_xp WHERE citizen_id=v_citizen_b) <> v_initial_xp_b
      OR EXISTS (SELECT 1 FROM public.moneytree_reward_ledger WHERE contribution_key=v_contribution_b::text) THEN
-    RAISE EXCEPTION 'Simulated iMap approval changed balance or created a payable reward ledger entry.';
+    RAISE EXCEPTION 'Simulated iMap approval changed balance/XP or created a payable reward ledger entry.';
   END IF;
-  IF to_regclass('public.xp_activity_rules') IS NOT NULL OR to_regprocedure('public.capture_activity_xp()') IS NOT NULL THEN
-    RAISE EXCEPTION 'TEST XP dependency differs from the audited baseline; inspect before continuing.';
+  IF EXISTS (SELECT 1 FROM public.citizen_xp_ledger WHERE citizen_id=v_citizen_b
+              AND activity_key='moneytree_approved' AND event_key=v_contribution_b::text) THEN
+    RAISE EXCEPTION 'Simulated iMap approval created a MoneyTree XP event.';
   END IF;
-  RAISE NOTICE 'PASS: simulated moderator approval creates no balance, MoneyTree ledger or XP payment (TEST has no optional XP subsystem).';
+  RAISE NOTICE 'PASS: simulated moderator approval creates no balance, MoneyTree ledger or XP payment.';
 
   -- Normal MoneyTree payment regression with a non-exclusive question and the real moderator RPC.
   UPDATE public.moneytree_contributions SET created_at=now()-interval '3 minutes' WHERE id=v_contribution_b;
@@ -205,10 +214,15 @@ BEGIN
   SELECT * INTO v_moderation FROM public.moderate_moneytree_contribution(v_normal_contribution,'approved','Rollback-only ordinary payment regression.');
   IF v_moderation.moderation_state <> 'approved'
      OR (SELECT balance FROM public.citizen_private WHERE citizen_id=v_citizen_b) <> v_initial_balance_b+10.00
+     OR (SELECT total_xp FROM public.citizen_xp WHERE citizen_id=v_citizen_b) <> v_initial_xp_b+5
      OR (SELECT count(*) FROM public.moneytree_reward_ledger WHERE contribution_key=v_normal_contribution::text AND amount=10.00) <> 1 THEN
-    RAISE EXCEPTION 'Ordinary MoneyTree payment behavior regressed.';
+    RAISE EXCEPTION 'Ordinary MoneyTree $10 + 5 XP payment behavior regressed.';
   END IF;
-  RAISE NOTICE 'PASS: ordinary MoneyTree approval retains the existing $10 ledger and balance credit.';
+  IF (SELECT count(*) FROM public.citizen_xp_ledger WHERE citizen_id=v_citizen_b
+       AND activity_key='moneytree_approved' AND event_key=v_normal_contribution::text AND amount=5) <> 1 THEN
+    RAISE EXCEPTION 'Ordinary MoneyTree approval did not create exactly one 5 XP event.';
+  END IF;
+  RAISE NOTICE 'PASS: ordinary MoneyTree approval retains the canonical $10 + 5 XP reward.';
 
   -- Reject the first simulated contribution and verify its immediate unlock remains.
   SELECT * INTO v_moderation FROM public.moderate_moneytree_contribution(v_contribution_a,'rejected','Rollback-only rejection regression.');

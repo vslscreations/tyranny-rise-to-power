@@ -9,7 +9,7 @@ const h = require('./helpers/imap-walking-env.cjs');
 const env = require('./helpers/imap-rewards-env.cjs');
 
 const { A, UA, B, UB, C, UC } = h.IDS;
-const CAT = { trivia: 1500, moral: 4000, financial: 6500, crime: 8000 };
+const CAT = { moneytree: 0, trivia: 1500, moral: 4000, financial: 6500, crime: 8000 };
 const BALANCES = [0, 10, 100, 500, 1000, 5000, 10000, 100000];
 let seq = 0;
 const rid = () => `5c000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
@@ -27,10 +27,26 @@ const profitXp = (p) => (p < 1 ? 0 : p <= 5 ? 1 : p <= 15 ? 2 : p < 50 ? 3 : 5);
 test('iMap Phase 5C financial settlement (final)', async (t) => {
   const db = await PGlite.create();
   for (const sql of env.rewardSchemaSql({ phase5c: true })) await db.exec(sql);
-  await db.exec(env.phase5cContentSql());
   t.after(() => db.close());
 
   const one = async (sql, p = []) => (await db.query(sql, p)).rows[0];
+  const categories = (await db.query('SELECT key, enabled, weight_bp, cooldown_days FROM public.imap_encounter_categories ORDER BY sort_order')).rows;
+  assert.deepEqual(categories.map((x) => [x.key, x.enabled, Number(x.weight_bp), x.cooldown_days]), [
+    ['moneytree', false, 1500, null], ['trivia', true, 2500, 30], ['moral', true, 2500, 7],
+    ['financial', false, 1500, 7], ['crime', false, 1000, 3], ['social', false, 700, null], ['rare', true, 300, 30],
+  ]);
+  const weighted = (await db.query(`SELECT public.imap_encounter_category_for_roll(r) AS key, count(*)::int AS n
+    FROM generate_series(0, 9999) r GROUP BY 1 ORDER BY min(r)`)).rows;
+  assert.deepEqual(weighted.map((x) => [x.key, x.n]), [
+    ['moneytree', 1500], ['trivia', 2500], ['moral', 2500], ['financial', 1500],
+    ['crime', 1000], ['social', 700], ['rare', 300],
+  ], 'disabled category probability bands are not redistributed');
+  await db.query("UPDATE public.imap_encounter_categories SET enabled = true, disabled_reason = NULL WHERE key IN ('financial', 'crime')");
+  assert.deepEqual((await db.query("SELECT key, enabled, weight_bp FROM public.imap_encounter_categories WHERE key IN ('financial', 'crime') ORDER BY key")).rows
+    .map((x) => [x.key, x.enabled, Number(x.weight_bp)]), [['crime', true, 1000], ['financial', true, 1500]]);
+  await db.query("UPDATE public.imap_encounter_categories SET enabled = false, disabled_reason = 'test gate' WHERE key IN ('financial', 'crime')");
+  await assert.rejects(db.query("UPDATE public.imap_encounter_categories SET enabled = true, disabled_reason = NULL WHERE key = 'social'"), /imap_encounter_categories_phase5/);
+  await db.exec(env.phase5cContentSql());
   const as = async (role, user, sql, p = []) => {
     await db.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [user || '']);
     await db.exec(`SET ROLE ${role}`);
@@ -152,6 +168,26 @@ test('iMap Phase 5C financial settlement (final)', async (t) => {
     await assert.rejects(as('authenticated', UA, 'SELECT * FROM public.imap_investment_quotes'), /permission denied/);
     // Another citizen cannot read it.
     assert.equal((await as('authenticated', UB, 'SELECT public.imap_get_investment_quote($1) AS v', [e.id])).rows[0].v.result, 'not_found');
+    await resolve(UA, e.id, 'decline');
+  });
+
+  await t.test('payable terms are captured privately and cannot be changed', async () => {
+    const e = await encounter(UA, A, 'financial', 1000);
+    assert.equal(Object.hasOwn(e, 'settlement_terms'), false);
+    const terms = (await one('SELECT settlement_terms FROM public.imap_encounters WHERE id = $1', [e.id])).settlement_terms;
+    assert.deepEqual([terms.version, terms.category, Number(terms.reward_tiers.common.cash), Number(terms.reward_tiers.common.xp_amount)], [1, 'financial', 3, 1]);
+    assert.deepEqual([Number(terms.investment.minimum_balance), Number(terms.investment.stake_pct), Number(terms.investment.stake_min),
+      Number(terms.investment.stake_cap), terms.investment.rounding, Number(terms.investment.quote.quoted_stake)], [10, 0.1, 1, 100, 'randomized_dollar', 100]);
+    assert.deepEqual(terms.investment.outcomes.map((x) => [x.outcome_key, Number(x.probability_bp), Number(x.gross_multiplier)]), [
+      ['double', 1000, 2], ['strong', 3000, 1.5], ['even', 2000, 1], ['half', 2000, 0.5], ['total_loss', 2000, 0],
+    ]);
+    await assert.rejects(db.query("UPDATE public.imap_encounters SET settlement_terms = settlement_terms || '{\"tampered\":true}' WHERE id = $1", [e.id]), /terms are permanent/);
+    for (const role of ['authenticated', 'anon']) {
+      await assert.rejects(as(role, role === 'anon' ? null : UA,
+        'SELECT settlement_terms FROM public.imap_encounters WHERE id = $1', [e.id]), /permission denied/);
+    }
+    const q = (await as('authenticated', UA, 'SELECT public.imap_get_investment_quote($1) AS v', [e.id])).rows[0].v;
+    assert.equal(Object.hasOwn(q, 'settlement_terms'), false);
     await resolve(UA, e.id, 'decline');
   });
 
@@ -355,6 +391,11 @@ test('iMap Phase 5C financial settlement (final)', async (t) => {
     for (const fn of ["public.imap_round_randomized(1.5, 1)", "public.imap_investment_profit_xp_key(10)", "public.imap_settlement_debit('" + A + "', 1)",
       "public.imap_investment_stake(100)", "public.award_citizen_xp('" + A + "', 'imap_crime_avoided', 'forged')"])
       await assert.rejects(as('authenticated', UA, `SELECT ${fn}`), /permission denied/, fn);
+    for (const fn of ['public.imap_award_citizen_xp_snapshot(uuid,text,text,bigint)',
+      'public.imap_reward_credit_snapshot(uuid,numeric,text,bigint,text)', 'public.imap_reward_snapshot_terms()',
+      'public.imap_pick_investment_snapshot(jsonb,integer)', 'public.imap_pick_crime_snapshot(jsonb,text,integer)'])
+      for (const role of ['anon', 'authenticated', 'service_role'])
+        assert.equal((await one('SELECT has_function_privilege($1, $2, \'EXECUTE\') AS allowed', [role, fn])).allowed, false, `${role} cannot execute ${fn}`);
     await assert.rejects(as('anon', null, 'SELECT public.imap_get_investment_quote(gen_random_uuid())'), /permission denied/);
     await assert.rejects(as('authenticated', UA, 'UPDATE public.citizen_private SET balance = 1e6 WHERE citizen_id = $1', [A]), /Balance cannot be changed/);
   });
@@ -369,5 +410,125 @@ test('iMap Phase 5C financial settlement (final)', async (t) => {
     assert.equal((await as('authenticated', UC, 'SELECT public.imap_take_step($1, $2, $3::date) AS v', [req, s.version, s.walk_day])).rows[0].v.result, 'moved');
     assert.equal((await as('authenticated', UC, 'SELECT public.imap_take_step($1, $2, $3::date) AS v', [rid(), s.version, s.walk_day])).rows[0].v.result, 'stale');
     assert.equal((await as('authenticated', UC, 'SELECT public.imap_take_step($1, $2, $3::date) AS v', [req, s.version, s.walk_day])).rows[0].v.result, 'replayed');
+  });
+
+  await t.test('settlement uses creation-time economics after reward, loss, odds, stake, rounding and XP rules change', async () => {
+    await db.exec('BEGIN');
+    try {
+      await payouts(true);
+
+      const pausedXp = await encounter(UC, C, 'trivia', 1000);
+      await db.query("UPDATE public.xp_activity_rules SET enabled = false WHERE activity_key = 'imap_encounter_common'");
+      await queue(0);
+      const pausedOut = (await resolve(UC, pausedXp.id, 'right')).encounter.outcome.reward;
+      assert.deepEqual([pausedOut.money, pausedOut.xp], ['3.00', 0]);
+      await db.query("UPDATE public.xp_activity_rules SET enabled = true WHERE activity_key = 'imap_encounter_common'");
+
+      const trivia = await encounter(UA, A, 'trivia', 1000);
+      await db.exec(`ALTER TABLE public.imap_reward_tiers DROP CONSTRAINT imap_reward_tiers_approved;
+        UPDATE public.imap_reward_tiers SET cash = 99 WHERE tier = 'common';
+        UPDATE public.xp_activity_rules SET xp_amount = 99 WHERE activity_key = 'imap_encounter_common';`);
+      await queue(0);
+      const triviaOut = (await resolve(UA, trivia.id, 'right')).encounter.outcome.reward;
+      assert.deepEqual([triviaOut.money, triviaOut.xp], ['3.00', 1]);
+      await db.exec(`UPDATE public.imap_reward_tiers SET cash = 3 WHERE tier = 'common';
+        UPDATE public.xp_activity_rules SET xp_amount = 1 WHERE activity_key = 'imap_encounter_common';`);
+
+      const moral = await encounter(UB, B, 'moral', 1000);
+      await db.exec(`ALTER TABLE public.imap_moral_loss_tiers DROP CONSTRAINT imap_moral_loss_tiers_approved;
+        ALTER TABLE public.imap_financial_settings DROP CONSTRAINT imap_financial_settings_balance_loss_pct_cap_check;
+        UPDATE public.imap_moral_loss_tiers SET loss = 500 WHERE tier = 'high';
+        UPDATE public.imap_financial_settings SET balance_loss_pct_cap = 0.01;`);
+      const moralOut = (await resolve(UB, moral.id, 'lh')).encounter.outcome.reward;
+      assert.equal(moralOut.loss, '15.00', 'the original $15 tier and 10% cap remain attached');
+      await db.exec(`UPDATE public.imap_moral_loss_tiers SET loss = 15 WHERE tier = 'high';
+        UPDATE public.imap_financial_settings SET balance_loss_pct_cap = 0.10;`);
+
+      const investment = await encounter(UA, A, 'financial', 1000);
+      await db.exec(`ALTER TABLE public.imap_investment_outcomes DROP CONSTRAINT imap_investment_outcomes_approved;
+        ALTER TABLE public.imap_financial_settings DROP CONSTRAINT imap_financial_settings_investment_return_rounding_check,
+          DROP CONSTRAINT imap_financial_settings_investment_min_balance_check,
+          DROP CONSTRAINT imap_financial_settings_investment_stake_cap_check;
+        UPDATE public.imap_investment_outcomes SET gross_multiplier = 9 WHERE outcome_key = 'double';
+        UPDATE public.imap_financial_settings SET investment_min_balance = 900, investment_stake_cap = 1,
+          investment_return_rounding = 'floor_dollar';
+        UPDATE public.xp_activity_rules SET xp_amount = 99 WHERE activity_key = 'imap_investment_profit_major';`);
+      await queue(0);
+      const investmentOut = (await resolve(UA, investment.id, 'invest')).encounter.outcome.reward;
+      assert.deepEqual([investmentOut.outcome, investmentOut.stake, investmentOut.money, investmentOut.xp], ['double', '100.00', '200.00', 5]);
+      await db.exec(`UPDATE public.imap_investment_outcomes SET gross_multiplier = 2 WHERE outcome_key = 'double';
+        UPDATE public.imap_financial_settings SET investment_min_balance = 10, investment_stake_cap = 100,
+          investment_return_rounding = 'randomized_dollar';
+        UPDATE public.xp_activity_rules SET xp_amount = 5 WHERE activity_key = 'imap_investment_profit_major';`);
+
+      const fractional = await encounter(UA, A, 'financial', 30);
+      await db.query("UPDATE public.imap_financial_settings SET investment_return_rounding = 'floor_dollar'");
+      await db.query("UPDATE public.xp_activity_rules SET xp_amount = 77 WHERE activity_key = 'imap_investment_profit_small'");
+      await queue(1000, 1);
+      const fractionalOut = (await resolve(UA, fractional.id, 'invest')).encounter.outcome.reward;
+      assert.deepEqual([fractionalOut.outcome, fractionalOut.stake, fractionalOut.money, fractionalOut.xp], ['strong', '3.00', '5.00', 1]);
+      await db.query("UPDATE public.imap_financial_settings SET investment_return_rounding = 'randomized_dollar'");
+      await db.query("UPDATE public.xp_activity_rules SET xp_amount = 1 WHERE activity_key = 'imap_investment_profit_small'");
+
+      const crime = await encounter(UC, C, 'crime', 1000);
+      await db.exec(`ALTER TABLE public.imap_crime_classes DROP CONSTRAINT imap_crime_classes_approved;
+        ALTER TABLE public.imap_crime_outcomes DROP CONSTRAINT imap_crime_outcomes_approved;
+        UPDATE public.imap_crime_classes SET max_loss = 1, max_loss_pct = 0.01 WHERE crime_class = 'petty';
+        UPDATE public.imap_crime_outcomes SET probability_bp = 10000, loss_pct = 0.01
+          WHERE crime_class = 'petty' AND outcome_key = 'severe';`);
+      await queue(9000);
+      const crimeOut = (await resolve(UC, crime.id, 'comply')).encounter.outcome.reward;
+      assert.deepEqual([crimeOut.outcome, crimeOut.loss], ['severe', '100.00']);
+      await db.exec(`UPDATE public.imap_crime_classes SET max_loss = 100, max_loss_pct = 0.10 WHERE crime_class = 'petty';
+        UPDATE public.imap_crime_outcomes SET probability_bp = 1000, loss_pct = 0.10
+          WHERE crime_class = 'petty' AND outcome_key = 'severe';`);
+
+      const avoided = await encounter(UC, C, 'crime', 1000);
+      await db.query("UPDATE public.xp_activity_rules SET xp_amount = 99 WHERE activity_key = 'imap_crime_avoided'");
+      await queue(0);
+      const avoidedOut = (await resolve(UC, avoided.id, 'comply')).encounter.outcome.reward;
+      assert.deepEqual([avoidedOut.outcome, avoidedOut.xp], ['avoided', 1]);
+    } finally {
+      await db.exec('ROLLBACK');
+    }
+  });
+
+  await t.test('MoneyTree snapshot preserves canonical moderation, 10-dollar cash, 5 XP and emergency stop', async () => {
+    await payouts(true);
+    await db.query("UPDATE public.imap_encounter_categories SET enabled = true, disabled_reason = NULL WHERE key = 'moneytree'");
+    await db.query("UPDATE public.imap_encounter_definitions SET enabled = true WHERE category = 'moneytree'");
+    await db.query(`INSERT INTO public.moneytree_discussions(discussion_type, title, prompt, created_by_citizen_id, is_active)
+      VALUES ('question', 'Snapshot MoneyTree', 'How should public services balance rights and responsibilities?', $1, true)`, [A]);
+    try {
+      const [balance0, xp0] = [await wallet(B), await xp(B)];
+      const e = await encounter(UB, B, 'moneytree');
+      const terms = (await one('SELECT settlement_terms FROM public.imap_encounters WHERE id = $1', [e.id])).settlement_terms;
+      assert.deepEqual([Number(terms.moneytree.cash), Number(terms.moneytree.xp_amount)], [10, 5]);
+      const text = 'A thoughtful community balances individual rights, transparent decisions, shared responsibilities, and fair rules. '.repeat(3);
+      const submitted = (await as('authenticated', UB,
+        'SELECT public.submit_imap_moneytree_encounter_contribution($1, $2, $3) AS v', [e.id, text, rid()])).rows[0].v;
+      await db.query("UPDATE public.xp_activity_rules SET xp_amount = 99 WHERE activity_key = 'moneytree_approved'");
+      await as('authenticated', UB, "SELECT * FROM public.moderate_moneytree_contribution($1, 'approved', $2)",
+        [submitted.contribution.id, 'approve snapshotted test response']);
+      assert.deepEqual([await wallet(B) - balance0, await xp(B) - xp0], [10, 5]);
+      assert.equal(Number((await one('SELECT amount FROM public.moneytree_reward_ledger WHERE contribution_key = $1', [submitted.contribution.id])).amount), 10);
+      assert.equal(Number((await one("SELECT amount FROM public.citizen_xp_ledger WHERE activity_key = 'moneytree_approved' AND event_key = $1", [submitted.contribution.id])).amount), 5);
+      assert.equal(Number((await one('SELECT count(*)::int n FROM public.imap_reward_ledger WHERE encounter_id = $1', [e.id])).n), 0);
+
+      await db.query("UPDATE public.xp_activity_rules SET xp_amount = 5 WHERE activity_key = 'moneytree_approved'");
+      const stop = await encounter(UA, A, 'moneytree');
+      const pending = (await as('authenticated', UA,
+        'SELECT public.submit_imap_moneytree_encounter_contribution($1, $2, $3) AS v', [stop.id, text.replace('thoughtful', 'accountable'), rid()])).rows[0].v;
+      await payouts(false);
+      const [stopBalance, stopXp] = [await wallet(A), await xp(A)];
+      await as('authenticated', UB, "SELECT * FROM public.moderate_moneytree_contribution($1, 'approved', $2)",
+        [pending.contribution.id, 'approve after emergency stop']);
+      assert.deepEqual([await wallet(A), await xp(A)], [stopBalance, stopXp]);
+      assert.equal((await one('SELECT imap_simulated FROM public.moneytree_contributions WHERE id = $1', [pending.contribution.id])).imap_simulated, true);
+      await payouts(true);
+      assert.deepEqual([await wallet(A), await xp(A)], [stopBalance, stopXp], 'reenabling does not retroactively pay an emergency-stopped contribution');
+    } finally {
+      await db.query("UPDATE public.imap_encounter_categories SET enabled = false, disabled_reason = 'test' WHERE key = 'moneytree'");
+    }
   });
 });

@@ -13,6 +13,8 @@ const REWARDS = 'supabase/migrations/20261201000001_imap_phase5b_reward_settleme
 const MONEYTREE_PAYABLE = 'supabase/migrations/20261201000002_imap_moneytree_payable_compatibility.sql';
 const FINANCIAL = 'supabase/migrations/20261201000010_imap_phase5c_financial_settlement.sql'; // Phase 5C (Claude)
 const FINANCIAL_FINAL = 'supabase/migrations/20261201000011_imap_phase5c_final_settlement.sql'; // Phase 5C final (Claude)
+const IMMUTABLE_TERMS = 'supabase/migrations/20261201000012_imap_immutable_settlement_terms.sql';
+const CATEGORY_UNLOCK = 'supabase/migrations/20261201000013_imap_phase5_category_unlock.sql';
 
 // Ordered SQL scripts. worldActivity adds the activity journal (0043) and the lap feed trigger (0048).
 // phase5c: also apply the Phase 5C settlement migrations (20261201000010, 20261201000011).
@@ -48,7 +50,7 @@ function rewardSchemaSql({ worldActivity = false, phase5c = false } = {}) {
       VALUES ('moneytree_approved', 1, true) ON CONFLICT (activity_key) DO NOTHING;`,
     read('supabase/migrations/20261130000046_moneytree_five_xp.sql'),
     read(REWARDS), read(MONEYTREE_PAYABLE), h.deterministicRollsSql(), contentSql());
-  if (phase5c) steps.push(read(FINANCIAL), read(FINANCIAL_FINAL));
+  if (phase5c) steps.push(read(FINANCIAL), read(FINANCIAL_FINAL), read(IMMUTABLE_TERMS), read(CATEGORY_UNLOCK));
   steps.push(`INSERT INTO public.moneytree_moderators(citizen_id) VALUES ('${h.IDS.B}') ON CONFLICT DO NOTHING;`);
   return steps;
 }
@@ -82,8 +84,7 @@ function contentSql() {
 // Phase 5C synthetic content: moral versions with loss choices, financial offers and Petty Crime
 // encounters. Enables financial/crime ONLY in the disposable test database.
 function phase5cContentSql() {
-  const out = [`ALTER TABLE public.imap_encounter_categories DROP CONSTRAINT IF EXISTS imap_encounter_categories_phase3;
-    UPDATE public.imap_encounter_categories SET enabled = true, disabled_reason = NULL WHERE key IN ('financial', 'crime');`];
+  const out = [`UPDATE public.imap_encounter_categories SET enabled = true, disabled_reason = NULL WHERE key IN ('financial', 'crime');`];
   const def = (n, key, cat, choices) => {
     const id = `5c500000-0000-4000-8000-${String(n).padStart(12, '0')}`;
     out.push(`INSERT INTO public.imap_encounter_definitions(id, key, category, content_status, enabled) VALUES ('${id}', '${key}', '${cat}', 'approved', true);
@@ -113,4 +114,4 @@ function phase5cContentSql() {
 }
 
 
-module.exports = { rewardSchemaSql, contentSql, phase5cContentSql, read, COMPAT, REWARDS, MONEYTREE_PAYABLE, FINANCIAL, FINANCIAL_FINAL };
+module.exports = { rewardSchemaSql, contentSql, phase5cContentSql, read, COMPAT, REWARDS, MONEYTREE_PAYABLE, FINANCIAL, FINANCIAL_FINAL, IMMUTABLE_TERMS, CATEGORY_UNLOCK };

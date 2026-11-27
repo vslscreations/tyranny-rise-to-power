@@ -2,6 +2,8 @@
 
 **Status: Phase 5 infrastructure and approved private content are published and verified on TEST. Payouts and restricted categories remain disabled.**
 
+**Local-only addendum (2026-12-01):** migrations `20261201000012` and `20261201000013` are drafted and locally verified, but are **not applied**. Migration 12 adds immutable creation-time settlement terms; migration 13 allows a future financial/crime enablement without enabling either category or changing its distribution. The deployment facts below describe the previously authorized five-migration TEST publication and do not imply these two drafts were deployed.
+
 This manifest records the verified TEST infrastructure and authorized private content publication. It contains no encounter text, answer data, hidden outcomes, reward amounts by choice, or private reward mappings. Private SQL files remain only in `tyranny-encounter-content`.
 
 ## Target and hard stops
@@ -11,6 +13,7 @@ This manifest records the verified TEST infrastructure and authorized private co
 - Production project `msbaewlbbipflcmvjkjf` is out of scope. Do not connect to it.
 - Do not use bulk `supabase db push`: local migration history includes unrelated pending entries. Apply one reviewed migration at a time and record only the matching version after successful verification.
 - Keep `imap_reward_settings.payouts_enabled = false`. Keep `financial`, `crime`, and `social` category rows disabled. No category unlock migration is part of this deployment.
+- Migrations `20261201000012` and `20261201000013` remain local-only. Do not apply either without a separate owner authorization and the required TEST prechecks.
 - The approved reward map and nine content batches were published to TEST under separate authorization and verified against their approved fingerprints. Payout activation and category enablement are not authorized by this manifest.
 - No production access, GitHub push, frontend deployment, payout activation, or category enablement occurred.
 
@@ -41,6 +44,13 @@ All five migrations were applied individually to TEST in exactly this order. Eac
 | 3 | `20261201000002_imap_moneytree_payable_compatibility.sql` | `91428555cfeed2cf0cc2b99a2802b2ef44b85139b0362e96c39e12917b56b308` |
 | 4 | `20261201000010_imap_phase5c_financial_settlement.sql` | `74f53d8d478611ff2da7b43800ba17d01ce28ff9e49fe6b9f1aa63e0c915c44a` |
 | 5 | `20261201000011_imap_phase5c_final_settlement.sql` | `0eb48166879b97457f574fccc0fb99698a51370c787d48bba0186a97c08e64be` |
+
+Local drafts, excluded from the applied migration plan:
+
+| Migration filename | SHA-256 | Status |
+|---|---|---|
+| `20261201000012_imap_immutable_settlement_terms.sql` | `9afb9a4fd1780170b3b989b140d02db44babea888713fab56d5f80aef5d07732` | Not applied |
+| `20261201000013_imap_phase5_category_unlock.sql` | `5c270c93c81d75d97cff5bd2eb35e10b9cb108b91324e14fbe8bff41194b7655` | Not applied |
 
 Dependencies: 00000 provides the missing XP/level foundation; 00001 requires Phase 4 encounters/walking and XP; 00002 bridges Phase 4 MoneyTree to immutable Phase 5B settlement; 00010 requires 00001 and remains compatible with 00002; 00011 finalizes 00010. Do not reorder them.
 

@@ -130,6 +130,29 @@ async function main() {
       assert.equal(Number((await one('SELECT count(*)::int n FROM public.imap_investments WHERE encounter_id = $1', [e.id])).n), 1);
     });
 
+    await check('investment settlement racing live configuration changes: creation-time multiplier and XP remain authoritative', async () => {
+      const e = await openEncounter(A, 'financial', 1000);      // quote: $100; saved double multiplier is 2×
+      await queue(0);                                            // double
+      await admin.query('ALTER TABLE public.imap_investment_outcomes DROP CONSTRAINT imap_investment_outcomes_approved');
+      try {
+        await admin.query("UPDATE public.imap_investment_outcomes SET gross_multiplier = 9 WHERE outcome_key = 'double'");
+        const [res, changed] = await Promise.allSettled([
+          clients[0].query('SELECT public.imap_resolve_encounter($1, $2, $3) AS v', [e.id, rid(), 'invest']),
+          admin.query("UPDATE public.imap_investment_outcomes SET gross_multiplier = 8 WHERE outcome_key = 'double'")]);
+        assert.equal(res.status, 'fulfilled', res.reason?.message);
+        assert.equal(changed.status, 'fulfilled', changed.reason?.message);
+        const reward = res.value.rows[0].v.encounter.outcome.reward;
+        assert.deepEqual([reward.outcome, reward.stake, reward.money, reward.xp], ['double', '100.00', '200.00', 5]);
+        assert.equal(await wallet(A), 1100);
+        assert.equal(Number((await one('SELECT gross_return FROM public.imap_investments WHERE encounter_id = $1', [e.id])).gross_return), 200);
+      } finally {
+        await admin.query("UPDATE public.imap_investment_outcomes SET gross_multiplier = 2 WHERE outcome_key = 'double'");
+        await admin.query(`ALTER TABLE public.imap_investment_outcomes ADD CONSTRAINT imap_investment_outcomes_approved CHECK ((outcome_key, sort_order, probability_bp, gross_multiplier) IN (
+          ('double', 1, 1000, 2.00), ('strong', 2, 3000, 1.50), ('even', 3, 2000, 1.00),
+          ('half', 4, 2000, 0.50), ('total_loss', 5, 2000, 0.00)))`);
+      }
+    });
+
     await check(`${PARALLEL} parallel retries of the SAME crime request: one loss, identical outcomes`, async () => {
       const e = await openEncounter(A, 'crime', 500);
       await queue(7000);                                         // moderate: 5% → $25

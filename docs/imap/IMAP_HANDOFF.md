@@ -3,6 +3,10 @@
 _Last updated: 2026-12-01 · Phase 5 private content published and verified on TEST; payouts/categories remain off_
 
 ## Current phase
+**Final Phase 5 hardening: IMPLEMENTED LOCALLY ONLY; migrations 12/13 are not applied.** Migration `20261201000012` snapshots payable settlement economics when an encounter is created and retains current emergency-stop, XP-pause, balance-safety, and MoneyTree moderation behavior. Migration `20261201000013` widens the category gate for financial/crime only; it does not enable either category or change weights. The TEST ambiguity precheck found zero open payable encounters, zero resolved payable encounters, and zero pending unsimulated linked payable MoneyTree contributions. No production query, remote migration, activation, content publication, deployment, or push occurred.
+
+Local verification: focused PGlite 24/24; isolated PostgreSQL 17.12 concurrency/RNG 9/9; full `npm test` 233/233. Migration SHA-256: `20261201000012` `9afb9a4fd1780170b3b989b140d02db44babea888713fab56d5f80aef5d07732`; `20261201000013` `5c270c93c81d75d97cff5bd2eb35e10b9cb108b91324e14fbe8bff41194b7655`.
+
 **Phase 5 — private content publication and verification: COMPLETE on TEST.** All five Phase 5 migrations and the approved reward map plus nine content batches were applied and fingerprint-verified on `lbudrtbplhztjsazbito`. TEST contains 600 approved definitions (excluding canonical MoneyTree), 622 version rows, and the original 500 v1 records unchanged. Private publication history records 622 TEST versions and zero production versions.
 
 - Fresh Advisors: security 22 warnings / 35 informational (historical 19/16); three added warnings are scoped SECURITY DEFINER RPC advisories and 19 added info notices concern protected RLS tables. Performance 6 warnings / 36 info; all six warnings are pre-existing policy findings.
