@@ -4,7 +4,11 @@
   "scripts": {
     "test": "node --test tests/*.test.cjs",
     "dev:test": "node tools/dev-test-server.cjs",
-    "dev:test:lan": "node tools/dev-test-server.cjs --lan"
+    "dev:test:lan": "node tools/dev-test-server.cjs --lan",
+    "pages:validate": "node tools/build-pages-artifact.mjs --out .pages-build --env production",
+    "pages:build": "node tools/build-pages-artifact.mjs --out .pages-build --env production",
+    "pages:preflight": "node tools/release-preflight.mjs --dir .pages-build --env production",
+    "pages:build:test": "node tools/build-pages-artifact.mjs --out .pages-build-test --env test"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.0"
