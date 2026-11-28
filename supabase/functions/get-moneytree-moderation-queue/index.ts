@@ -5,6 +5,8 @@ const allowedOrigins = new Set([
   'http://127.0.0.1:5500',
   'http://localhost:4173',
   'http://192.168.0.191:4173',
+  'http://localhost:8787',
+  'http://127.0.0.1:8787',
   'https://vslscreations.github.io',
 ]);
 

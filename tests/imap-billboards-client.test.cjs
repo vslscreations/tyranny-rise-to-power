@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const B = require('../imap/imap-billboards.js');
 const { CLOCK } = require('../imap/imap.js');
+const { IMAP_SCRIPTS } = require('../imap/imap-loader.js');
 
 /* ---- minimal DOM ---- */
 class Node {
@@ -205,5 +206,6 @@ test('compatible with the existing renderer and integration hooks', () => {
     assert.ok(src.includes(s), `renderer still provides ${s}`);
   assert.match(src, /TyrannyBillboards\?\.start\(root\)/); assert.match(src, /TyrannyBillboards\?\.stop\(\)/);
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  assert.ok(html.indexOf('imap/imap-billboards.js') > 0 && html.indexOf('imap/imap-billboards.js') < html.indexOf('imap/imap.js"'));
+  assert.match(html, /<script defer src="\.\/imap\/imap-loader\.js"><\/script>/);
+  assert.ok(IMAP_SCRIPTS.indexOf('imap/imap-billboards.js') < IMAP_SCRIPTS.indexOf('imap/imap.js'));
 });

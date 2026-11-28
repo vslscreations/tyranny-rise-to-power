@@ -12290,7 +12290,11 @@ function openCreatorNotificationTarget(item) {
 function openApp(appId, mode = 'normal', options = {}) {
   if (appId === 'imap') {
     imapReturnNav()?.clear();
-    window.TyrannyIMap?.open();
+    if (typeof window.TyrannyIMapLoader?.open === 'function') {
+      void window.TyrannyIMapLoader.open();
+    } else {
+      window.TyrannyIMap?.open();
+    }
     return;
   }
   if (appId !== 'moderator') window.TyrannyActivityCenter?.deactivate();

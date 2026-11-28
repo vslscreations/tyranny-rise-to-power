@@ -1,0 +1,87 @@
+(function (root) {
+  'use strict';
+
+  const IMAP_SCRIPTS = [
+    'imap/imap-catalog.js',
+    'imap/imap-assets.js',
+    'imap/imap-billboards.js',
+    'imap/imap-walk.js',
+    'imap/imap-return.js',
+    'imap/imap-encounter-assets.js',
+    'imap/imap-rewards.js',
+    'imap/imap-encounter.js',
+    'imap/imap.js',
+    'imap/imap-world-clock.js',
+  ];
+
+  function createIMapLoader(options = {}) {
+    const target = options.window || root;
+    const doc = options.document || target.document;
+    const openIMap = options.openIMap || (() => target.TyrannyIMap?.open());
+    const onError = options.onError || ((error) => target.console?.error('Unable to load iMap.', error));
+    const loaded = new Set();
+    const pending = new Map();
+    let loadPromise = null;
+    let openPromise = null;
+
+    function loadScript(src) {
+      if (loaded.has(src)) return Promise.resolve();
+      if (pending.has(src)) return pending.get(src);
+      const promise = new Promise((resolve, reject) => {
+        const script = doc.createElement('script');
+        script.src = `./${src}`;
+        script.async = false;
+        script.onload = () => {
+          loaded.add(src);
+          pending.delete(src);
+          resolve();
+        };
+        script.onerror = () => {
+          script.remove?.();
+          pending.delete(src);
+          reject(new Error(`Unable to load ${src}`));
+        };
+        doc.head.appendChild(script);
+      });
+      pending.set(src, promise);
+      return promise;
+    }
+
+    function load() {
+      if (!doc?.head) return Promise.reject(new Error('iMap script loader is unavailable.'));
+      if (!loadPromise) {
+        loadPromise = Promise.all(IMAP_SCRIPTS.map(loadScript)).then(() => {
+          if (typeof target.TyrannyIMap?.open !== 'function' && !options.openIMap) {
+            throw new Error('iMap did not initialize after its scripts loaded.');
+          }
+          return true;
+        }).catch((error) => {
+          loadPromise = null;
+          throw error;
+        });
+      }
+      return loadPromise;
+    }
+
+    function open() {
+      if (openPromise) return openPromise;
+      openPromise = load().then(() => {
+        openIMap();
+        return true;
+      }).catch((error) => {
+        try { onError(error); } catch { /* a reporting failure must not block retry */ }
+        return false;
+      }).finally(() => { openPromise = null; });
+      return openPromise;
+    }
+
+    return { open, load };
+  }
+
+  if (typeof module === 'object' && module.exports) {
+    module.exports = { createIMapLoader, IMAP_SCRIPTS };
+  }
+  if (typeof window !== 'undefined' && window.document) {
+    window.TyrannyIMapLoader = createIMapLoader({ window, document: window.document });
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
