@@ -1,5 +1,55 @@
 # iMap Test Results
 
+## 2026-12-02 — MoneyTree question eligibility correction
+
+Target was explicitly `lbudrtbplhztjsazbito` (TEST); Production `msbaewlbbipflcmvjkjf` was not accessed. Migration 15 was applied individually after local verification and recorded only after rollback-only live checks.
+
+| Check | Result |
+|---|---|
+| Root cause | **Confirmed**: `imap_moneytree_pending_question_for_citizen(p_citizen)` ignored the citizen identity and returned the newest active question. Canonical submission separately enforces a two-minute question/open-chat cooldown and the same-discussion last-contributor restriction, so the assigned encounter could be rejected with SQLSTATE `23514`. No incorrect payment occurred. |
+| Implementation | **Pass**: `20261201000015_imap_moneytree_question_eligibility.sql` adds a non-callable shared eligibility helper and filters both initial assignment and trusted service-only recovery. Empty pools keep the existing quiet step; there is no reroll or probability redistribution. Submission-time checks, exclusive-question controls, and audited no-reroll recovery remain. |
+| Migration checksum and history | **Pass**: SHA-256 `563e925cbf12a2cc5f1876032b5d454c9ff97108dfc1125ef1786f13905cff9b`; TEST history records `20261201000015`. |
+| Local verification | **Pass**: focused MoneyTree suites 24/24; Phase 5 reward/MoneyTree suites 46/46; real PostgreSQL two-session eligibility race 6/6; full `npm test` 250/250. The race proved only one of concurrent open-chat and encounter submissions can pass the shared cooldown. |
+| TEST eligibility checks | **Pass**: two authenticated natural-walk rollback samples each assigned and resolved an eligible MoneyTree encounter, approved exactly one canonical $10 + 5 XP credit, and reported all eligibility checks true. A recent open-chat contribution yielded no question; after cooldown expiry, the last-contributed question was skipped for an eligible alternative. No test changes persisted. |
+| Broader random gameplay coverage | Across the two rollback samples, correct paid Trivia and Financial declines were both observed, along with Moral, Rare, Crime, and MoneyTree. Each individual sample returned `PARTIAL_PATHS_ACCOUNTED` because CSPRNG walking did not cover every prior Phase 5 category outcome in that one run; this does not affect the targeted MoneyTree assertions. |
+| Simulated history and privacy | **Pass**: historical simulated encounters remain permanently nonpayable; authenticated payloads expose no hidden outcomes; the existing cross-citizen privacy and exclusive-question tests remain green locally. |
+| Protected-state restoration | **Pass**: counts and content hashes for all 38 TEST iMap, MoneyTree, economic, wallet, and XP tables exactly matched the pre-deployment snapshot. Payouts/Financial/Crime remain on; Social and fixture selection remain off; weights, cooldowns, and reward values are unchanged. |
+| Advisors | Supabase CLI `2.114.0`: Security **22 WARN / 36 INFO**, unchanged from prior; Performance **6 WARN / 34 INFO**, same warning count and two fewer INFO. No Advisor finding names the new eligibility helper or selector. |
+| Local checkpoint | Implementation/test checkpoint `2d9571e` (`fix(imap): filter MoneyTree questions by citizen eligibility`). |
+| Owner acceptance | Still required: use the guarded TEST build and dedicated account to verify natural assignment, player submission, moderator approval exactly once, refreshed result, and ordinary Phase 5 acceptance. No player-controlled skip/reroll. |
+
+## 2026-12-02 — Authenticated player-RPC settlement verification (before migration 00015)
+
+Target was explicitly `lbudrtbplhztjsazbito` (TEST). Production `msbaewlbbipflcmvjkjf` was not accessed. Every gameplay run used authenticated role/JWT context and the actual walking, encounter, resolution, quote, MoneyTree submission, and moderation RPCs. The SQL test is rollback-only and does not directly insert or update encounter rows.
+
+| Check | Result |
+|---|---|
+| Latest deployed function path | **Verified**: live hashes match the deployed `imap_take_step`, `imap_after_step`, `imap_resolve_encounter`, settlement trigger/helper, and MoneyTree RPCs. The resolver body writes a provisional simulated outcome; the enabled before-update settlement trigger replaces it for payable Trivia/Moral/Rare/Financial/Crime. |
+| Authenticated public-RPC settlement | **Pass**: one rollback-only run covered 6 correct paid Trivia, 17 Moral, 1 Rare, 1 Financial investment, 5 Financial declines, 5 Crime, and 1 MoneyTree contribution approved by an authenticated moderator. All resolved outcomes were payable/non-simulated where expected; quote eligibility, idempotent resolver replay, wallet/XP deltas, ledger rows, and refresh state matched. |
+| Hidden-data privacy | **Pass**: open encounter payloads contained no outcome, correct answer, or settlement terms; only player-visible choices were submitted. No encounter text, labels, answers, hidden rolls, auth IDs, or secrets are recorded here. |
+| Historical simulations | **Pass**: all eight historical simulated encounters remain classified `simulated_never_payable`, resolved, and without reward-ledger entries; the sampled row was unchanged across the transaction. |
+| MoneyTree assignment mismatch | **Defect confirmed**: the latest deployed `imap_moneytree_pending_question_for_citizen` ignores its citizen parameter and returns the latest active question without checking the canonical two-minute general cooldown or same-discussion last-contributor rule. An authenticated natural-walk attempt reached the player submit RPC and received SQLSTATE `23514` (`Cooldown has not expired`); it correctly failed closed, leaving the encounter open. The frontend returns to the open state and displays a wait/retry message. Five of six idle TEST citizens were eligible for the currently assigned question in a separate aggregate check; one was the current question's last contributor. |
+| Required correction | A forward migration is required to make question assignment filter candidates using the same existing cooldown and last-contributor rules as `submit_moneytree_contribution`, or return no MoneyTree encounter when none is eligible. Do not weaken the canonical submission protections. No migration was created/applied, and no deployment or push occurred. Payouts were not disabled because this mismatch rejects submissions rather than mispaying; disabling all Phase 5 payouts would not fix eligibility. |
+| Post-rollback state | **Pass**: payouts remain enabled; Financial/Crime enabled; Social and fixtures disabled; zero open payable encounters; eight historical simulations; zero rollback-test MoneyTree contributions or moderation records. |
+| Advisors | Supabase CLI `2.114.0`; fresh linked TEST Security Advisor: **22 WARN / 36 INFO**; Performance Advisor: **6 WARN / 36 INFO**. The increase from 35 to 36 Security INFO is the expected `rls_enabled_no_policy` finding for `public.imap_category_admin_audit` (deny-all). |
+| Owner acceptance | **Blocked** until the MoneyTree assignment correction is authorized, applied, and retested on TEST. Then use a dedicated TEST citizen/moderator pair to verify eligible question assignment, submit, moderation, exactly $10 + 5 XP, refreshed outcome, and no open encounter. Separately accept Financial consent/decline, Crime, other category outcomes, hidden-field privacy, and refresh/retry behavior. |
+
+## 2026-12-01 — Phase 5 migration 14 and conditional TEST activation
+
+Target was explicitly `lbudrtbplhztjsazbito` (TEST). Production `msbaewlbbipflcmvjkjf` was not accessed. No production deployment, GitHub push, frontend deployment, or Claude integration occurred.
+
+| Check | Result |
+|---|---|
+| Migration 14 | **Pass**: `20261201000014_imap_audited_restricted_category_activation.sql` applied individually, live rollback-verified, and recorded after checks. SHA-256 `0294de83722533753681200e8ba12e6b0313c9ff6b3e62fecb0356169400759b`. |
+| Audited activation | **Pass**: Financial audit 5, request `f6f11bed-9af9-4023-882e-5f4d983d75d1`; Crime audit 6, request `6368a348-ed32-43ed-a939-3512c593c588`; payouts audit 19, request `97b340a1-780d-4f83-873c-e2f98056656b`. Actor recorded as `Jam Man (owner-authorized TEST operator)`. `db_role=postgres` reflects the CLI query connection; service-role-only grants were separately exercised under `SET ROLE service_role`. |
+| Final configuration | **Pass**: payouts, Financial, Crime enabled; Social disabled; fixture gate false; six enabled fixture definitions remain unselectable. Weights and cooldowns unchanged. Zero open payable encounters and zero pending payable MoneyTree. |
+| Activation settlement and emergency stop | **Pass**: rollback-only test settled temporary correct trivia and verified wallet/XP credit; a second temporary encounter was withheld with zero value under the audited payout stop and did not settle retroactively after re-enable. Local PGlite and live TEST runs both passed and rolled back. |
+| Post-rollback protected state | **Pass**: approved content `08735c459adb32fd0ce8a5b74255d20e`; wallet `b2ff7c7514e9206a245f1a1f2b3c091f`; XP `67d4de6be4b60a10e0fb2d1e7a059dfe`; XP and reward ledgers empty (`d41d8cd98f00b204e9800998ecf8427e`). Eight historical encounters remain simulated/nonpayable. |
+| Tests | **Pass**: focused migration/admin/concurrency tests 10/10; full `npm test` 243/243. |
+| Guarded local TEST frontend | **Pass**: page status 200, TEST banner/ref correct, no Production ref, protected paths 404, service worker unregisters; anon-key presence checked without printing its value. |
+| Advisors at that checkpoint | As of 2026-12-01, a fresh post-activation scan had not been retrievable with the CLI path then used. Superseded by the fresh CLI 2.114.0 Security and Performance reports recorded in the 2026-12-02 section above. |
+| Owner acceptance | Pending: financial decline/investment consent, Petty Crime resolution, wallet/XP refresh, emergency-stop behavior, hidden-outcome/privacy checks, and confirmation of no unexpected settlement in the guarded TEST app. |
+
 ## 2026-12-01 — Phase 5 private content publication and live TEST verification
 
 Target was explicitly `lbudrtbplhztjsazbito` (TEST). Production `msbaewlbbipflcmvjkjf` was not accessed. No encounter text, answers, hidden outcomes, or private mappings are included here.
