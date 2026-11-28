@@ -8,3 +8,5 @@ Claude outputs/
 **/*.tar.gz
 **/*.tgz
 **/*archive*
+.pages-build/
+.pages-build-test/

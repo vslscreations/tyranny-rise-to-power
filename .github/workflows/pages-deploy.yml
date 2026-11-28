@@ -1,0 +1,60 @@
+name: GitHub Pages deployment
+
+# Publishes ONLY the allowlisted browser runtime (tools/build-pages-artifact.mjs) from the main branch.
+# Inactive until the repository's Pages source is switched to "GitHub Actions" (manual owner step).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Least privilege: the build job can only read the repository.
+permissions:
+  contents: read
+
+# One deployment at a time; never cancel a deployment that is already running.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Feature branches never deploy, including manual runs started from another branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # The builder and preflight use only Node built-ins: no npm install, no third-party code runs here.
+      - name: Build allowlisted artifact (runs the release preflight; fails on any error)
+        run: node tools/build-pages-artifact.mjs --out .pages-build --env production --build-id "$GITHUB_SHA"
+
+      - name: Re-run preflight on the exact upload directory
+        run: node tools/release-preflight.mjs --dir .pages-build --env production
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .pages-build
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
