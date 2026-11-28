@@ -1,5 +1,20 @@
 # iMap Test Results
 
+## 2026-11-27 — Guarded TEST profile hydration CORS correction
+
+Target was explicitly `lbudrtbplhztjsazbito` (TEST). Production was not accessed. Only `get-citizen-profile` and `create-citizen` were deployed; no migrations or economic settings were changed.
+
+| Check | Result |
+|---|---|
+| Guarded server | **Pass**: both processes served the main worktree at `e139d1b`; the `--lan` duplicate was stopped and only the loopback listener remained. Runtime config and observed Supabase traffic used TEST only. |
+| CORS preflight | **Pass**: both functions returned 204 with the exact ACAO for `http://localhost:8787` and `http://127.0.0.1:8787`; an unauthorized origin returned 403 without ACAO. |
+| Authentication | **Pass**: unauthenticated function POSTs returned 401. The authenticated existing citizen retrieved their own private profile. A forged `citizen_id` body did not change the returned profile; direct `citizen_private` reads remained denied by RLS. |
+| Wallet, XP and UI | **Pass**: authenticated wallet endpoint returned the actual $0 TEST balance; `get_my_level_progress` returned Level 1 / 0 XP. After reload, the phone showed `$0`, Level 1 and 0 XP; iMap showed `0`, Level 1 and 0 XP. Profile role hydrated. |
+| Existing citizen create guard | **Pass**: `create-citizen` returned 409 for an already-linked authenticated citizen, with no mutation. |
+| Refresh regression | **Pass**: focused XP, settlement-signal and live-balance tests 40/40; full `npm test` 250/250. No settlement was executed against the owner account. |
+| New citizen end-to-end | **Not run**: no disposable authenticated TEST account/admin credential was available for a create-and-cleanup cycle. Existing initialization migrations and regression tests remain unchanged; no account was created. |
+| Database changes | **None**: no migration required; RLS and function JWT verification remain enabled. |
+
 ## 2026-12-02 — MoneyTree question eligibility correction
 
 Target was explicitly `lbudrtbplhztjsazbito` (TEST); Production `msbaewlbbipflcmvjkjf` was not accessed. Migration 15 was applied individually after local verification and recorded only after rollback-only live checks.
