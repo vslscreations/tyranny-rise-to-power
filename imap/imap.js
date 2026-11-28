@@ -1579,6 +1579,7 @@
     state.clockTimer = setInterval(() => { if (!document.hidden) refreshHud(); }, 10000);
     renderWalk();
     void startWalk();
+    try { window.TyrannyBillboards?.start(root); } catch { /* billboards are optional; placeholders stay */ }
   }
   function close() {
     if (!root) return;
@@ -1590,6 +1591,7 @@
     // Progress lives on the server; stop listening while iMap is closed.
     walk?.stop();
     stopEncounter();
+    try { window.TyrannyBillboards?.stop(); } catch { /* not loaded */ }
   }
   // Resync when the tab returns or the connection comes back.
   document.addEventListener('visibilitychange', () => { if (state.open && !document.hidden && walk) void walk.retryNow(); });
