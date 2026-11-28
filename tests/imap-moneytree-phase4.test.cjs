@@ -34,7 +34,8 @@ async function buildDb() {
     read('supabase/migrations/20261130000028_moneytree_question_ordering.sql'),
     read('supabase/migrations/20261130000053_imap_moneytree_phase4_integration.sql'),
     read('supabase/migrations/20261130000054_imap_moneytree_atomic_submission.sql'),
-    read('supabase/migrations/20261130000055_imap_moneytree_questions_recovery.sql')
+    read('supabase/migrations/20261130000055_imap_moneytree_questions_recovery.sql'),
+    read('supabase/migrations/20261201000015_imap_moneytree_question_eligibility.sql')
   ];
   for (const sql of sqlFiles) await db.exec(sql);
 

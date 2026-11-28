@@ -53,6 +53,7 @@ async function buildDb() {
     read('supabase/migrations/20261130000053_imap_moneytree_phase4_integration.sql'),
     read('supabase/migrations/20261130000054_imap_moneytree_atomic_submission.sql'),
     read('supabase/migrations/20261130000055_imap_moneytree_questions_recovery.sql'),
+    read('supabase/migrations/20261201000015_imap_moneytree_question_eligibility.sql'),
   ];
   for (const sql of migrations) await db.exec(sql);
   await db.exec(`
@@ -78,14 +79,36 @@ const as = async (db, role, user, sql, params = []) => {
   try { return await db.query(sql, params); } finally { await db.exec('RESET ROLE'); }
 };
 
-async function newEncounter(db, request = 'f3000000-0000-4000-8000-000000000001') {
-  await db.query('INSERT INTO public.test_rolls(value) VALUES (0), (0)');
-  const state = (await as(db, 'authenticated', UA, 'SELECT public.imap_get_walk_state() AS v')).rows[0].v;
-  const moved = (await as(db, 'authenticated', UA,
-    'SELECT public.imap_take_step($1, $2, $3::date) AS v', [request, state.version, state.walk_day])).rows[0].v;
+async function newEncounter(db, request = 'f3000000-0000-4000-8000-000000000001', user = UA) {
+  return newEncounterFor(db, user, request);
+}
+
+async function newEncounterFor(db, user, request) {
+  const moved = await takeStepFor(db, user, request);
   assert.equal(moved.result, 'moved');
   assert.equal(moved.encounter?.category, 'moneytree', 'the deterministic encounter roll should produce MoneyTree');
   return moved.encounter;
+}
+
+async function takeStepFor(db, user, request) {
+  await db.query('INSERT INTO public.test_rolls(value) VALUES (0), (0)');
+  const state = (await as(db, 'authenticated', user, 'SELECT public.imap_get_walk_state() AS v')).rows[0].v;
+  return (await as(db, 'authenticated', user,
+    'SELECT public.imap_take_step($1, $2, $3::date) AS v', [request, state.version, state.walk_day])).rows[0].v;
+}
+
+async function createQuestion(db, title, age = '1 hour', exclusive = false) {
+  return query(db, `INSERT INTO public.moneytree_discussions(
+      discussion_type,title,prompt,created_by_citizen_id,is_active,imap_exclusive,created_at)
+    VALUES('question',$1,'Synthetic test prompt for eligibility rules.',$2,true,$3,clock_timestamp()-$4::interval)
+    RETURNING id`, [title, A, exclusive, age]);
+}
+
+async function seedContribution(db, citizen, discussionId, seed, age) {
+  return query(db, `INSERT INTO public.moneytree_contributions(
+      discussion_id,citizen_id,contribution_type,content,word_count,submission_request_id,created_at)
+    VALUES($1,$2,'question_answer',$3,30,gen_random_uuid(),clock_timestamp()-$4::interval)
+    RETURNING id`, [discussionId, citizen, content(seed), age]);
 }
 
 async function submitEncounter(db, encounter, text = content(), requestId = REQUEST) {
@@ -120,10 +143,11 @@ test('Phase 4 MoneyTree encounter association and settlement behaviors', async (
          'submit_imap_moneytree_encounter_contribution', 'moderate_moneytree_contribution',
          'create_imap_moneytree_exclusive_question', 'imap_replace_unavailable_moneytree_question',
             'imap_guard_exclusive_moneytree_submission', 'imap_mark_exclusive_moneytree_presentation',
-            'imap_moneytree_valid_for_citizen', 'imap_moneytree_pending_question_for_citizen',
+             'imap_moneytree_valid_for_citizen', 'imap_moneytree_pending_question_for_citizen',
+             'imap_moneytree_question_eligible_for_citizen',
             'imap_after_step', 'imap_encounter_public'
        )`);
-          assert.equal(functions.rows.length, 10);
+          assert.equal(functions.rows.length, 11);
     for (const fn of functions.rows) {
       assert.equal(fn.owner, 'postgres', `${fn.proname} owner`);
       assert.ok(fn.config.includes('search_path=""'), `${fn.proname} uses an empty fixed search_path`);
@@ -144,7 +168,8 @@ test('Phase 4 MoneyTree encounter association and settlement behaviors', async (
     assert.equal(execute.create_imap_moneytree_exclusive_question.service_exec, true);
     assert.equal(execute.imap_replace_unavailable_moneytree_question.auth_exec, false);
     assert.equal(execute.imap_replace_unavailable_moneytree_question.service_exec, true);
-    for (const helper of ['imap_moneytree_valid_for_citizen', 'imap_moneytree_pending_question_for_citizen', 'imap_after_step', 'imap_encounter_public']) {
+    for (const helper of ['imap_moneytree_valid_for_citizen', 'imap_moneytree_pending_question_for_citizen',
+      'imap_moneytree_question_eligible_for_citizen', 'imap_after_step', 'imap_encounter_public']) {
       assert.equal(execute[helper].auth_exec, false, `${helper} is internal-only`);
       assert.equal(execute[helper].service_exec, false, `${helper} is not a service RPC`);
     }
@@ -159,10 +184,12 @@ test('Phase 4 MoneyTree encounter association and settlement behaviors', async (
 
   await t.test('an older contribution cannot resolve a newly assigned MoneyTree encounter', async (t) => {
     const db = await buildDb(); t.after(() => db.close());
-    const discussion = await query(db, "SELECT id FROM public.moneytree_discussions WHERE discussion_type='question' LIMIT 1");
-    await as(db, 'authenticated', UA, 'SELECT * FROM public.submit_moneytree_contribution($1,$2,NULL,$3,$4)',
-      [discussion.id, 'question_answer', content('old'), 'f4000000-0000-4000-8000-000000000001']);
+    const discussion = await query(db, "SELECT id FROM public.moneytree_discussions WHERE title='Phase 4 behavioral test'");
+    await db.query('UPDATE public.moneytree_discussions SET created_at=clock_timestamp()-interval \'2 days\' WHERE id=$1', [discussion.id]);
+    const newer = await createQuestion(db, 'Newer eligible alternative', '1 hour');
+    await seedContribution(db, A, newer.id, 'old contribution', '3 minutes');
     const encounter = await newEncounter(db);
+    assert.equal(encounter.discussion_id, discussion.id);
     const attempt = (await as(db, 'authenticated', UA,
       "SELECT public.imap_resolve_encounter($1,$2,'review') AS v",
       [encounter.id, 'f5000000-0000-4000-8000-000000000001'])).rows[0].v;
@@ -175,7 +202,10 @@ test('Phase 4 MoneyTree encounter association and settlement behaviors', async (
     const db = await buildDb(); t.after(() => db.close());
     const first = await newEncounter(db);
     await submitEncounter(db, first);
+    await db.query("UPDATE public.moneytree_contributions SET created_at=clock_timestamp()-interval '3 minutes' WHERE imap_encounter_id=$1", [first.id]);
+    const alternative = await createQuestion(db, 'Second encounter eligible alternative', '1 hour');
     const second = await newEncounter(db, 'f3000000-0000-4000-8000-000000000002');
+    assert.equal(second.discussion_id, alternative.id);
     const attempt = (await as(db, 'authenticated', UA,
       "SELECT public.imap_resolve_encounter($1,$2,'review') AS v",
       [second.id, 'f5000000-0000-4000-8000-000000000002'])).rows[0].v;
@@ -312,6 +342,19 @@ test('Phase 4 MoneyTree encounter association and settlement behaviors', async (
     const encounter = await newEncounter(db);
     const oldDiscussion = encounter.discussion_id;
     await db.query('UPDATE public.moneytree_discussions SET is_active=false WHERE id=$1', [oldDiscussion]);
+    const blocked = (await as(db, 'service_role', '',
+      'SELECT public.create_imap_moneytree_exclusive_question($1,$2,$3,$4) AS v',
+      [B, 'Ineligible older replacement', 'This question was already answered by the assigned citizen.', 'f8000000-0000-4000-8000-000000000004'])).rows[0].v;
+    await db.query('UPDATE public.moneytree_discussions SET created_at=clock_timestamp()-interval \'2 hours\' WHERE id=$1', [blocked.discussion_id]);
+    await db.exec('BEGIN');
+    try {
+      await db.query('INSERT INTO public.imap_moneytree_submission_authorizations(transaction_id,citizen_id,discussion_id) VALUES(txid_current(),$1,$2)', [A, blocked.discussion_id]);
+      await seedContribution(db, A, blocked.discussion_id, 'replacement last contributor', '3 minutes');
+      await db.exec('COMMIT');
+    } catch (error) {
+      await db.exec('ROLLBACK');
+      throw error;
+    }
     const replacement = (await as(db, 'service_role', '',
       'SELECT public.create_imap_moneytree_exclusive_question($1,$2,$3,$4) AS v',
       [B, 'Replacement question', 'How can public institutions earn and preserve public trust?', 'f8000000-0000-4000-8000-000000000001'])).rows[0].v;
@@ -332,6 +375,13 @@ test('Phase 4 MoneyTree encounter association and settlement behaviors', async (
       'SELECT public.imap_replace_unavailable_moneytree_question($1,$2,$3,$4) AS v',
       [encounter.id, 'f8000000-0000-4000-8000-000000000003', 'TEST operator', 'Assigned question became inactive'])).rows[0].v;
     assert.equal(replay.result, 'replayed');
+    assert.equal(replay.encounter.discussion_id, replacement.discussion_id);
+    await assert.rejects(as(db, 'service_role', '',
+      'SELECT public.imap_replace_unavailable_moneytree_question($1,$2,$3,$4)',
+      [encounter.id, 'f8000000-0000-4000-8000-000000000004', 'TEST operator', 'Attempt to replace an active assigned question']),
+      (error) => error.code === '23514');
+    assert.equal(Number((await query(db, 'SELECT count(*)::integer AS n FROM public.imap_moneytree_question_replacements WHERE encounter_id=$1', [encounter.id])).n), 1,
+      'trusted recovery cannot turn an active replacement into a reroll');
   });
 
   await t.test('unavailable question with no replacement uses audited owner cancellation', async (t) => {
@@ -345,6 +395,77 @@ test('Phase 4 MoneyTree encounter association and settlement behaviors', async (
     assert.equal(result.cancellation.result, 'cancelled');
     assert.equal((await state(db)).can_step, true);
     assert.equal(Number((await query(db, 'SELECT count(*)::integer AS n FROM public.imap_moneytree_question_replacements WHERE request_id=$1 AND result=\'cancelled_no_replacement\'', ['f9000000-0000-4000-8000-000000000001'])).n), 1);
+  });
+});
+
+test('MoneyTree question assignment applies citizen eligibility without rerolling', async (t) => {
+  await t.test('last contributor is skipped and an eligible alternative is assigned naturally', async (t) => {
+    const db = await buildDb(); t.after(() => db.close());
+    const base = await query(db, "SELECT id FROM public.moneytree_discussions WHERE title='Phase 4 behavioral test'");
+    await db.query('UPDATE public.moneytree_discussions SET created_at=clock_timestamp()-interval \'2 days\' WHERE id=$1', [base.id]);
+    const blocked = await createQuestion(db, 'Newer last-contributor question', '1 hour');
+    await seedContribution(db, A, blocked.id, 'last contributor', '3 minutes');
+
+    const selectedA = await query(db, 'SELECT id FROM public.imap_moneytree_pending_question_for_citizen($1)', [A]);
+    const selectedB = await query(db, 'SELECT id FROM public.imap_moneytree_pending_question_for_citizen($1)', [B]);
+    assert.equal(selectedA.id, base.id);
+    assert.equal(selectedB.id, blocked.id, 'eligibility is evaluated for the supplied citizen');
+    const encounter = await newEncounterFor(db, UA, 'f3000000-0000-4000-8000-000000000101');
+    assert.equal(encounter.discussion_id, base.id, 'natural encounter uses the eligible alternative');
+  });
+
+  await t.test('a citizen in the canonical cooldown receives no MoneyTree assignment', async (t) => {
+    const db = await buildDb(); t.after(() => db.close());
+    const question = await query(db, "SELECT id FROM public.moneytree_discussions WHERE title='Phase 4 behavioral test'");
+    await seedContribution(db, B, question.id, 'cooldown contribution', '1 minute');
+    const moved = await takeStepFor(db, UB, 'f3000000-0000-4000-8000-000000000102');
+    assert.equal(moved.result, 'moved');
+    assert.equal(moved.encounter, null);
+    const quiet = await query(db, 'SELECT category,reason FROM public.imap_encounter_quiet_steps WHERE step_id=$1', [moved.step.id]);
+    assert.deepEqual([quiet.category, quiet.reason], ['moneytree', 'pool_exhausted']);
+  });
+
+  await t.test('an empty eligible pool produces one quiet step without category reroll', async (t) => {
+    const db = await buildDb(); t.after(() => db.close());
+    await db.query("UPDATE public.moneytree_discussions SET is_active=false WHERE discussion_type='question'");
+    const moved = await takeStepFor(db, UA, 'f3000000-0000-4000-8000-000000000103');
+    assert.equal(moved.result, 'moved');
+    assert.equal(moved.encounter, null);
+    assert.equal(Number((await query(db, 'SELECT count(*)::integer AS n FROM public.test_roll_log')).n), 2,
+      'only the encounter trigger and category rolls are consumed');
+    assert.equal(Number((await query(db, 'SELECT count(*)::integer AS n FROM public.imap_encounter_quiet_steps WHERE step_id=$1 AND category=\'moneytree\'', [moved.step.id])).n), 1);
+    assert.equal(Number((await query(db, 'SELECT count(*)::integer AS n FROM public.imap_encounters WHERE step_id=$1', [moved.step.id])).n), 0);
+  });
+
+  await t.test('submission-time validation handles eligibility changing after assignment', async (t) => {
+    const db = await buildDb(); t.after(() => db.close());
+    const encounter = await newEncounter(db, 'f3000000-0000-4000-8000-000000000104');
+    const chat = await query(db, `INSERT INTO public.moneytree_discussions(
+        discussion_type,title,prompt,created_by_citizen_id,is_active)
+      VALUES('open_chat','Eligibility race chat','A temporary open chat for the eligibility race.',$1,true)
+      RETURNING id`, [B]);
+    await as(db, 'authenticated', UA, 'SELECT * FROM public.submit_moneytree_contribution($1,$2,NULL,$3,$4)',
+      [chat.id, 'open_discussion', content('eligibility changed after assignment'), 'f3000000-0000-4000-8000-000000000105']);
+    await assert.rejects(submitEncounter(db, encounter, content('race attempt'), 'f3000000-0000-4000-8000-000000000106'),
+      (error) => error.code === '23514');
+    assert.equal((await encounterRow(db, encounter.id)).status, 'open');
+    assert.equal((await state(db)).can_step, false);
+    assert.equal(Number((await query(db, 'SELECT count(*)::integer AS n FROM public.moneytree_contributions WHERE imap_encounter_id=$1', [encounter.id])).n), 0);
+  });
+
+  await t.test('authenticated player receives only their own open encounter without hidden fields', async (t) => {
+    const db = await buildDb(); t.after(() => db.close());
+    const encounter = await newEncounter(db, 'f3000000-0000-4000-8000-000000000107');
+    assert.equal(encounter.outcome, null);
+    assert.equal('settlement_terms' in encounter, false);
+    assert.equal('correct_choice_key' in encounter, false);
+    const otherState = (await as(db, 'authenticated', UB, 'SELECT public.imap_get_encounter() AS v')).rows[0].v;
+    assert.equal(otherState.open, null);
+    const crossCitizen = (await as(db, 'authenticated', UB,
+      'SELECT public.submit_imap_moneytree_encounter_contribution($1,$2,$3) AS v',
+      [encounter.id, content('cross citizen attempt'), 'f3000000-0000-4000-8000-000000000108'])).rows[0].v;
+    assert.equal(crossCitizen.result, 'not_found');
+    assert.equal(crossCitizen.encounter, null);
   });
 });
 

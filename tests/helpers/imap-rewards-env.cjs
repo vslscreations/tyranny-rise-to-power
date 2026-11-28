@@ -46,6 +46,7 @@ function rewardSchemaSql({ worldActivity = false, phase5c = false } = {}) {
     read('supabase/migrations/20261130000053_imap_moneytree_phase4_integration.sql'),
     read('supabase/migrations/20261130000054_imap_moneytree_atomic_submission.sql'),
     read('supabase/migrations/20261130000055_imap_moneytree_questions_recovery.sql'),
+    read('supabase/migrations/20261201000015_imap_moneytree_question_eligibility.sql'),
     read(COMPAT), `INSERT INTO public.xp_activity_rules(activity_key, xp_amount, enabled)
       VALUES ('moneytree_approved', 1, true) ON CONFLICT (activity_key) DO NOTHING;`,
     read('supabase/migrations/20261130000046_moneytree_five_xp.sql'),

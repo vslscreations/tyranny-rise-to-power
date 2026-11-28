@@ -95,4 +95,56 @@ test('economic admin RPCs serialize duplicate and conflicting requests in Postgr
     }
     assert.equal((await one('SELECT payouts_enabled FROM public.imap_reward_settings WHERE singleton')).payouts_enabled, enabled);
   });
+
+  await t.test('concurrent general contribution after assignment cannot bypass MoneyTree cooldown', async () => {
+    await admin.query(`INSERT INTO public.moneytree_discussions(
+        discussion_type,title,prompt,created_by_citizen_id,is_active)
+      VALUES ('question','Eligibility race question','A public question for a concurrency regression.', $1, true),
+             ('open_chat','Eligibility race chat','An open chat for a concurrency regression.', $1, true)`, [h.IDS.B]);
+    await admin.query("UPDATE public.imap_encounter_categories SET enabled=true,disabled_reason=NULL WHERE key='moneytree'");
+    await admin.query('INSERT INTO public.test_rolls(value) VALUES (0),(0)');
+
+    const asCitizen = async () => {
+      const client = await connect();
+      await client.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [h.IDS.UA]);
+      await client.query('SET ROLE authenticated');
+      return client;
+    };
+    const playerOne = await asCitizen();
+    const playerTwo = await asCitizen();
+    const walkState = (await playerOne.query('SELECT public.imap_get_walk_state() AS v')).rows[0].v;
+    const walked = (await playerOne.query('SELECT public.imap_take_step($1,$2,$3::date) AS v',
+      [randomUUID(), walkState.version, walkState.walk_day])).rows[0].v;
+    assert.equal(walked.encounter?.category, 'moneytree');
+
+    const race = await Promise.allSettled([
+      playerOne.query('SELECT public.submit_imap_moneytree_encounter_contribution($1,$2,$3) AS v', [
+        walked.encounter.id,
+        `Encounter answer ${randomUUID()} meets the minimum by discussing public needs, transparent choices, fair participation, clear responsibilities, measurable outcomes, and community feedback over time.`,
+        randomUUID(),
+      ]),
+      playerTwo.query('SELECT * FROM public.submit_moneytree_contribution($1,$2,NULL,$3,$4)', [
+        (await admin.query("SELECT id FROM public.moneytree_discussions WHERE title='Eligibility race chat'")).rows[0].id,
+        'open_discussion',
+        `Concurrent open-chat response ${randomUUID()} explains public priorities, shared responsibility, transparent decisions, equal participation, practical alternatives, and review of measurable outcomes for the community.`,
+        randomUUID(),
+      ]),
+    ]);
+    await Promise.all([playerOne.end(), playerTwo.end()]);
+
+    const resolved = race[0].status === 'fulfilled' && race[0].value.rows[0].v.result === 'resolved';
+    const ordinaryAccepted = race[1].status === 'fulfilled';
+    assert.notEqual(resolved, ordinaryAccepted, 'exactly one transaction may pass the shared cooldown');
+    if (resolved) {
+      assert.equal(race[1].status, 'rejected');
+      assert.equal(race[1].reason.code, '23514');
+      assert.equal(Number((await one('SELECT count(*)::int AS n FROM public.moneytree_contributions WHERE imap_encounter_id=$1', [walked.encounter.id])).n), 1);
+    } else {
+      assert.equal(race[0].status, 'rejected');
+      assert.equal(race[0].reason.code, '23514');
+      assert.equal((await one('SELECT status FROM public.imap_encounters WHERE id=$1', [walked.encounter.id])).status, 'open');
+      assert.equal(Number((await one('SELECT count(*)::int AS n FROM public.moneytree_contributions WHERE imap_encounter_id=$1', [walked.encounter.id])).n), 0);
+    }
+    assert.equal(Number((await one("SELECT count(*)::int AS n FROM public.moneytree_contributions WHERE citizen_id=$1 AND created_at>=clock_timestamp()-interval '2 minutes'", [h.IDS.A])).n), 1);
+  });
 });
