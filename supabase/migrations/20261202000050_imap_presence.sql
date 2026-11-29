@@ -48,6 +48,7 @@ CREATE TABLE public.imap_presence_outbox (
   event_kind text NOT NULL CHECK (event_kind IN ('upsert', 'leave')),
   current_square smallint CHECK (current_square BETWEEN 1 AND 40),
   version bigint NOT NULL CHECK (version > 0),
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
   queued_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (presence_id, sector),
   CHECK ((event_kind = 'upsert') = (current_square IS NOT NULL))
@@ -81,11 +82,12 @@ USING (
 CREATE FUNCTION public.imap_presence_queue(p_presence uuid, p_sector smallint, p_kind text,
   p_square smallint, p_version bigint) RETURNS void
 LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$
-  INSERT INTO public.imap_presence_outbox (presence_id, sector, event_kind, current_square, version, queued_at)
-  VALUES (p_presence, p_sector, p_kind, p_square, p_version, now())
+  INSERT INTO public.imap_presence_outbox
+    (presence_id, sector, event_kind, current_square, version, last_seen_at, queued_at)
+  VALUES (p_presence, p_sector, p_kind, p_square, p_version, now(), now())
   ON CONFLICT (presence_id, sector) DO UPDATE
     SET event_kind = EXCLUDED.event_kind, current_square = EXCLUDED.current_square,
-        version = EXCLUDED.version, queued_at = EXCLUDED.queued_at;
+        version = EXCLUDED.version, last_seen_at = EXCLUDED.last_seen_at, queued_at = EXCLUDED.queued_at;
 $$;
 
 CREATE FUNCTION public.imap_presence_emit_count() RETURNS void
@@ -143,7 +145,7 @@ $$;
 CREATE FUNCTION public.imap_presence_join() RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE uid uuid := auth.uid(); citizen uuid; sid uuid; sq smallint; sec smallint;
-  pid uuid; n integer; inserted integer; excess uuid;
+  pid uuid; n integer; inserted integer; excess uuid; presence_row public.imap_presence;
 BEGIN
   IF uid IS NULL THEN RAISE EXCEPTION 'Authentication required.' USING ERRCODE = '28000'; END IF;
   SELECT c.id INTO citizen FROM public.citizens c WHERE c.auth_user_id = uid;
@@ -178,6 +180,10 @@ BEGIN
     PERFORM public.imap_presence_queue(pid, sec, 'upsert', sq, 1);
     PERFORM public.imap_presence_emit_count();
   ELSE
+    UPDATE public.imap_presence SET last_seen_at = now(), version = version + 1
+      WHERE citizen_id = citizen RETURNING * INTO presence_row;
+    PERFORM public.imap_presence_queue(presence_row.presence_id, presence_row.sector,
+      'upsert', presence_row.current_square, presence_row.version);
     SELECT online_count INTO n FROM public.imap_presence_stats WHERE singleton;
   END IF;
   RETURN jsonb_build_object('session_id', sid, 'presence_id', pid, 'online_count', n,
@@ -187,7 +193,7 @@ $$;
 
 CREATE FUNCTION public.imap_presence_heartbeat(p_session_id uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
-DECLARE uid uuid := auth.uid(); citizen uuid; updated uuid; n integer;
+DECLARE uid uuid := auth.uid(); citizen uuid; updated uuid; n integer; presence_row public.imap_presence;
 BEGIN
   IF uid IS NULL THEN RAISE EXCEPTION 'Authentication required.' USING ERRCODE = '28000'; END IF;
   SELECT c.id INTO citizen FROM public.citizens c WHERE c.auth_user_id = uid;
@@ -203,10 +209,15 @@ BEGIN
         AND s.last_seen_at > now() - interval '135 seconds') THEN
     RETURN jsonb_build_object('ok', false, 'expired', true);
   END IF;
-  UPDATE public.imap_presence p SET last_seen_at = greatest(p.last_seen_at,
+  UPDATE public.imap_presence pr SET last_seen_at = greatest(pr.last_seen_at,
     (SELECT max(s.last_seen_at) FROM public.imap_presence_sessions s
-      WHERE s.citizen_id = citizen AND s.ended_at IS NULL AND s.last_seen_at > now() - interval '135 seconds'))
-   WHERE p.citizen_id = citizen;
+      WHERE s.citizen_id = citizen AND s.ended_at IS NULL AND s.last_seen_at > now() - interval '135 seconds')),
+      version = CASE WHEN updated IS NULL THEN pr.version ELSE pr.version + 1 END
+   WHERE pr.citizen_id = citizen RETURNING pr.* INTO presence_row;
+  IF updated IS NOT NULL AND presence_row.presence_id IS NOT NULL THEN
+    PERFORM public.imap_presence_queue(presence_row.presence_id, presence_row.sector,
+      'upsert', presence_row.current_square, presence_row.version);
+  END IF;
   SELECT online_count INTO n FROM public.imap_presence_stats WHERE singleton;
   RETURN jsonb_build_object('ok', true, 'online_count', n);
 END;
@@ -314,7 +325,7 @@ DECLARE batch record; n integer := 0;
 BEGIN
   FOR batch IN
     SELECT o.sector, jsonb_agg(jsonb_build_object('kind', o.event_kind, 'presence_id', o.presence_id,
-      'square', o.current_square, 'version', o.version) ORDER BY o.presence_id) AS items
+      'square', o.current_square, 'version', o.version, 'last_seen_at', o.last_seen_at) ORDER BY o.presence_id) AS items
       FROM public.imap_presence_outbox o
      WHERE o.queued_at <= now() - interval '10 seconds'
      GROUP BY o.sector ORDER BY o.sector

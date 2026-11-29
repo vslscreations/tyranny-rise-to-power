@@ -6,6 +6,7 @@
     'imap/imap-assets.js',
     'imap/imap-billboards.js',
     'imap/imap-walk.js',
+    'imap/imap-presence.js',
     'imap/imap-return.js',
     'imap/imap-encounter-assets.js',
     'imap/imap-rewards.js',

@@ -1066,6 +1066,12 @@
   };
   let root, viewport, stage, svg, avatarG, encampmentFallback;
   const layers = {};
+  let peerAvatarLayer = null;
+  let presence = null;
+  let presenceClient = null;
+  let presenceUser = null;
+  let presenceView = { onlineCount: null, members: [] };
+  let peopleRows = [];
   let ambientActors = [];
   let ambientManifest = null;
   let ambientTimer = null;
@@ -1245,7 +1251,7 @@
         <div class="imap-title"><span class="imap-crown" aria-hidden="true">♛</span><b>Tyranny</b><small>iMap</small></div>
         <div class="imap-wallet">
           <span><b class="imap-coin" aria-hidden="true">$</b><span data-imap="balance">—</span></span>
-          <span title="Live presence connects in a later phase"><b aria-hidden="true">●</b> <span data-imap="online">—</span> online</span>
+          <span title="Signed-in citizens currently active in iMap"><b aria-hidden="true">●</b> <span data-imap="online">—</span> online</span>
         </div>
       </div>
       <div class="imap-chips">
@@ -1317,6 +1323,7 @@
     el('ellipse', { cx: 0, cy: 4, rx: 22, ry: 8, fill: 'none', stroke: '#f5c451', 'stroke-width': 3, class: 'me-ring' }, avatarG);
     el('use', { href: '#imPerson', x: -14, y: -34, width: 28, height: 40 }, avatarG);
     placeAvatar(currentSquare(), false);
+    peerAvatarLayer = el('g', { class: 'imap-citizens', 'aria-hidden': 'true', 'pointer-events': 'none' }, layers.avatars);
 
     bindInput();
     root.addEventListener('click', onAction);
@@ -1452,7 +1459,22 @@
     state.tx = sw <= vw ? (vw - sw) / 2 : Math.min(0, Math.max(vw - sw, state.tx));
     state.ty = sh <= vh ? (vh - sh) / 2 : Math.min(0, Math.max(vh - sh, state.ty));
   }
-  function apply() { clamp(); stage.style.transform = `translate3d(${state.tx}px, ${state.ty}px, 0) scale(${state.scale})`; syncAmbientNpcs(); }
+  function apply() {
+    clamp(); stage.style.transform = `translate3d(${state.tx}px, ${state.ty}px, 0) scale(${state.scale})`;
+    syncAmbientNpcs(); syncVisiblePresenceSectors();
+  }
+  function visiblePresenceSectors() {
+    if (!state.open || document.hidden || !viewport) return [];
+    const { vw, vh } = viewSize();
+    const sectors = new Set();
+    GEO.squares.forEach((square) => {
+      const x = square.x * state.scale + state.tx;
+      const y = square.y * state.scale + state.ty;
+      if (x >= 0 && x <= vw && y >= 0 && y <= vh) sectors.add(Math.floor((square.n - 1) / 5));
+    });
+    return [...sectors];
+  }
+  function syncVisiblePresenceSectors() { presence?.setVisibleSectors(visiblePresenceSectors()); }
   function zoomAt(factor, px, py) {
     const ns = Math.min(state.maxScale, Math.max(state.minScale, state.scale * factor));
     const k = ns / state.scale;
@@ -1547,6 +1569,47 @@
     q('avatar').style.backgroundImage = url ? `url("${url}")` : ''; // HUD profile photo only; map avatars stay generic.
     refreshClock();
   }
+  function renderPresence(view) {
+    presenceView = view;
+    if (!root) return;
+    q('online').textContent = view.onlineCount != null && Number.isFinite(Number(view.onlineCount))
+      ? String(Number(view.onlineCount)) : '—';
+    if (!peerAvatarLayer) return;
+    peerAvatarLayer.replaceChildren();
+    if (!state.open || document.hidden) return;
+    const bySquare = new Map();
+    view.members.forEach((member) => {
+      const square = Number(member.square);
+      if (square < 1 || square > 40) return;
+      if (!bySquare.has(square)) bySquare.set(square, []);
+      bySquare.get(square).push(member);
+    });
+    let rendered = 0;
+    GEO.squares.forEach((square) => {
+      const members = (bySquare.get(square.n) || []).sort((a, b) => a.presence_id.localeCompare(b.presence_id));
+      if (!members.length) return;
+      const shown = Math.min(6, members.length, Math.max(0, 300 - rendered));
+      for (let i = 0; i < shown; i++) {
+        const member = members[i];
+        let hash = 0;
+        for (const char of member.presence_id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+        const angle = ((hash % 360) + i * 137.5) * Math.PI / 180;
+        const radius = shown === 1 ? 0 : 12 + (i % 3) * 3;
+        const x = square.x + Math.cos(angle) * radius;
+        const y = square.y + 10 + Math.sin(angle) * radius * .55;
+        const citizen = el('g', { class: 'imap-citizen', transform: `translate(${x} ${y}) scale(.72)` }, peerAvatarLayer);
+        el('ellipse', { cx: 0, cy: 3, rx: 11, ry: 4, fill: '#101820', opacity: .55 }, citizen);
+        el('use', { href: '#imPerson', x: -14, y: -34, width: 28, height: 40 }, citizen);
+        rendered++;
+      }
+      const overflow = members.length - shown;
+      if (overflow > 0) {
+        const badge = el('g', { class: 'imap-citizen-overflow', transform: `translate(${square.x + 23} ${square.y - 20})` }, peerAvatarLayer);
+        el('circle', { cx: 0, cy: 0, r: 12, fill: '#182b38', stroke: '#f0b54a', 'stroke-width': 2 }, badge);
+        txt(badge, 0, 4, `+${overflow}`, { 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 800, fill: '#fff' });
+      }
+    });
+  }
   function refreshClock() {
     const gt = CLOCK.gameTime(Date.now(), state.serverOffsetMs);
     q('time').textContent = CLOCK.format(gt);
@@ -1634,7 +1697,9 @@
       // source 'imap' lets the phone show the shared Return to iMap button (imap/imap-return.js).
       if (typeof openApp === 'function') openApp(appId, typeof appCatalog !== 'undefined' && appCatalog[appId]?.locked ? 'locked' : 'normal', { source: 'imap' });
     } else if (a === 'people') {
-      openSheet('<h3>People in the Neighborhood</h3><p class="imap-note">Only citizens who are actually active will be listed here. Live presence comes in a later phase, so nobody is listed yet.</p>');
+      void loadPeople();
+    } else if (a === 'people-more') {
+      void loadPeople(btn.getAttribute('data-cursor'));
     } else if (a === 'info') {
       const cur = state.lightingOverride || 'auto';
       openSheet(`
@@ -1657,6 +1722,30 @@
       state.lightingOverride = m === 'auto' ? null : m;
       btn.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === btn));
       refreshClock();
+    }
+  }
+
+  async function loadPeople(after = null) {
+    if (!presence || presenceView.state === 'unavailable') {
+      openSheet('<h3>People in the Neighborhood</h3><p class="imap-note">Sign in to see active citizens.</p>');
+      return;
+    }
+    if (!after) {
+      peopleRows = [];
+      openSheet('<h3>People in the Neighborhood</h3><p class="imap-note">Loading active citizens…</p>');
+    }
+    try {
+      const page = await presence.peopleList(after || null, 50);
+      peopleRows.push(...(page.items || []));
+      const rows = peopleRows.length
+        ? `<ul class="imap-loc-facts">${peopleRows.map((item) => `<li><span>${esc(item.public_name || 'Citizen')}</span><b>Square ${Number(item.square) || '—'}</b></li>`).join('')}</ul>`
+        : '<p class="imap-note">No other citizens are active right now.</p>';
+      const more = page.next_cursor
+        ? `<button type="button" class="imap-primary" data-imap-action="people-more" data-cursor="${esc(page.next_cursor)}">Load more</button>`
+        : '';
+      openSheet(`<h3>People in the Neighborhood</h3>${rows}${more}`);
+    } catch {
+      openSheet('<h3>People in the Neighborhood</h3><p class="imap-note">The active-citizen list could not be loaded. Try again.</p><button type="button" class="imap-primary" data-imap-action="people">Retry</button>');
     }
   }
 
@@ -1810,6 +1899,7 @@
     if (!state.open) return;
     if (!client || !uid) {
       // Signed out: isolated local preview.
+      presence?.stop();
       walk?.stop(); walk = null;
       stopEncounter(); encounter = null;
       state.walkMode = 'preview';
@@ -1818,6 +1908,15 @@
       return;
     }
     if (!window.TyrannyIMapWalk) { state.walkMode = 'unavailable'; renderWalk(); return; }
+    if (window.TyrannyIMapPresence) {
+      if (!presence || presenceClient !== client || presenceUser !== uid) {
+        presence?.stop();
+        presenceClient = client; presenceUser = uid;
+        presence = window.TyrannyIMapPresence.createPresenceController({
+          client, document, window, getVisibleSectors: visiblePresenceSectors, onChange: renderPresence,
+        });
+      }
+    }
     state.walkMode = 'live';
     if (!walk || walk.user !== uid) {
       walk?.stop();
@@ -1848,7 +1947,7 @@
       });
     }
     renderWalk();
-    await Promise.all([walk.start(uid), encounter?.start(uid)]);
+    await Promise.all([walk.start(uid), encounter?.start(uid), presence?.start(uid)]);
   }
 
   /* ---- Public API ---- */
@@ -1868,6 +1967,7 @@
     state.clockTimer = setInterval(() => { if (!document.hidden) refreshHud(); }, 10000);
     renderWalk();
     syncAmbientNpcs();
+    syncVisiblePresenceSectors();
     void startWalk();
     try { window.TyrannyBillboards?.start(root); } catch { /* billboards are optional; placeholders stay */ }
   }
@@ -1881,6 +1981,7 @@
     if (state.walkTicker) { clearInterval(state.walkTicker); state.walkTicker = null; }
     // Progress lives on the server; stop listening while iMap is closed.
     walk?.stop();
+    presence?.stop();
     stopEncounter();
     try { window.TyrannyBillboards?.stop(); } catch { /* not loaded */ }
   }
