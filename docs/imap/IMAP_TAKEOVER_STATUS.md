@@ -76,3 +76,9 @@ Approved artwork additions are listed by exact path/hash in `approved-artwork.js
 - `tools/build-pages-artifact.mjs`
 - `tools/prepare-imap-test-rollout.mjs`
 - `tools/release-preflight.mjs`
+
+## TEST rollout continuation
+
+Remote rollout began only after reconfirming `lbudrtbplhztjsazbito` is the healthy TEST project. Six migrations applied and recorded: `20261202000000`, `00005`, `00006`, `00030`, `00050`, `00058`. Migration40 correctly failed closed because TEST has no owner registry/helper (`20261130000018`/`19` are absent); it was not recorded and subsequent dependent migrations were not attempted. Presence schema/RLS/function grants/Realtime policy and10/30-second cron job rows were verified. No Edge Functions required deployment from this code checkpoint. Integration TEST browser is open at sign-in.
+
+The other11 migrations, owner authorization prerequisite, authenticated gameplay/mobile acceptance and real load capacity remain pending. Full evidence and resume steps: `IMAP_TEST_DEPLOYMENT_ACCEPTANCE_REPORT.md`. No TEST users or wallets were changed. Production and public Pages are untouched.
