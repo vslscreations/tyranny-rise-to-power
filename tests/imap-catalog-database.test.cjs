@@ -11,6 +11,7 @@ const { buildLocal, diffCatalogs } = require('../imap/imap-catalog.js');
 
 const ROOT = path.join(__dirname, '..');
 const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261202000005_imap_catalog.sql'), 'utf8');
+const DISPLAY_NAME_SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261202000006_imap_townhall_display_name.sql'), 'utf8');
 // appCatalog is a plain object literal at the top of app.js; evaluate just that literal.
 function appCatalogFromAppJs() {
   const src = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
@@ -27,6 +28,7 @@ test('iMap shared catalog (database)', async (t) => {
   t.after(() => db.close());
   await db.exec(environmentSql());
   await db.exec(SQL);
+  await db.exec(DISPLAY_NAME_SQL);
   const as = async (role, user, sql, params = []) => {
     await db.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [user || '']);
     await db.exec(`SET ROLE ${role}`);

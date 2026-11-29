@@ -66,7 +66,7 @@ test('future presence / occupancy / chat / admin boundaries are inert and stable
   await cat.load();
   assert.equal(cat.chatStatus('townhall'), 'planned'); assert.equal(cat.occupancyStatus('townhall'), 'planned');
   assert.equal(cat.chatStatus('store'), 'none'); assert.equal(cat.chatStatus('nowhere'), 'none');
-  assert.deepEqual(cat.buildingForLocation('townhall'), { key: 'townhall', name: 'Town Hall' });
+  assert.deepEqual(cat.buildingForLocation('townhall'), { key: 'townhall', name: 'Presidential Tower' });
   assert.equal(cat.buildingForLocation('<script>'), null);
   assert.deepEqual(await cat.verifyAgainstServer(), { checked: true, issues: [] });
   assert.equal(cat.describe().loaded, true);

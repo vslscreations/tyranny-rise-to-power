@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const R = require('../imap/imap-rewards.js');
+const { IMAP_SCRIPTS } = require('../imap/imap-loader.js');
 
 const paid = (tier, money, xp) => ({ simulated: false, payable: true, reward: { status: 'paid', reason: null, tier, money, xp } });
 
@@ -65,7 +66,10 @@ test('encounter UI loads the reward helper before use and renders only server-se
   const path = require('node:path');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const view = fs.readFileSync(path.join(__dirname, '..', 'imap', 'imap-encounter.js'), 'utf8');
-  assert.ok(html.indexOf('imap-rewards.js') < html.indexOf('imap-encounter.js'));
+  assert.match(html, /<script defer src="\.\/imap\/imap-loader\.js"><\/script>/);
+  const rewardsIndex = IMAP_SCRIPTS.indexOf('imap/imap-rewards.js');
+  const encounterIndex = IMAP_SCRIPTS.indexOf('imap/imap-encounter.js');
+  assert.ok(rewardsIndex >= 0 && encounterIndex >= 0 && rewardsIndex < encounterIndex);
   assert.match(view, /rewards\?\.isRealReward\?\.\(outcome\)/);
   assert.match(view, /describeEncounterReward\(outcome, e\)/);
   assert.match(view, /Pending moderator review/);
