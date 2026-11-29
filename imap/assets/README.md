@@ -1,3 +1,5 @@
+> Current delivered pack:80 registered image files. Exact accepted bytes/dimensions: `docs/imap/approved-artwork.json`. Two old billboard rasters are concept references only, inactive and excluded from release artifacts; approved option B uses mounted live screens. See the current production-manifest placement addendum and closed-beta checklist. No approved image was regenerated during takeover.
+
 # iMap artwork
 
 Put iMap image files here, then reference them in `imap/imap-assets.js`.

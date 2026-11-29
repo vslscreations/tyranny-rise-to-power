@@ -1,3 +1,5 @@
+> **Current takeover state:** all 80 delivered files are registered and byte-verified (46 approved base images, 30 approved lighting-only overlays, four NPC production candidates). Owner approved building-mounted billboard option B; the two old plaza concepts stay inactive. Local functionality is implemented; remote TEST rollout, authenticated acceptance and capacity verification remain pending. See [takeover status](IMAP_TAKEOVER_STATUS.md) and [closed-beta release checklist](IMAP_CLOSED_BETA_RELEASE_CHECKLIST.md). This entry supersedes historical pending-art/placement/external-destination statements below.
+
 # iMap Asset Manifest
 
 _Created 2026-11-24 (Phase 1C — asset integration architecture)._
@@ -27,7 +29,7 @@ Every asset is optional. If an entry has no `src`, or its file fails to load, iM
 ### Night versions (`nightSrc`, optional)
 - Same canvas size and framing as the day image, pixel-aligned with it.
 - **Lights only**: lit windows, shopfronts, signs, neon, lamps and their glow. Everything else transparent.
-- iMap darkens the city at night and fades this overlay in on top, so lights stay bright. A complete night painting also works, because the overlay simply replaces the darkened day image as night falls.
+- iMap darkens the city at night and fades this overlay in on top, so lights stay bright. A complete night painting is not used: approved overlays contain lights/glow only, composited above one global night tint to avoid double-darkening.
 
 ---
 

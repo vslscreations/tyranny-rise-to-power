@@ -175,3 +175,17 @@ test('repository files: workflow is least-privilege and main-only; Pages docs st
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.ok(pkg.scripts['pages:build'] && pkg.scripts['pages:preflight']);
 });
+
+ test('TEST artifacts fail closed on production config and omit deferred billboard concepts', async () => {
+  const { build, pre } = await load(); const { dir } = fixture();
+  await assert.rejects(build.buildArtifact({ root: dir, out: '.pages-build', env: 'test', log: () => {} }), /TEST-only config/);
+  assert.equal(build.classify('imap/assets/landmarks/presidential-billboard.webp').include, false);
+  assert.equal(build.classify('imap/assets/landmarks/community-billboard.webp').include, false);
+  const config = path.join(dir, 'test-only.js');
+  fs.writeFileSync(config, fs.readFileSync(path.join(dir,'supabase-config.js'),'utf8').replaceAll('msbaewlbbipflcmvjkjf','lbudrtbplhztjsazbito'));
+  const result = await build.buildArtifact({ root: dir, out: '.pages-build', env: 'test', testConfig: config, log: () => {} });
+  assert.equal(result.report.ok,true);
+  assert.match(fs.readFileSync(path.join(result.outDir,'index.html'),'utf8'),/lbudrtbplhztjsazbito/);
+  fs.writeFileSync(path.join(result.outDir,'supabase-config.js'),fs.readFileSync(path.join(dir,'supabase-config.js')));
+  assert.equal((await pre.preflight({dir:result.outDir,env:'test',log:()=>{}})).ok,false);
+});

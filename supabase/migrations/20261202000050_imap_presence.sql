@@ -357,9 +357,9 @@ CREATE TRIGGER imap_presence_citizen_deleted BEFORE DELETE ON public.citizens
 
 DO $$ BEGIN
   IF to_regprocedure('cron.schedule(text,text,text)') IS NOT NULL THEN
-    PERFORM cron.schedule('imap-presence-flush', '*/10 * * * * *',
+    PERFORM cron.schedule('imap-presence-flush', '10 seconds',
       'SELECT public.imap_presence_flush_batches()');
-    PERFORM cron.schedule('imap-presence-expiry', '*/30 * * * * *',
+    PERFORM cron.schedule('imap-presence-expiry', '30 seconds',
       'SELECT public.imap_presence_sweep()');
   END IF;
 END $$;

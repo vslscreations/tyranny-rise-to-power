@@ -196,7 +196,7 @@ test('invalid or unsafe content is dropped; text is never parsed as markup', asy
   assert.deepEqual(B.wrap('Grand opening of the new community garden this weekend', 20, 2).length, 2);
 });
 
-test('only an internal catalog destination becomes an actionable ad link', async () => {
+test('catalog destinations are actionable while external ads carry only stable allowlist keys', async () => {
   let activated = null;
   const h = harness({ payloads: [payload([ad('linked', 'Local news', { destinationType: 'app', destinationKey: 'localnews' })])] });
   h.bb = B.createBillboards({ rpc: async () => ({ ...payload([ad('linked', 'Local news', { destinationType: 'app', destinationKey: 'localnews' })]), server_now_ms: h.T.t }),
@@ -207,7 +207,8 @@ test('only an internal catalog destination becomes an actionable ad link', async
   assert.equal(h.bb.activate(), true);
   assert.deepEqual(activated, { type: 'app', key: 'localnews' });
   h.bb.stop();
-  assert.equal(B.validAd({ ...ad('bad', 'Unsafe'), destination_type: 'external', destination_key: 'site' }), null);
+  assert.deepEqual(B.validAd({ ...ad('linked', 'Website'), destination_type: 'external', destination_key: 'site' }).destination, { type: 'external', key: 'site' });
+  assert.equal(B.validAd({ ...ad('bad', 'Unsafe'), destination_type: 'external', destination_key: 'https://example.com/' }), null);
 });
 
 test('president: certified holder replaces only the vacancy lines; vacancy restores them', async () => {

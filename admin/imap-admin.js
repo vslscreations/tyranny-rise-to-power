@@ -220,7 +220,7 @@
         const ads = o.ads || {};
         mount.appendChild(c.h('div', { class: 'imap-admin-section', 'data-section-body': 'overview' },
           c.h('h3', { text: 'Overview' }),
-          c.h('p', { class: 'imap-admin-note', text: 'Only figures backed by live server data are shown. Payout controls are not part of this release.' }),
+          c.h('p', { class: 'imap-admin-note', text: 'Only figures backed by live server data are shown. Game-rule changes use reviewed, audited proposals.' }),
           c.h('dl', { class: 'imap-admin-stats' },
             ...[['Live ads', ads.live], ['Scheduled ads', ads.scheduled], ['Disabled ads', ads.disabled], ['Expired ads', ads.expired],
               ['Ad rotation (seconds)', o.rotation_seconds], ['Audit entries', o.audit_entries]]

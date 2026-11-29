@@ -10,6 +10,9 @@
     const setTimer = options.setTimer || ((fn, ms) => setTimeout(fn, ms));
     const clearTimer = options.clearTimer || ((id) => clearTimeout(id));
     const members = new Map();
+    const tombstones = new Map();
+    const changedAt = new Map();
+    let revision = 0;
     const channels = new Map();
     let active = false;
     let requested = false;
@@ -49,17 +52,18 @@
       for (const channel of channels.values()) removeChannel(channel);
       channels.clear();
     }
-    function applySnapshot(snapshot, expectedGeneration) {
+    function applySnapshot(snapshot, expectedGeneration, baseline = revision) {
       if (!active || expectedGeneration !== generation || !snapshot) return;
       onlineCount = Number.isFinite(Number(snapshot.online_count)) ? Number(snapshot.online_count) : onlineCount;
       const received = new Set();
       for (const item of snapshot.members || []) {
         if (!sectors.includes(Number(item.sector))) continue;
         received.add(item.presence_id);
+        if (Number(item.version) <= (tombstones.get(item.presence_id)?.version || 0)) continue;
         const old = members.get(item.presence_id);
         if (!old || Number(item.version) >= old.version) members.set(item.presence_id, normalize(item));
       }
-      for (const [id, member] of members) if (sectors.includes(member.sector) && !received.has(id)) members.delete(id);
+      for (const [id, member] of members) if (sectors.includes(member.sector) && !received.has(id) && (changedAt.get(id) || 0) <= baseline) members.delete(id);
       trimMembers();
       scheduleExpiry();
       emit();
@@ -75,6 +79,7 @@
     }
     function trimMembers() {
       while (members.size > MAX_MEMBERS) members.delete(members.keys().next().value);
+      for (const id of changedAt.keys()) if (!members.has(id) && !tombstones.has(id)) changedAt.delete(id);
     }
     function scheduleExpiry() {
       clearTimer(expiryTimer);
@@ -91,7 +96,7 @@
         for (const [id, member] of members) {
           if (Date.parse(member.last_seen_at) + TTL_MS <= now()) members.delete(id);
         }
-        emit();
+        trimMembers(); emit();
         scheduleExpiry();
       }, Math.max(0, next - now()));
     }
@@ -104,12 +109,15 @@
         if (!id) continue;
         const old = members.get(id);
         const version = Number(item.version) || 0;
-        if (old && version < old.version) continue;
-        if (item.kind === 'leave') members.delete(id);
+        if ((old && version < old.version) || version <= (tombstones.get(id)?.version || 0)) continue;
+        changedAt.set(id, ++revision);
+        if (item.kind === 'leave') { members.delete(id); tombstones.set(id, { version, time: now() }); }
         else if (item.kind === 'upsert' && Number(item.square) >= 1 && Number(item.square) <= 40) {
-          members.set(id, normalize(item));
+          members.set(id, normalize({ ...item, sector }));
         }
       }
+      for (const [id, value] of tombstones) if (now() - value.time > TTL_MS * 2) { tombstones.delete(id); changedAt.delete(id); }
+      while (tombstones.size > MAX_MEMBERS * 2) { const id = tombstones.keys().next().value; tombstones.delete(id); changedAt.delete(id); }
       trimMembers();
       scheduleExpiry();
       emit();
@@ -120,7 +128,8 @@
       snapshotTimer = setTimer(async () => {
         snapshotTimer = null;
         if (!active || expectedGeneration !== generation || !sectors.length) return;
-        try { applySnapshot(await call('imap_presence_snapshot', { p_sectors: sectors }), expectedGeneration); }
+        const baseline = revision;
+        try { applySnapshot(await call('imap_presence_snapshot', { p_sectors: sectors }), expectedGeneration, baseline); }
         catch (error) { if (expectedGeneration === generation) { state = 'stale'; emit(); } }
       }, 0);
     }
@@ -210,7 +219,7 @@
       clearTimer(heartbeatTimer); clearTimer(expiryTimer); clearTimer(snapshotTimer);
       heartbeatTimer = expiryTimer = snapshotTimer = null;
       clearChannels();
-      members.clear();
+      members.clear(); tombstones.clear(); changedAt.clear(); revision = 0;
       const oldSession = sessionId;
       sessionId = null;
       onlineCount = null;

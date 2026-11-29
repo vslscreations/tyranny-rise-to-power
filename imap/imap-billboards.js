@@ -18,8 +18,8 @@
  *  - Failure: keep what is shown; otherwise use the last cached payload (still schedule-filtered);
  *    otherwise the placeholder. Retry after 10 s, 30 s, 120 s.
  *  - Safety: text is set with textContent (never HTML); images only from a configured storage
- *    base URL and a strictly validated path; no navigation (owner decision D16 and the shared
- *    destination catalog are pending) — `navigate` is an explicit, default-off boundary.
+ *    base URL and a strictly validated path; navigation uses the server-approved catalog or a freshly revalidated owner-managed HTTPS
+ *    destination; `navigate` remains an explicit, default-off boundary for embedded consumers.
  *  - Timers: at most one rotation timeout and one refresh timeout; stop() removes everything.
  */
 (function (root) {
@@ -58,7 +58,9 @@
     if (!Number.isFinite(s) || (e !== null && !(Number.isFinite(e) && e > s))) return null;
     const destination = a.destination_type === 'none' && a.destination_key == null ? null
       : ((a.destination_type === 'app' || a.destination_type === 'building') && typeof a.destination_key === 'string'
-        ? { type: a.destination_type, key: a.destination_key } : undefined);
+        ? { type: a.destination_type, key: a.destination_key }
+        : (a.destination_type === 'external' && typeof a.destination_key === 'string' && /^[a-z][a-z0-9_-]{1,47}$/.test(a.destination_key)
+          ? { type: 'external', key: a.destination_key } : undefined));
     if (destination === undefined) return null;
     return { id: String(a.id), kind: a.kind, title, body, image: day, imageNight: night, startsAt: s, endsAt: e, destination };
   }
@@ -149,6 +151,34 @@
       if (url.protocol !== 'https:') return null;
       return `${url.origin}${url.pathname.replace(/\/+$/, '')}/storage/v1/object/public/imap-billboards`;
     } catch { return null; }
+  }
+
+  function validExternalDestination(value) {
+    if (!value || value.type !== 'external' || !/^[a-z][a-z0-9_-]{1,47}$/.test(value.key || '') || typeof value.url !== 'string' || value.url.length > 2048 || !/^https:\/\//.test(value.url) || /[\s\\\u0000-\u001f\u007f-\uffff]/.test(value.url)) return null;
+    try {
+      const url = new URL(value.url);
+      if (url.protocol !== 'https:' || url.username || url.password || url.port || !/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(url.hostname)) return null;
+      return { url: url.href, host: url.hostname, name: String(value.name || url.hostname).slice(0, 80) };
+    } catch { return null; }
+  }
+  function showExternalPrompt(doc, value, errorText) {
+    const target = validExternalDestination(value);
+    doc.querySelector('.imap-external-prompt')?.remove();
+    const previous = doc.activeElement;
+    const dialog = doc.createElement('dialog'); dialog.className = 'imap-external-prompt';
+    dialog.setAttribute('aria-label', 'Open approved website');
+    const heading = doc.createElement('h3'); heading.textContent = target ? target.name : 'Website unavailable';
+    const text = doc.createElement('p'); text.textContent = target ? `This opens ${target.host} outside Tyranny in a new tab.` : errorText || 'This website link is no longer available.';
+    dialog.appendChild(heading); dialog.appendChild(text);
+    const close = () => { if (typeof dialog.close === 'function') dialog.close(); dialog.remove(); previous?.focus?.(); };
+    if (target) {
+      const link = doc.createElement('a'); link.textContent = 'Open approved website'; link.href = target.url;
+      link.target = '_blank'; link.rel = 'noopener noreferrer'; link.addEventListener('click', close); dialog.appendChild(link);
+    }
+    const cancel = doc.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Return to iMap'; cancel.addEventListener('click', close); dialog.appendChild(cancel);
+    dialog.addEventListener('cancel', close); doc.body.appendChild(dialog);
+    if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+    cancel.focus?.(); return dialog;
   }
 
   /* ---------------- controller ---------------- */
@@ -357,7 +387,11 @@
       view: () => ({ ad: currentAd(), president: data ? data.president : null, rotationSeconds: data ? data.rotationSeconds : null }),
       // Navigation boundary (default off). Returns false unless an integration supplies `navigate`
       // AND the ad carries an allowed destination (none are allowed until D16 and the catalog exist).
-      activate: () => { const ad = currentAd(); return !!(ad && env.navigate && ad.destination && env.navigate(ad.destination)); },
+      activate: (expectedId = null) => {
+        const ad = currentAd(); if ((expectedId && ad?.id !== expectedId) || !ad || !env.navigate || !ad.destination) return false;
+        try { const result = env.navigate(ad.destination, ad); return result && typeof result.then === 'function' ? result.then(Boolean).catch(() => false) : !!result; }
+        catch { return false; }
+      },
       _timers: () => ({ rotate: !!rotateTimer, refresh: !!refreshTimer, listeners: listeners.length }),
     };
     return api;
@@ -365,16 +399,17 @@
 
   function safeStorage(r) { try { return r.localStorage || null; } catch { return null; } }
 
-  const exported = { createBillboards, validAd, liveAds, rotationIndex, msToNextSlot, wrap, normalize, prepareBillboardImage, publicImageBase, CACHE_KEY, REFRESH_MS };
+  const exported = { createBillboards, validAd, liveAds, rotationIndex, msToNextSlot, wrap, normalize, prepareBillboardImage, publicImageBase, validExternalDestination, showExternalPrompt, CACHE_KEY, REFRESH_MS };
   if (typeof module === 'object' && module.exports) module.exports = exported;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
   // Browser wiring: one instance; imap.js calls start(root) on open and stop() on close.
   let instance = null;
   window.TyrannyBillboards = {
-    start(container) {
+    async start(container) {
       const client = window.TYRANNY_SUPABASE;
       if (!client || typeof client.rpc !== 'function') return;
+      try { if (!(await client.auth.getSession())?.data?.session?.user || !window.TyrannyIMap?.isOpen()) return; } catch { return; }
       if (!instance) {
         instance = createBillboards({
           rpc: async (etag) => {
@@ -388,18 +423,30 @@
             ? { now: () => window.TyrannyWorldClock.serverNow() } : null,
           gameTime: (ms) => window.TyrannyIMap && window.TyrannyIMap.clock ? window.TyrannyIMap.clock.gameTime(ms) : null,
           imageBase: window.TYRANNY_BILLBOARD_IMAGE_BASE || publicImageBase(window.TYRANNY_SUPABASE_CONFIG?.url || client.supabaseUrl),
-                  navigate: async (destination) => {
-                    const catalog = window.TyrannyIMapCatalog;
-                    if (!catalog) return false;
-                    await catalog.load();
-                    return catalog.navigateTo(destination);
-                  },
+          navigate: async (destination, ad) => {
+            if (destination.type === 'external') {
+              try {
+                const { data, error } = await client.rpc('imap_resolve_external_destination', { p_ad_id: ad.id });
+                if (error) throw error;
+                if (!window.TyrannyIMap?.isOpen()) return false;
+                if (!validExternalDestination(data)) throw new Error('Invalid destination');
+                showExternalPrompt(document, data); return true;
+              } catch {
+                if (window.TyrannyIMap?.isOpen()) showExternalPrompt(document, null);
+                return false;
+              }
+            }
+            const catalog = window.TyrannyIMapCatalog;
+            if (!catalog) return false;
+            await catalog.load(); return catalog.navigateTo(destination);
+          },
         });
       }
       instance.start(container);
     },
     stop() { if (instance) instance.stop(); },
     view() { return instance ? instance.view() : null; },
+    activate(id) { return instance ? instance.activate(id) : false; },
     ...exported,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

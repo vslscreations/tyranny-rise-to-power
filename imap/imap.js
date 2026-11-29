@@ -107,7 +107,7 @@
     // Outer filler blocks (ordinary city surrounding the neighbourhood).
     const OUTER_COLS = [10, 215, 420, 625, 830, 1035, 1240];
     const OUTER_BLOCKS = [];
-    [[20, 155], [215, 150], [1775, 150], [1965, 150]].forEach(([y, h]) => OUTER_COLS.forEach((x) => OUTER_BLOCKS.push({ x, y, w: 150, h })));
+    [[20, 155], [215, 150], [1775, 150], [1965, 150]].forEach(([y, h]) => OUTER_COLS.forEach((x) => OUTER_BLOCKS.push({ x, y, w: 150, h: Math.min(h, H - y) })));
     for (let i = 0; i < 7; i++) {
       const y = 405 + i * 196;
       OUTER_BLOCKS.push({ x: 10, y, w: 150, h: 160 }, { x: 1240, y, w: 150, h: 160 });
@@ -170,19 +170,53 @@
       return close[Math.abs(Math.floor(seed)) % close.length];
     }
 
+    // Start with best-fit selection, then use the cheapest duplicate slot for each
+    // unrepresented variant. All source art keeps aspect ratio and the same lot bounds.
+    function assignSprites(slots, ordinary) {
+      const result = Object.create(null);
+      for (const arch of ARCH_KEYS) {
+        const list = (Array.isArray(ordinary?.[arch]) ? ordinary[arch] : []).filter(s => s?.src && s.width > 0 && s.height > 0);
+        const sites = slots.filter(s => s.kind === 'ordinary' && s.arch === arch && s.w > 0 && s.h > 0);
+        const counts = new Map(list.map(s => [s.src, 0]));
+        for (const site of sites) {
+          const sprite = pickSprite(list, site.w, site.h, site.seed);
+          if (sprite) { result[site.id] = sprite; counts.set(sprite.src, counts.get(sprite.src) + 1); }
+        }
+        const cost = (sprite, site) => Math.abs(Math.log(((sprite.sourceRect?.width || sprite.width) / (sprite.sourceRect?.height || sprite.height)) / (site.w / site.h)));
+        for (const sprite of list) {
+          if (counts.get(sprite.src)) continue;
+          const candidates = sites.filter(s => counts.get(result[s.id]?.src) > 1);
+          candidates.sort((a,b) => (cost(sprite,a)-cost(result[a.id],a)) - (cost(sprite,b)-cost(result[b.id],b)) || a.id.localeCompare(b.id));
+          const site = candidates[0];
+          if (!site) continue; // Small/custom cities can have fewer lots than supplied variants.
+          counts.set(result[site.id].src, counts.get(result[site.id].src) - 1);
+          result[site.id] = sprite; counts.set(sprite.src, 1);
+        }
+      }
+      return result;
+    }
+
     function validate(m) {
       const problems = [];
       if (!m || typeof m !== 'object') return ['Manifest missing or not an object.'];
       const checkSrc = (where, v) => { if (v != null && (typeof v !== 'string' || !v.trim())) problems.push(`${where}: src must be a file name or null.`); };
       Object.keys(m.landmarks || {}).forEach((k) => {
         if (!LANDMARK_KEYS.includes(k)) problems.push(`landmarks.${k}: unknown location.`);
-        else { checkSrc(`landmarks.${k}.src`, m.landmarks[k]?.src); checkSrc(`landmarks.${k}.nightSrc`, m.landmarks[k]?.nightSrc); }
+        else {
+          const e = m.landmarks[k]; checkSrc(`landmarks.${k}.src`, e?.src); checkSrc(`landmarks.${k}.nightSrc`, e?.nightSrc);
+          if (e?.mount && (e.mount !== 'building' || !BILLBOARDS.includes(k) || !GEO.LOCATIONS[e.host] || BILLBOARDS.includes(e.host))) problems.push(`landmarks.${k}: invalid mounting host.`);
+        }
       });
       Object.keys(m.ordinary || {}).forEach((k) => {
         if (!ARCH_KEYS.includes(k)) problems.push(`ordinary.${k}: unknown building style.`);
         else if (!Array.isArray(m.ordinary[k])) problems.push(`ordinary.${k}: must be a list.`);
         else m.ordinary[k].forEach((sp, i) => {
           checkSrc(`ordinary.${k}[${i}].src`, sp?.src);
+          checkSrc(`ordinary.${k}[${i}].nightSrc`, sp?.nightSrc);
+          if (sp?.sourceRect) {
+            const c = sp.sourceRect;
+            if (![c.x, c.y, c.width, c.height].every(Number.isFinite) || c.x < 0 || c.y < 0 || c.width <= 0 || c.height <= 0 || c.x + c.width > sp.width || c.y + c.height > sp.height) problems.push(`ordinary.${k}[${i}]: invalid source rectangle.`);
+          }
           if (!(sp?.width > 0 && sp?.height > 0)) problems.push(`ordinary.${k}[${i}]: width and height (pixels) are required.`);
         });
       });
@@ -221,7 +255,7 @@
         : resolved;
     }
 
-    return { LANDMARK_KEYS, ARCH_KEYS, TEXTURES, PROPS, BILLBOARDS, DECORATION_KEYS, AMBIENT_NPC_KEYS, resolveLandmark, pickSprite, validate, url };
+    return { LANDMARK_KEYS, ARCH_KEYS, TEXTURES, PROPS, BILLBOARDS, DECORATION_KEYS, AMBIENT_NPC_KEYS, resolveLandmark, pickSprite, assignSprites, validate, url };
   })();
 
   /* ------------------------------------------------------------------ */
@@ -237,11 +271,15 @@
     };
     const ACTORS = [
       { id: 'homeless-seated', sheet: 'homelessSeatedIdle', anchor: { x: 650, y: 343 }, mode: 'idle', idleDuration: 2, idlePauseMin: 5, idlePauseMax: 9 },
-      { id: 'homeless-cart', sheet: 'homelessCartPush', route: { from: { x: 684, y: 270 }, to: { x: 716, y: 270 }, speed: 8, pause: .7 }, mode: 'walk' },
-      { id: 'homeless-standing', sheet: 'homelessStandingIdle', anchor: { x: 747, y: 343 }, mode: 'idle', idleDuration: 2, idlePauseMin: 5, idlePauseMax: 9 },
-      { id: 'homeless-shelter-walk', sheet: 'homelessShelterWalk', route: { from: { x: 682, y: 320 }, to: { x: 715, y: 320 }, speed: 12, pause: .7 }, mode: 'walk' },
+      { id: 'homeless-cart', sheet: 'homelessCartPush', scale: 1.18, route: { from: { x: 676, y: 353 }, to: { x: 700, y: 353 }, speed: 8, pause: .7 }, mode: 'walk' },
+      { id: 'homeless-standing', sheet: 'homelessStandingIdle', anchor: { x: 750, y: 352 }, mode: 'idle', idleDuration: 2, idlePauseMin: 5, idlePauseMax: 9 },
+      { id: 'homeless-shelter-walk', sheet: 'homelessShelterWalk', route: { from: { x: 718, y: 353 }, to: { x: 735, y: 353 }, speed: 12, pause: .7 }, mode: 'walk' },
     ];
 
+    function frameBox(actor) {
+      const scale = actor.scale || 1;
+      return { x: -16 * scale, y: -39 * scale, width: FRAME.worldWidth * scale, height: FRAME.worldHeight * scale };
+    }
     function maxActors(isMobile) { return isMobile ? 8 : 16; }
     function viewportWorldBounds({ tx, ty, scale, width, height }) {
       const safeScale = scale > 0 ? scale : 1;
@@ -277,17 +315,18 @@
     }
     function actorIntersectsViewport(actor, pose, viewportBounds, margin = FRAME.worldHeight) {
       const x = pose.x ?? actor.anchor.x, y = pose.y ?? actor.anchor.y;
-      const left = x - FRAME.worldWidth / 2 - margin;
-      const right = x + FRAME.worldWidth / 2 + margin;
-      const top = y - FRAME.worldHeight - margin;
-      const bottom = y + margin;
+      const box = frameBox(actor);
+      const left = x + box.x - margin;
+      const right = left + box.width + 2 * margin;
+      const top = y + box.y - margin;
+      const bottom = top + box.height + 2 * margin;
       return left <= viewportBounds.right && right >= viewportBounds.left
         && top <= viewportBounds.bottom && bottom >= viewportBounds.top;
     }
     function shouldSchedule({ open, documentVisible, reducedMotion, visibleCount }) {
       return open && documentVisible && !reducedMotion && visibleCount > 0;
     }
-    return { FRAME, SHEETS, ACTORS, maxActors, viewportWorldBounds, routePose, frameAt, actorIntersectsViewport, shouldSchedule };
+    return { FRAME, SHEETS, ACTORS, frameBox, maxActors, viewportWorldBounds, routePose, frameAt, actorIntersectsViewport, shouldSchedule };
   })();
 
   if (typeof module === 'object' && module.exports) module.exports = { GEO, CLOCK, ASSETS, AMBIENT_NPCS };
@@ -930,7 +969,7 @@
       sidewalkLot(groundG, loc); // shared ground under every landmark, visible through transparent artwork
       const place = ASSETS.resolveLandmark(loc.key, manifest?.landmarks?.[loc.key]);
       slot(loc.key, { kind: 'landmark', key: loc.key, x: loc.x, y: loc.y, w: loc.w, h: loc.h, z: place.z },
-        (fb, sh, glow) => LANDMARK[loc.key](fb, sh, glow, loc));
+        (fb, sh, glow) => { if (manifest?.landmarks?.[loc.key]?.mount !== 'building') LANDMARK[loc.key](fb, sh, glow, loc); });
     });
     // Lamps along inner streets and the ring road.
     GEO.COLS.forEach((cx) => [cx - 8, cx + GEO.COL_W + 8].forEach((x) => GEO.ROWS.forEach((ry) => lamp(g, glowG, x, ry + 22))));
@@ -974,7 +1013,9 @@
       el('rect', { x: x + 3, y: y + 5, width: SQ, height: SQ, rx: 11, fill: '#000', opacity: .45 }, sg);          // raised-tile shadow
       el('rect', { x, y, width: SQ, height: SQ, rx: 11, fill: 'url(#imSquareFace)', stroke: '#f0b54a', 'stroke-width': 3, class: 'sq-face' }, sg);
       el('path', { d: `M${x + 6} ${y + SQ - 8} V${y + 10} Q ${x + 6} ${y + 6} ${x + 10} ${y + 6} H${x + SQ - 8}`, fill: 'none', stroke: '#fff', 'stroke-opacity': .18, 'stroke-width': 2 }, sg); // bevel highlight
-      txt(sg, s.x, s.y + 9, String(s.n), { 'text-anchor': 'middle', 'font-size': 26, 'font-weight': 800, fill: '#f6e7c1' });
+      const number = txt(sg, s.x, s.y + 9, String(s.n), { 'text-anchor': 'middle', 'font-size': 26, 'font-weight': 800, fill: '#f6e7c1' });
+      const nightNumber = number.cloneNode(true); nightNumber.setAttribute('class', 'emit square-number-light'); layers.glow.appendChild(nightNumber);
+      el('rect', { x, y, width: SQ, height: SQ, rx: 11, fill: 'none', stroke: '#f0b54a', 'stroke-width': 1.5, 'stroke-opacity': .6, class: 'emit square-outline-light' }, layers.glow);
     });
   }
   function drawPathLamps(g, glowG) {
@@ -992,20 +1033,26 @@
     const scr = screens[key];
     if (scr) scr.setAttribute('transform', `translate(${r.x},${r.y}) scale(${r.width / SCREEN_W},${r.height / SCREEN_H})`);
   }
-  function drawBillboards(g) {
+  function drawBillboards(g, manifest) {
     const p = GEO.LOCATIONS.presboard, c = GEO.LOCATIONS.commboard;
     const board = (b, gradient, id) => {
-      const bx = b.x + 8, by = b.y + 14, bw = SCREEN_W, bh = SCREEN_H;
-      const frame = el('g', { class: 'billboard-frame', 'data-asset-frame': b.key }, g);
-      el('ellipse', { cx: bx + bw / 2 + 10, cy: by + bh + 22, rx: bw / 2, ry: 8, fill: '#000', opacity: .25, class: 'board-shadow' }, frame);
-      [bx + 28, bx + bw - 34].forEach((lx) => { el('rect', { x: lx, y: by + bh, width: 6, height: 22, fill: '#5a5f66' }, frame); el('rect', { x: lx + 4, y: by + bh, width: 2, height: 22, fill: '#000', opacity: .3 }, frame); });
+      const entry = manifest?.landmarks?.[b.key];
+      const r = ASSETS.resolveLandmark(b.key, entry).screen;
+      const mounted = entry?.mount === 'building';
+      const bx = 0, by = 0, bw = SCREEN_W, bh = SCREEN_H;
+      const frame = el('g', { class: 'billboard-frame', 'data-asset-frame': b.key,
+        transform: `translate(${r.x},${r.y}) scale(${r.width / SCREEN_W},${r.height / SCREEN_H})` }, g);
+      if (!mounted) {
+        el('ellipse', { cx: bw / 2 + 10, cy: bh + 22, rx: bw / 2, ry: 8, fill: '#000', opacity: .25, class: 'board-shadow' }, frame);
+        [28, bw - 34].forEach(lx => { el('rect', { x: lx, y: bh, width: 6, height: 22, fill: '#5a5f66' }, frame); });
+      }
       el('rect', { x: bx - 5, y: by - 5, width: bw + 10, height: bh + 10, rx: 5, fill: '#1a1d22', stroke: '#9aa2ad', 'stroke-width': 2 }, frame);
-      el('rect', { x: bx - 5, y: by + bh + 5, width: bw + 10, height: 6, fill: '#3b3f46' }, frame); // catwalk
-      for (let i = 0; i < 4; i++) el('rect', { x: bx + 10 + i * (bw - 20) / 3 - 3, y: by - 10, width: 6, height: 5, rx: 1, fill: '#c9ccd2' }, frame); // spot lamps
+      if (!mounted) el('rect', { x: bx - 5, y: by + bh + 5, width: bw + 10, height: 6, fill: '#3b3f46' }, frame); // catwalk
+      if (!mounted) for (let i = 0; i < 4; i++) el('rect', { x: bx + 10 + i * (bw - 20) / 3 - 3, y: by - 10, width: 6, height: 5, rx: 1, fill: '#c9ccd2' }, frame); // spot lamps
       const scr = el('g', { id, class: 'billboard-screen', 'data-screen': b.key }, g);
       el('rect', { x: 0, y: 0, width: bw, height: bh, rx: 3, fill: `url(#${gradient})`, class: 'screen' }, scr);
       screens[b.key] = scr;
-      placeScreen(b.key, { x: bx, y: by, width: bw, height: bh });
+      placeScreen(b.key, r);
       return scr;
     };
     const pres = board(p, 'imPresScreen', 'imPresContent');
@@ -1020,14 +1067,37 @@
   }
 
   const labels = {};
+  const SHORT_LABELS = { fakebook: 'Fakebook', townhall: 'Tower', lucky7: 'Lucky 7', localnews: 'News', presboard: 'President', store: 'Store', moneytree: 'MoneyTree', park: 'Park', nightclub: 'Club', stocks: 'Stocks', commboard: 'Community', apartments: 'Homes' };
   function setLabelText(key, text) {
     const l = labels[key];
     if (!l) return;
-    const value = String(text ?? '').slice(0, 40);
-    const w = Math.max(70, value.length * 8.6 + 20);
-    l.text.textContent = value;
-    l.pill.setAttribute('x', -w / 2); l.pill.setAttribute('width', w);
-    l.g.style.display = value ? '' : 'none';
+    l.fullText = String(text ?? '').slice(0, 40);
+    syncLabels();
+  }
+  function syncLabels() {
+    const scale = Math.max(.1, state.scale);
+    for (const [key, l] of Object.entries(labels)) {
+      const compact = scale < .75;
+      const text = compact && l.fullText === l.defaultText ? SHORT_LABELS[key] : l.fullText;
+      l.g.style.display = text && scale >= .33 && !l.mounted ? '' : 'none';
+      const font = compact ? 10 : 12;
+      const limit = Math.max(32, l.loc.w * scale - 4);
+      const maxChars = Math.max(3, Math.floor((limit - 8) / (font * .55)));
+      l.text.textContent = text.length > maxChars ? text.slice(0, maxChars - 1) + '…' : text;
+      const width = Math.min(limit, l.text.textContent.length * font * .55 + 10) / scale;
+      const height = 19 / scale;
+      l.pill.setAttribute('x', -width / 2); l.pill.setAttribute('width', width);
+      l.pill.setAttribute('y', 0); l.pill.setAttribute('height', height); l.pill.setAttribute('rx', 7 / scale);
+      l.pill.setAttribute('stroke-width', (key === 'townhall' ? 1.5 : .7) / scale);
+      l.text.setAttribute('font-size', font / scale); l.text.setAttribute('y', 13.5 / scale);
+      const x = l.customLabel ? l.place.label.x : l.loc.x + l.loc.w / 2;
+      const y = l.customLabel ? l.place.label.y : l.loc.y + l.loc.h - height - 4;
+      l.g.setAttribute('transform', `translate(${x},${y})`);
+      if (l.hit) {
+        l.hit.setAttribute('transform', `translate(${x},${y})`); l.hit.style.display = l.g.style.display;
+        for (const [k,v] of Object.entries({ x: -width/2, y: 0, width, height })) l.hitRect.setAttribute(k,v);
+      }
+    }
   }
   function drawLabelsAndHotspots(labelsG, hotG, manifest) {
     Object.values(GEO.LOCATIONS).forEach((loc) => {
@@ -1037,13 +1107,7 @@
       const w = Math.max(70, label.length * 8.6 + 20);
       const pill = el('rect', { x: -w / 2, y: 6, width: w, height: 24, rx: 12, fill: '#0b0f16', opacity: .85, stroke: '#f0b54a', 'stroke-opacity': .55 }, lg);
       const text = txt(lg, 0, 23, label, { 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 700, fill: '#fff' });
-      labels[loc.key] = { g: lg, pill, text };
-      el('circle', { cx: 0, cy: -14, r: 17, fill: '#0b0f16', stroke: '#f0b54a', 'stroke-width': 2 }, lg);
-      txt(lg, 0, -8, loc.icon, { 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 800, fill: '#f6e7c1' });
-      if (loc.locked) {
-        el('rect', { x: -44, y: 36, width: 88, height: 20, rx: 10, fill: '#0b0f16', opacity: .88 }, lg);
-        txt(lg, 0, 50, '🔒 Coming Soon', { 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: '#f5d36b' });
-      }
+      labels[loc.key] = { g: lg, pill, text, fullText: label, defaultText: label, loc, place, customLabel: !!manifest?.landmarks?.[loc.key]?.label, mounted: manifest?.landmarks?.[loc.key]?.mount === 'building' };
       const hs = el('rect', {
         x: place.hotspot.x, y: place.hotspot.y, width: place.hotspot.width, height: place.hotspot.height, rx: 8,
         class: 'hotspot', tabindex: 0, role: 'button', 'aria-label': `${loc.name}${loc.locked ? ' (coming soon)' : ''}`,
@@ -1051,6 +1115,11 @@
       }, hotG);
       hs.style.fill = 'transparent';
     });
+    // Keep the visible host-name badges actionable above mounted-screen touch targets.
+    for (const [key,l] of Object.entries(labels)) {
+      l.hit = el('g', { 'data-imap-label-hotspot': key, 'aria-hidden': 'true' }, hotG);
+      l.hitRect = el('rect', { fill: 'transparent', 'pointer-events': 'all' }, l.hit);
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -1123,11 +1192,9 @@
       actor.node = el('g', { class: 'ambient-npc', 'data-ambient-npc': actor.id, 'aria-hidden': 'true', 'pointer-events': 'none' }, layers.ambientNpcs);
       actor.node.style.display = 'none';
       el('ellipse', { cx: 0, cy: -1, rx: 7, ry: 2, class: 'ambient-npc-shadow' }, actor.node);
+      const frameBox = AMBIENT_NPCS.frameBox(actor);
       actor.frameView = el('svg', {
-        x: -AMBIENT_NPCS.FRAME.worldWidth / 2,
-        y: -AMBIENT_NPCS.FRAME.worldHeight,
-        width: AMBIENT_NPCS.FRAME.worldWidth,
-        height: AMBIENT_NPCS.FRAME.worldHeight,
+        ...frameBox,
         viewBox: `0 0 ${AMBIENT_NPCS.FRAME.width} ${AMBIENT_NPCS.FRAME.height}`,
         preserveAspectRatio: 'none', overflow: 'hidden',
       }, actor.node);
@@ -1318,7 +1385,7 @@
     drawPath(layers.path);
     drawPathLamps(layers.path, layers.glow);
     drawTraffic(layers.traffic);
-    drawBillboards(layers.billboards);
+    drawBillboards(layers.billboards, manifest);
     drawLabelsAndHotspots(layers.labels, layers.hotspots, manifest);
     el('rect', { x: 0, y: 0, width: GEO.W, height: GEO.H, class: 'warm-tint' }, layers.lighting);
     el('rect', { x: 0, y: 0, width: GEO.W, height: GEO.H, class: 'night-tint' }, layers.lighting);
@@ -1366,15 +1433,27 @@
       (err) => { assetStatus[id] = 'fallback'; console.warn(`[iMap] using vector fallback for ${id}: ${err.message}`); },
     );
   }
-  function placeRaster(s, r, src, nightSrc, fit) {
-    el('image', { href: src, x: r.x, y: r.y, width: r.width, height: r.height, preserveAspectRatio: fit, class: 'asset-img' }, s.g);
+  function placeRaster(s, r, src, nightSrc, fit, sprite) {
+    const addRaster = (parent, href, night) => {
+      if (sprite?.sourceRect) {
+        const c = sprite.sourceRect;
+        const frame = el('svg', { x: r.x, y: r.y, width: r.width, height: r.height,
+          viewBox: `${c.x} ${c.y} ${c.width} ${c.height}`, preserveAspectRatio: fit, overflow: 'hidden',
+          class: night ? 'asset-night emit' : 'asset-raster' }, parent);
+        return el('image', { href, x: 0, y: 0, width: sprite.width, height: sprite.height,
+          class: night ? 'asset-night-image' : 'asset-img' }, frame);
+      }
+      return el('image', { href, x: r.x, y: r.y, width: r.width, height: r.height,
+        preserveAspectRatio: fit, class: night ? 'asset-night emit' : 'asset-img' }, parent);
+    };
+    addRaster(s.g, src, false);
     s.fallback.style.display = 'none';
     s.shadow.style.display = 'none'; // shadows are baked into the artwork
     s.glow.style.display = 'none';   // vector night lights belong to the fallback art
     if (nightSrc) {
       track(`${s.id}:night`, loadImage(nightSrc).then(() => {
         const ng = el('g', { 'data-asset-night': s.id }, layers.glow);
-        el('image', { href: nightSrc, x: r.x, y: r.y, width: r.width, height: r.height, preserveAspectRatio: fit, class: 'asset-night emit' }, ng);
+        addRaster(ng, nightSrc, true);
       }));
     }
   }
@@ -1422,6 +1501,7 @@
           preserveAspectRatio: 'xMidYMid meet', 'pointer-events': 'none', 'aria-hidden': 'true' }, layers.props);
       }));
     });
+    const ordinarySprites = ASSETS.assignSprites(SLOTS, m.ordinary);
     SLOTS.forEach((s) => {
       if (s.kind === 'landmark') {
         const e = m.landmarks?.[s.key];
@@ -1436,11 +1516,11 @@
           }
         }));
       } else if (s.kind === 'ordinary') {
-        const sprite = ASSETS.pickSprite(m.ordinary?.[s.arch], s.w, s.h, s.seed);
+        const sprite = ordinarySprites[s.id];
         if (!sprite) return;
         const src = u(sprite.src);
         // Bottom-aligned, never stretched: the facade always sits on the street edge of its lot.
-        track(s.id, loadImage(src).then(() => placeRaster(s, { x: s.x, y: s.y, width: s.w, height: s.h }, src, u(sprite.nightSrc), 'xMidYMax meet')));
+        track(s.id, loadImage(src).then(() => placeRaster(s, { x: s.x, y: s.y, width: s.w, height: s.h }, src, u(sprite.nightSrc), 'xMidYMax meet', sprite)));
       }
     });
   }
@@ -1466,7 +1546,22 @@
   }
   function apply() {
     clamp(); stage.style.transform = `translate3d(${state.tx}px, ${state.ty}px, 0) scale(${state.scale})`;
-    syncAmbientNpcs(); syncVisiblePresenceSectors();
+    syncLabels(); syncBillboardHotspots(); syncAmbientNpcs(); syncVisiblePresenceSectors();
+  }
+  function syncBillboardHotspots() {
+    const manifest = window.TyrannyIMapAssets;
+    for (const key of ['presboard','commboard']) {
+      const entry = manifest?.landmarks?.[key];
+      if (entry?.mount !== 'building') continue;
+      const host = GEO.LOCATIONS[entry.host], r = ASSETS.resolveLandmark(key, entry);
+      if (!host || !r.screen) continue;
+      const width = Math.min(host.w - 4, Math.max(r.hotspot.width, 44 / state.scale));
+      const height = Math.min(host.h - 4, Math.max(r.hotspot.height, 44 / state.scale));
+      const x = Math.max(host.x + 2, Math.min(host.x + host.w - width - 2, r.screen.x + r.screen.width / 2 - width / 2));
+      const y = Math.max(host.y + 2, Math.min(host.y + host.h - height - 2, r.screen.y + r.screen.height / 2 - height / 2));
+      const hs = svg.querySelector(`[data-imap-hotspot="${key}"]`);
+      for (const [k,v] of Object.entries({ x,y,width,height })) hs?.setAttribute(k,v);
+    }
   }
   function visiblePresenceSectors() {
     if (!state.open || document.hidden || !viewport) return [];
@@ -1536,8 +1631,8 @@
       if (pts.size === 0) {
         viewport.classList.remove('dragging');
         if (moved < 8 && e.type === 'pointerup') {
-          const hs = downTarget?.closest?.('[data-imap-hotspot]');
-          if (hs) openLocation(hs.getAttribute('data-imap-hotspot'));
+          const hs = downTarget?.closest?.('[data-imap-hotspot], [data-imap-label-hotspot]');
+          if (hs) openLocation(hs.getAttribute('data-imap-hotspot') || hs.getAttribute('data-imap-label-hotspot'));
         }
       }
     };
@@ -1558,12 +1653,21 @@
 
   /* ---- HUD ---- */
   function readText(id) { return document.getElementById(id)?.textContent?.trim() || ''; }
+  let hudObserver = null;
+  function observePlayerHud() {
+    hudObserver?.disconnect();
+    if (typeof MutationObserver !== 'function') return;
+    hudObserver = new MutationObserver(() => { if (state.open && !document.hidden) refreshHud(); });
+    const nodes = new Set(['playerLevel', 'playerXpTotal', 'playerXpProgress', 'walletBalance'].map(id => document.getElementById(id)));
+    nodes.add(document.querySelector('#home-screen .balance-value') || document.querySelector('.balance-value'));
+    for (const node of nodes) if (node) hudObserver.observe(node, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['value'] });
+  }
   function refreshHud() {
     if (!root) return;
     /* global player, profileState, getCitizenAvatarUrl */
     const p = typeof player !== 'undefined' ? player : null;
     const citizen = typeof profileState !== 'undefined' ? profileState.citizen : null;
-    q('name').textContent = citizen?.public_name || p?.name || 'Citizen';
+    q('name').textContent = citizen?.public_name || 'Citizen';
     q('level').textContent = readText('playerLevel') || 'Level —';
     q('xp').textContent = readText('playerXpTotal') || '— XP';
     const bar = document.getElementById('playerXpProgress');
@@ -1574,6 +1678,7 @@
     q('avatar').style.backgroundImage = url ? `url("${url}")` : ''; // HUD profile photo only; map avatars stay generic.
     refreshClock();
   }
+  let renderedPresenceKey = null;
   function renderPresence(view) {
     presenceView = view;
     if (!root) return;
@@ -1583,8 +1688,11 @@
     q('online').textContent = view.onlineCount != null && Number.isFinite(Number(view.onlineCount))
       ? String(Number(view.onlineCount)) : '—';
     if (!peerAvatarLayer) return;
+    if (!state.open || document.hidden) { peerAvatarLayer.replaceChildren(); renderedPresenceKey = null; return; }
+    const key = view.members.map(m => `${m.presence_id}:${m.square}:${m.sector}`).sort().join('|');
+    if (key === renderedPresenceKey) return;
+    renderedPresenceKey = key;
     peerAvatarLayer.replaceChildren();
-    if (!state.open || document.hidden) return;
     const bySquare = new Map();
     view.members.forEach((member) => {
       const square = Number(member.square);
@@ -1667,8 +1775,8 @@
       ? `<button type="button" class="imap-primary" data-imap-action="openapp" data-app="${esc(loc.appId)}">Open ${esc(appName || loc.name)}</button>`
       : `<button type="button" class="imap-primary" disabled>${loc.soon ? 'Coming soon' : 'Nothing to do here yet'}</button>`;
     let extra = '';
-    if (key === 'presboard') extra = '<p class="imap-note">The billboard will show the current president once live election results are connected to iMap.</p>';
-    if (key === 'commboard') extra = '<p class="imap-note">Advertisements will be managed by administrators in a later phase.</p>';
+    if (key === 'presboard') { const president = window.TyrannyBillboards?.view()?.president; extra = president?.state === 'holder' ? `<p>${esc(president.name)}</p><p class="imap-note">Current certified president.</p>` : '<p class="imap-note">Awaiting official election results.</p>'; }
+    if (key === 'commboard') { const ad = window.TyrannyBillboards?.view()?.ad; extra = ad ? `<h4>${esc(ad.title)}</h4><p>${esc(ad.body)}</p>${ad.destination ? `<button type="button" class="imap-primary" data-imap-action="billboard-open" data-ad-id="${esc(ad.id)}">Open destination</button>` : ''}` : '<p class="imap-note">No live community advertisements.</p>'; }
     const buildingKey = ['presboard', 'commboard'].includes(key) ? null : key;
     const summary = buildingKey ? buildingSummary.get(buildingKey) : null;
     const room = buildingKey ? `
@@ -1681,7 +1789,7 @@
         <h4>Citizens inside</h4><ul class="imap-room-occupants" data-building-occupants></ul>
         <button type="button" class="imap-secondary" data-imap-action="leave-building">Leave building</button>
         <div data-building-chat hidden>
-          <h4>Room chat</h4><ol class="imap-chat-messages" data-building-messages aria-live="polite"></ol>
+          <h4>Room chat</h4><button type="button" class="imap-secondary" data-imap-action="chat-review" hidden>Review reported messages</button><div data-chat-reports hidden></div><ol class="imap-chat-messages" data-building-messages aria-live="polite"></ol>
           <button type="button" class="imap-secondary" data-imap-action="chat-more" hidden>Load earlier messages</button>
           <div class="imap-chat-compose"><input type="text" maxlength="500" data-chat-input aria-label="Message" placeholder="Write a message"><button type="button" data-imap-action="chat-send" aria-label="Send message">Send</button></div>
         </div>
@@ -1739,11 +1847,34 @@
     const chat = room.querySelector('[data-building-chat]');
     if (chat) chat.hidden = !view.chatEnabled;
     const messages = room.querySelector('[data-building-messages]');
-    if (messages) messages.innerHTML = view.messages.map((message) => `
+    if (messages) {
+      const drafts = new Map(Array.from(messages.querySelectorAll('[data-message-report]')).map(item => [item.dataset.messageReport, { open: item.open, value: item.querySelector('input')?.value || '' }]));
+      const signature = JSON.stringify(view.messages);
+      if (messages.dataset.signature !== signature) {
+        messages.dataset.signature = signature;
+        messages.innerHTML = view.messages.map((message) => `
       <li><b>${esc(message.public_name || 'You')}</b><p>${esc(message.body)}</p>
-        <details><summary>Report</summary><input type="text" maxlength="500" data-report-reason aria-label="Report reason" placeholder="Why are you reporting this message?">
+        <details data-message-report="${esc(message.id)}"><summary>Report</summary><input type="text" maxlength="500" data-report-reason aria-label="Report reason" placeholder="Why are you reporting this message?">
           <button type="button" class="imap-secondary" data-imap-action="chat-report" data-message-id="${esc(message.id)}">Submit report</button></details>
       </li>`).join('') || '<li class="imap-chat-empty">No messages yet.</li>';
+        for (const item of messages.querySelectorAll('[data-message-report]')) {
+          const draft = drafts.get(item.dataset.messageReport);
+          if (draft) { item.open = draft.open; item.querySelector('input').value = draft.value; }
+        }
+      }
+    }
+    const review = room.querySelector('[data-imap-action="chat-review"]');
+    if (review) review.hidden = !view.canModerate;
+    const queue = room.querySelector('[data-chat-reports]');
+    if (queue) {
+      queue.hidden = !view.canModerate || view.reports === null;
+      const signature = JSON.stringify(view.reports);
+      if (queue.dataset.signature !== signature) {
+        queue.dataset.signature = signature;
+        queue.innerHTML = (view.reports || []).map(r => `<article data-chat-review="${esc(r.id)}"><b>${esc(r.author_name)}</b><p>${esc(r.body)}</p><p>Report: ${esc(r.reason)}</p><input maxlength="300" data-review-reason aria-label="Moderation reason" placeholder="Reason for your decision"><button type="button" data-imap-action="chat-review-resolve" data-report-id="${esc(r.id)}" data-decision="remove">Remove message</button><button type="button" data-imap-action="chat-review-resolve" data-report-id="${esc(r.id)}" data-decision="dismiss">Dismiss report</button></article>`).join('') || '<p>No pending reports.</p>';
+        if (view.reportCursor) queue.innerHTML += '<button type="button" data-imap-action="chat-review-more">More reports</button>';
+      }
+    }
     const older = room.querySelector('[data-imap-action="chat-more"]');
     if (older) older.hidden = !view.nextCursor;
   }
@@ -1758,6 +1889,7 @@
     else if (a === 'recenter') { const s = GEO.squares[currentSquare() - 1]; centerOn(s.x, s.y, Math.max(state.scale, 0.8)); }
     else if (a === 'phone') { close(); if (typeof returnHome === 'function') returnHome(); }
     else if (a === 'closesheet') closeSheet();
+    else if (a === 'billboard-open') { void Promise.resolve(window.TyrannyBillboards?.activate(btn.dataset.adId)).then(ok => { if (!ok) toast('This advertisement changed or its destination is unavailable. Reopen the billboard.'); }); }
     else if (a === 'step') {
       if (state.walkMode === 'preview') previewStep();
       else if (state.walkMode === 'live' && walk) {
@@ -1801,6 +1933,14 @@
         .then(() => toast('Report sent to newsroom moderation.'))
         .catch(() => toast('Could not submit the report. Try again.'))
         .finally(() => { btn.disabled = false; });
+    } else if (a === 'chat-review' || a === 'chat-review-more') {
+      void buildingController?.loadReports(a === 'chat-review-more' ? buildingView.reportCursor : null).catch(() => toast('Reports could not be loaded.'));
+    } else if (a === 'chat-review-resolve') {
+      const reason = btn.closest('[data-chat-review]')?.querySelector('[data-review-reason]')?.value?.trim();
+      if (!reason || reason.length < 5) { toast('Add a reason of at least 5 characters.'); return; }
+      btn.disabled = true;
+      void buildingController?.resolveReport(btn.dataset.reportId, btn.dataset.decision, reason, newId())
+        .then(() => toast('Report reviewed.')).catch(() => toast('Review failed. Reload reports and try again.')).finally(() => { btn.disabled = false; });
     } else if (a === 'chat-more') {
       void buildingController?.loadOlder().catch(() => toast('Earlier messages could not be loaded.'));
     } else if (a === 'info') {
@@ -2072,6 +2212,8 @@
     if (!state.positioned) { requestAnimationFrame(() => { fitNeighborhood(); state.positioned = true; syncAmbientNpcs(); }); }
     else { computeMinScale(); apply(); }
     refreshHud();
+    window.TyrannyWorldClock?.start();
+    observePlayerHud();
     clearInterval(state.clockTimer);
     // One game minute = 10 real seconds.
     state.clockTimer = setInterval(() => { if (!document.hidden) refreshHud(); }, 10000);
@@ -2079,13 +2221,17 @@
     syncAmbientNpcs();
     syncVisiblePresenceSectors();
     void startWalk();
-    try { window.TyrannyBillboards?.start(root); } catch { /* billboards are optional; placeholders stay */ }
+    try { void Promise.resolve(window.TyrannyBillboards?.start(root)).catch(() => {}); } catch { /* billboards are optional; placeholders stay */ }
   }
   function close() {
     if (!root) return;
     closeSheet();
     root.classList.remove('open');
     state.open = false;
+    renderedPresenceKey = null; peerAvatarLayer?.replaceChildren();
+    hudObserver?.disconnect();
+    window.TyrannyWorldClock?.stop();
+    document.querySelector('.imap-external-prompt')?.remove();
     syncAmbientNpcs();
     clearInterval(state.clockTimer);
     if (state.walkTicker) { clearInterval(state.walkTicker); state.walkTicker = null; }
@@ -2099,7 +2245,7 @@
   // Resync when the tab returns or the connection comes back.
   document.addEventListener('visibilitychange', () => {
     syncAmbientNpcs();
-    if (state.open && !document.hidden && walk) void walk.retryNow();
+    if (state.open && !document.hidden) { refreshHud(); if (walk) void walk.retryNow(); }
   });
   window.addEventListener('online', () => { if (state.open && walk) void walk.retryNow(); });
 

@@ -4,16 +4,21 @@ Legend: `[x]` done · `[ ]` not started · `[~]` partly done / needs review
 
 The phase split below is a proposal from the first session. The developer can re-order or merge phases.
 
-## Codex development takeover
+## Codex development takeover — current
 
-- [x] Inspect checkpoint `fe93d82`, committed implementation, untracked assets and building client; preserve all work.
-- [x] Register all 20 ordinary sprites, including the eight unfinished Office/Glass assets.
-- [x] Register 30 approved lighting overlays and four delivered NPC candidate sheets.
-- [x] Verify accepted file hashes/dimensions and actual guarded TEST app asset loading; focused tests 30/30.
-- [ ] Correct scoped visual findings and present billboard placement options.
-- [ ] Complete remaining external-destination support and audit multiplayer/rules/settlement integrations.
-- [ ] Full regression, authenticated acceptance requirements, capacity evidence and controlled TEST release preparation.
-- [ ] Production release: prohibited without separate explicit authorization.
+- [x] Inspect `fe93d82`, preserve tracked/untracked work and completed decisions.
+- [x] Separate artwork checkpoint `539f464`: all 20 ordinary variants (including Office/Glass), all 30 overlays, all 4 NPC sheets, approved byte/dimension verification and actual TEST app loading.
+- [x] Correct shelter occlusion, decorative bottom clipping, source framing, mobile labels, night-square visibility and overlay compositing without changing walking/gameplay geometry.
+- [x] Present billboard alternatives; implement owner-selected **B**, mounted Tower/Store screens with independent host taps and live content geometry.
+- [x] Complete stable-key HTTPS allowlist, room-report moderation and client race protection; preserve owner rules/inspection, settlement integrity and economic settings.
+- [x] Coalesce counts, bound presence batches, retain queued movement updates; stop closed-map clock/billboard work; observe existing wallet/XP without extra polls.
+- [x] Final full regression 408/408, focused artwork 35/35, actual browser and 23 JavaScript syntax checks.
+- [x] Prepare TEST-only website and 17-migration offline package, explicit environment guards and authenticated acceptance matrix.
+- [ ] Apply reviewed migrations to TEST after rollout authorization; verify real private sockets/RLS/cron and compare protected fingerprints/Advisors.
+- [ ] Authenticated A/B/MOD acceptance, real iPhone/Android checks and approved 1,000-session capacity test.
+- [ ] Production access/release: requires separate explicit authorization.
+
+Older phase entries below are historical. Current evidence and exact regression results are in `IMAP_TAKEOVER_STATUS.md` and `IMAP_TEST_RESULTS.md`.
 
 ## Phase 6–11 integration continuation (local; 2026-12-02)
 - [x] Server-backed world clock, presence and social encounters; building occupancy/chat; internal catalog-backed billboard destinations.

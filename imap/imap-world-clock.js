@@ -41,6 +41,7 @@
       doc: opts.document || root.document || null,
       win: opts.window || (typeof root.addEventListener === 'function' ? root : null),
       onOffset: opts.onOffset || (() => {}),
+      isActive: opts.isActive || (() => true),
       expected: opts.expected || null,                     // renderer constants to compare with the server
     };
 
@@ -54,6 +55,7 @@
     let driftTimer = null;
     let status = 'idle';
     let configMismatch = false;
+    let generation = 0;
     const listeners = [];
 
     const hidden = () => !!(env.doc && env.doc.hidden);
@@ -92,19 +94,22 @@
     }
 
     function sync({ force = false } = {}) {
-      if (!started) return Promise.resolve(false);
+      if (!started || !env.isActive()) return Promise.resolve(false);
       if (inflight) return inflight;
       if (!force && env.mono() - lastSyncAt < MIN_GAP_MS) return Promise.resolve(true);
       if (hidden()) { status = 'paused'; return Promise.resolve(false); }
+      const current = generation;
       inflight = (async () => {
         status = 'syncing';
         try {
           const n = anchor ? 1 : FIRST_SAMPLES;
           let best = null;
           for (let i = 0; i < n; i++) {
+            if (!started || current !== generation || !env.isActive()) return false;
             const s = await sample();
             if (s.rtt <= MAX_RTT_MS && (!best || s.rtt < best.rtt)) best = s;
           }
+          if (!started || current !== generation) return false;
           if (!best) throw new Error('World clock round trip too slow');
           anchor = best;
           configMismatch = checkConfig(best.config);
@@ -115,13 +120,14 @@
           schedule(RESYNC_MS);
           return true;
         } catch (e) {
+          if (current !== generation) return false;
           failures += 1;
           status = anchor ? 'stale' : 'unsynced';
           // Back off; after the last step fall back to the normal interval (visible/online/sign-in still resync).
           schedule(failures <= BACKOFF_MS.length ? BACKOFF_MS[failures - 1] : RESYNC_MS);
           return false;
         } finally {
-          inflight = null;
+          if (current === generation) inflight = null;
         }
       })();
       return inflight;
@@ -135,7 +141,7 @@
 
     function start() {
       if (started) return api;
-      started = true;
+      started = true; generation++;
       on(env.doc, 'visibilitychange', () => { if (!hidden()) void sync({ reason: 'visible' }); });
       on(env.win, 'pageshow', () => void sync({ reason: 'pageshow' }));
       on(env.win, 'online', () => void sync({ force: true, reason: 'online' }));
@@ -145,7 +151,7 @@
     }
 
     function stop() {
-      started = false;
+      started = false; generation++; inflight = null;
       if (resyncTimer) { env.clearTimeout(resyncTimer); resyncTimer = null; }
       if (driftTimer) { env.clearInterval(driftTimer); driftTimer = null; }
       while (listeners.length) listeners.pop()();
@@ -171,7 +177,9 @@
   function boot() {
     const client = window.TYRANNY_SUPABASE;
     if (!client || typeof client.rpc !== 'function') return;
+    let signedIn = false;
     const clock = createWorldClock({
+      isActive: () => signedIn && !!window.TyrannyIMap?.isOpen(),
       rpc: async () => {
         const { data, error } = await client.rpc('imap_get_world_clock');
         if (error) throw error;
@@ -181,9 +189,14 @@
       onOffset: (ms) => { if (window.TyrannyIMap && window.TyrannyIMap.setServerTimeOffset) window.TyrannyIMap.setServerTimeOffset(ms); },
     });
     window.TyrannyWorldClock = clock;
-    clock.start();
+    if (window.TyrannyIMap?.isOpen()) clock.start();
+    Promise.resolve(client.auth.getSession()).then(result => { signedIn = !!result?.data?.session?.user; if (signedIn && window.TyrannyIMap?.isOpen()) { clock.start(); void clock.sync(); } }).catch(() => {});
     try {
-      client.auth.onAuthStateChange((event) => {
+      client.auth.onAuthStateChange((event, session) => {
+        signedIn = !!session?.user;
+        if (!signedIn) { clock.stop(); return; }
+        if (!window.TyrannyIMap?.isOpen()) return;
+        clock.start();
         // Time stays valid after sign-out (the last anchor is kept); sign-in syncs if needed.
         if (event === 'SIGNED_IN' || (event === 'TOKEN_REFRESHED' && !clock.isSynced())) void clock.sync();
       });

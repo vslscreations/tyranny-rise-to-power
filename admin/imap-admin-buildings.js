@@ -35,6 +35,7 @@
             list.appendChild(h('label', { class: 'imap-admin-toggle' }, input, h('span', { text: name })));
           }
           wrap.appendChild(list);
+          wrap.appendChild(h('button', { type: 'button', text: 'Review reported room messages', 'data-chat-moderation-open': '', onclick: () => void loadReports() }));
           wrap.appendChild(h('label', { class: 'imap-admin-field' }, h('span', { text: 'Reason for this change' }),
             h('input', { type: 'text', maxlength: 300, 'data-building-reason': '', value: pendingReason })));
           if (proposal) {
@@ -43,6 +44,27 @@
           } else {
             wrap.appendChild(h('button', { type: 'button', class: 'imap-admin-btn primary', 'data-building-propose': '', text: 'Review change', onclick: () => void propose() }));
           }
+        }
+        async function loadReports(after = null) {
+          let panel = wrap.querySelector('[data-chat-moderation]');
+          if (!panel) { panel = h('section', { 'data-chat-moderation': '' }); wrap.appendChild(panel); }
+          try {
+            const page = await c.rpc('imap_building_chat_reports', { p_building_key: null, p_after: after, p_limit: 25 });
+            while (panel.firstChild) panel.removeChild(panel.firstChild);
+            panel.appendChild(h('h4', { text: 'Reported room messages' }));
+            if (!page.items?.length) panel.appendChild(h('p', { text: 'No pending reports.' }));
+            for (const r of page.items || []) {
+              const reason = h('input', { maxlength: 300, 'aria-label': 'Moderation decision reason', 'data-chat-decision-reason': r.id });
+              const item = h('article', { 'data-chat-report': r.id }, h('strong', { text: `${r.building_key} · ${r.author_name}` }), h('p', { text: r.body }), h('p', { text: `Report from ${r.reporter_name}: ${r.reason}` }), reason);
+              for (const [action, label] of [['remove','Remove message'],['dismiss','Dismiss report']]) item.appendChild(h('button', { type: 'button', text: label, onclick: async () => {
+                const why = c.validReason(reason.value); if (!why) return message('Add a reason of 5–300 characters.', true);
+                try { await c.rpc('imap_building_chat_report_resolve', { p_report_id:r.id,p_action:action,p_reason:why,p_request_id:c.newRequestId() }); await loadReports(after); }
+                catch (error) { message(c.errorMessage(error), true); }
+              } }));
+              panel.appendChild(item);
+            }
+            if (page.next_cursor) panel.appendChild(h('button', { type:'button', text:'Next reports', onclick:()=>void loadReports(page.next_cursor) }));
+          } catch(error) { message(c.errorMessage(error),true); }
         }
         function selectedPayload() {
           const values = {};

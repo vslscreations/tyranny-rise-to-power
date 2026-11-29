@@ -180,7 +180,7 @@
           };
           const destination = h('select', { 'aria-label': `Destination for ${ad.title}`, 'data-destination': ad.id },
             h('option', { value: 'none:', text: 'No destination' }),
-            ...DESTINATIONS.map(([type, name, key]) => {
+            ...(state.destination_options ? Object.values(state.destination_options).flat().map(d => [d.type, d.name, d.key]) : DESTINATIONS).map(([type, name, key]) => {
               const option = h('option', { value: `${type}:${key}`, text: name });
               if (ad.destination_type === type && ad.destination_key === key) option.setAttribute('selected', '');
               return option;
@@ -207,12 +207,32 @@
             h('div', { class: 'imap-admin-images' }, imageControl('day', ad.image_path), imageControl('night', ad.image_path_night)));
         }
 
+        function externalEditor(item = null) {
+          const form = h('form', { class: 'imap-admin-editor', 'data-external-editor': item?.key || 'new' });
+          const key = h('input', { name: 'external-key', value: item?.key || '', maxlength: 48, required: true, 'aria-label': 'Stable website key', placeholder: 'Stable key, e.g. city-help' });
+          if (item) key.setAttribute('readonly', '');
+          const name = h('input', { name: 'external-name', value: item?.name || '', maxlength: 80, required: true, 'aria-label': 'Website name', placeholder: 'Website name' });
+          const url = h('input', { name: 'external-url', value: item?.url || '', maxlength: 2048, type: 'url', required: true, 'aria-label': 'Approved HTTPS URL', placeholder: 'https://approved.example/' });
+          const enabled = h('input', { name: 'external-enabled', type: 'checkbox', checked: item?.enabled === true });
+          const reason = h('input', { name: 'external-reason', maxlength: 300, required: true, 'aria-label': 'Website approval reason', placeholder: 'Reason for approving or disabling this website' });
+          form.appendChild(h('strong', { text: item ? `${item.name} · version ${item.version}` : 'Approve a website destination' }));
+          for (const node of [key, name, url, h('label', {}, enabled, h('span', { text: 'Allow this website' })), reason]) form.appendChild(node);
+          form.appendChild(h('button', { type: 'submit', text: item ? 'Save website approval' : 'Create website approval' }));
+          form.addEventListener('submit', async (event) => {
+            event.preventDefault(); const why = c.validReason(reason.value);
+            if (!why) return say('A reason of 5–300 characters is required.', true);
+            await act('imap_admin_external_destination_save', { p_key: key.value, p_name: name.value, p_url: url.value,
+              p_enabled: enabled.checked, p_expected_version: item?.version || 0, p_reason: why }, 'Website approval saved.');
+          });
+          return form;
+        }
+
         async function reload() {
           try { state = await c.rpc('imap_admin_ads_list'); }
           catch (e) { say(c.errorMessage(e), true); return; }
           while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
           wrap.appendChild(h('h3', { text: 'Community billboard' }));
-          wrap.appendChild(h('p', { class: 'imap-admin-note', text: `Ads rotate every ${state.rotation_seconds} seconds in this order. New ads start disabled. Images are cropped to the billboard ratio and limited to 512 KB. Destinations are limited to approved in-game locations.` }));
+          wrap.appendChild(h('p', { class: 'imap-admin-note', text: `Ads rotate every ${state.rotation_seconds} seconds in this order. New ads start disabled. Images are cropped to the billboard ratio and limited to 512 KB. Choose an available in-game destination or an owner-approved website. Website links are checked again when opened.` }));
           wrap.appendChild(msg);
           wrap.appendChild(listReason);
           const ids = state.ads.map((a) => a.id);
@@ -221,6 +241,12 @@
           wrap.appendChild(list);
           wrap.appendChild(h('h4', { text: 'New advertisement' }));
           wrap.appendChild(editor(null));
+          if (Array.isArray(state.external_destinations)) {
+            wrap.appendChild(h('h4', { text: 'Approved website destinations' }));
+            wrap.appendChild(h('p', { class: 'imap-admin-note', text: 'Only the owner can approve websites. A changed URL affects every ad using its stable key. Disabling a website blocks new navigation immediately. No websites are approved by default.' }));
+            for (const item of state.external_destinations) wrap.appendChild(externalEditor(item));
+            wrap.appendChild(externalEditor());
+          }
         }
         await reload();
       },

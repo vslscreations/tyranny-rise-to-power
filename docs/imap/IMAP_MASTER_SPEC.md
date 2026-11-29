@@ -1,3 +1,5 @@
+> **Current takeover state:** all 80 delivered files are registered and byte-verified (46 approved base images, 30 approved lighting-only overlays, four NPC production candidates). Owner approved building-mounted billboard option B; the two old plaza concepts stay inactive. Local functionality is implemented; remote TEST rollout, authenticated acceptance and capacity verification remain pending. See [takeover status](IMAP_TAKEOVER_STATUS.md) and [closed-beta release checklist](IMAP_CLOSED_BETA_RELEASE_CHECKLIST.md). This entry supersedes historical pending-art/placement/external-destination statements below.
+
 > **Note:** The original copy of this specification was cut off partway through Section 11. The developer supplied the missing approved requirements on 2026-11-24; they are recorded in **Section 12 — Approved requirements addendum** at the end of this file and take precedence where they overlap.
 
 # Tyranny: Rise to Power

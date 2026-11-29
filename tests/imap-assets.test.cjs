@@ -231,3 +231,41 @@ test('landmark paths use build-version cache busting without changing external U
     else global.window.TyrannyVersionedAssetUrl = previous;
   }
 });
+
+ test('ordinary artwork source rectangles trim only approved transparent margins', () => {
+  for (const list of Object.values(manifest.ordinary)) for (const sp of list) {
+    const c = sp.sourceRect;
+    assert.ok(c && c.x >= 0 && c.y >= 0 && c.width > 0 && c.height > 0);
+    assert.ok(c.x + c.width <= sp.width && c.y + c.height <= sp.height);
+    assert.equal(sp.nightSrc, sp.src.replace('.webp', '-night.webp'));
+  }
+  assert.ok(ASSETS.validate({ ordinary: { office: [{ src: 'x.webp', width: 100, height: 100, sourceRect: { x: 0, y: 0, width: 101, height: 100 } }] } }).some(p => p.includes('source rectangle')));
+});
+
+test('owner-approved mounted screens keep the 144:98 ratio inside their host buildings', () => {
+  for (const key of ['presboard','commboard']) {
+    const e=manifest.landmarks[key],r=ASSETS.resolveLandmark(key,e),host=GEO.LOCATIONS[e.host];
+    assert.equal(e.mount,'building'); assert.equal(e.src,null);
+    assert.ok(Math.abs(r.screen.width/r.screen.height-144/98)<1e-12);
+    assert.ok(r.screen.x>=host.x && r.screen.y>=host.y && r.screen.x+r.screen.width<=host.x+host.w && r.screen.y+r.screen.height<=host.y+host.h);
+  }
+  assert.equal(manifest.landmarks.presboard.host,'townhall');
+  assert.equal(manifest.landmarks.commboard.host,'store');
+});
+
+
+test('ordinary placement includes every supplied width variant without changing any lot', () => {
+  const slots=[];
+  for (const arch of ASSETS.ARCH_KEYS) for(let i=0;i<8;i++) slots.push({id:arch+i,kind:'ordinary',arch,w:60+i%3,h:130,seed:i});
+  const before=JSON.stringify(slots), assigned=ASSETS.assignSprites(slots,manifest.ordinary);
+  assert.equal(JSON.stringify(slots),before);
+  assert.deepEqual(assigned,ASSETS.assignSprites(slots,manifest.ordinary));
+  for (const arch of ASSETS.ARCH_KEYS) {
+    const used=new Set(slots.filter(s=>s.arch===arch).map(s=>assigned[s.id].src));
+    assert.deepEqual([...used].sort(),manifest.ordinary[arch].map(s=>s.src).sort());
+  }
+  assert.deepEqual(Object.keys(ASSETS.assignSprites(slots,{})),[]);
+  assert.deepEqual(Object.keys(ASSETS.assignSprites(slots,{ brownstone: {} })),[]);
+  const small=ASSETS.assignSprites(slots.slice(0,1),manifest.ordinary);
+  assert.equal(Object.keys(small).length,1);
+});

@@ -8,7 +8,7 @@
     "pages:validate": "node tools/build-pages-artifact.mjs --out .pages-build --env production",
     "pages:build": "node tools/build-pages-artifact.mjs --out .pages-build --env production",
     "pages:preflight": "node tools/release-preflight.mjs --dir .pages-build --env production",
-    "pages:build:test": "node tools/build-pages-artifact.mjs --out .pages-build-test --env test"
+    "pages:build:test": "node tools/build-pages-artifact.mjs --out .pages-build-test --env test --test-config \"../tyranny rise to power - TEST/supabase-config.js\""
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.0",

@@ -1,3 +1,16 @@
+## Final takeover verification — 2026-11-29
+
+- Complete local regression: **408/408 passed**,0 failed/cancelled/skipped;174.9 seconds. Includes real temporary PostgreSQL concurrency cases. Command: `LC_ALL=C LANG=C NODE_PATH='../tyranny rise to power/node_modules' npm test`. Log: `/private/tmp/imap-closed-beta-final.log`.
+- Focused final artwork/geometry/NPC suite:35/35, repeated after the final defensive invalid-manifest fallback guard. JavaScript syntax checks:23 changed/new files. `git diff --check`: clean.
+- Accepted artwork:80/80 hashes, exact dimensions and format;75 transparent sprites/overlays and5 opaque terrain files. All unique, no missing approved file. Actual renderer: all20 ordinary day/night variants represented, all scheduled assets loaded, no manifest/runtime exceptions.
+- Browser: guarded TEST actual game index/lazy loader;390×844 mobile and full-map day/night captures; mounted screen and separate Tower/Store label taps. Local room and owner website form fixtures passed. Explicit fixture boundaries and evidence: `IMAP_VISUAL_QA_TAKEOVER.md`.
+- New database cases verify owner-only stable HTTPS targets, live expiration/revocation, no URL leak in public ad feed, report moderation authorization/replay/audit/removal and1,000-entry bounded presence draining/count coalescing. These local harnesses do not establish hosted Supabase private-socket acceptance or1,000-session capacity.
+- TEST website preparation/preflight passed:667 files. Environment guard tests reject Production configuration in TEST builds and omit deferred billboard concepts.17 migration checksums verified; offline package prepared without applying anything.
+- Earlier verification runs:407/407 before the final variant-coverage test, and35/35 focused after that renderer correction. One intervening run failed only on a quoting typo in the new cron test; it was corrected before the final408/408 run. No failure is hidden in the final result.
+- Not performed: remote writes/migrations/Edge deploys, authenticated A/B/MOD gameplay, real-device performance, real1,000-session load, Production access or Pages deployment. See `IMAP_CLOSED_BETA_RELEASE_CHECKLIST.md`.
+
+> **Current takeover state:** all 80 delivered files are registered and byte-verified (46 approved base images, 30 approved lighting-only overlays, four NPC production candidates). Owner approved building-mounted billboard option B; the two old plaza concepts stay inactive. Local functionality is implemented; remote TEST rollout, authenticated acceptance and capacity verification remain pending. See [takeover status](IMAP_TAKEOVER_STATUS.md) and [closed-beta release checklist](IMAP_CLOSED_BETA_RELEASE_CHECKLIST.md). This entry supersedes historical pending-art/placement/external-destination statements below.
+
 # iMap Test Results
 
 ## 2026-11-27 — Guarded TEST profile hydration CORS correction

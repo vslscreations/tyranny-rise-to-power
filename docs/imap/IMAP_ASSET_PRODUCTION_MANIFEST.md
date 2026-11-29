@@ -1,3 +1,5 @@
+> **Current takeover state:** all 80 delivered files are registered and byte-verified (46 approved base images, 30 approved lighting-only overlays, four NPC production candidates). Owner approved building-mounted billboard option B; the two old plaza concepts stay inactive. Local functionality is implemented; remote TEST rollout, authenticated acceptance and capacity verification remain pending. See [takeover status](IMAP_TAKEOVER_STATUS.md) and [closed-beta release checklist](IMAP_CLOSED_BETA_RELEASE_CHECKLIST.md). This entry supersedes historical pending-art/placement/external-destination statements below.
+
 # iMap Asset Production Manifest
 
 Status: production brief for the current iMap implementation. Paths are relative to the repository unless marked as a Storage object path.
@@ -6,9 +8,19 @@ Status: production brief for the current iMap implementation. Paths are relative
 
 The iMap remains fully functional with its current SVG/vector fallbacks. “Mandatory beta” below means the minimum commissioned art pack for a visually complete asset-backed beta; none of those image files are a runtime or gameplay prerequisite. Optional art can be omitted without changing gameplay.
 
-The mandatory art batch is 52 new map image files (5 terrain tiles, 12 landmarks, 20 ordinary-building sprites, 10 reusable props, 1 fixed encampment decoration, and 4 ambient-NPC sprite sheets), plus the existing `images/icons/imap.svg`. Current map artwork slots and encounter-category art slots are empty, so the vector/category fallbacks remain active; the launcher icon already exists.
+The delivered base city pack is 50 files (5 terrain tiles, 10 landmark rasters, 20 ordinary-building sprites, 10 reusable props, 1 fixed encampment decoration, and 4 ambient-NPC sprite sheets), plus 30 approved nighttime overlays and the existing `images/icons/imap.svg`. All 80 delivered files are registered. The two old billboard lot images are deferred concepts; owner-approved option B uses code-rendered mounted frames with live content. Encounter illustrations remain out of scope and use existing fallbacks.
 
-Phase 7 presence, Phase 8 building occupancy/chat, social encounters, and internal billboard destinations are implemented locally in the integration branch; manual acceptance and remote rollout remain pending. D16 external HTTPS destinations still need owner-managed stable allowlist support. This art manifest does not specify those features. Do not create citizen portraits, named characters, external-link artwork, election results, or content-specific encounter scenes without the corresponding approved data/specification.
+Phase 7 presence, Phase 8 building occupancy/chat, social encounters, and internal billboard destinations are implemented locally in the integration branch; manual acceptance and remote rollout remain pending. D16 stable-key owner-managed HTTPS destinations are implemented locally in migration 57; the allowlist starts empty and rollout remains pending. This art manifest does not specify those features. Do not create citizen portraits, named characters, external-link artwork, election results, or content-specific encounter scenes without the corresponding approved data/specification.
+
+## Owner-approved integration placement addendum
+
+This takeover explicitly authorizes controlled renderer corrections; original production rows below remain artwork/source-canvas specifications. Approved image pixels must not be changed.
+
+- Billboard **B**: presidential live screen on `townhall` at `(660,695,80,80×98/144)`; community live screen on `store` at `(888,869,64,64×98/144)`. Both keep an internal `144×98` coordinate system, a code-rendered compact frame and zoom-aware minimum 44 CSS-pixel tap target within the host block. Host label tap proxies stay independent. No raster billboard concept, legs or independent lot building is used. The old central blocks remain plazas; their map/catalog keys are preserved.
+- All 20 ordinary variants are represented in existing lots through deterministic best-fit/coverage selection; missing variants replace a duplicate at the smallest shape-fit cost. Ordinary source canvases/dimensions stay exact. Registry `sourceRect` values trim only verified transparent borders during rendering; approved day/night files share identical crop/placement. Width variants are genuine supplied architectures, never stretched.
+- Seven decorative bottom parcels now stop at world y=2100 (height135 from y=1965). Functional footprints and all 40 walking-square coordinates are unchanged.
+- Ambient cart route `(676,353)→(700,353)`, walker `(718,353)→(735,353)`, standing anchor `(750,352)`, seated anchor retained `(650,343)`. These are decorative foreground corrections, not multiplayer/NPC gameplay routes. Cart presentation scale1.18; other scales retained. All sheets keep the original 128×160 cells, row order and pixel anchor `(64,156)`. Idle sheets4×1 at2fps; movement8×4 at8fps. No source-sheet bytes were modified.
+- One global tint darkens daytime art. Matching light-only overlays occupy the glow layer above the tint, not a second darkened full night image. Night path-number/outline copies remain readable. Tower penthouse, Lucky7 and Club neon retain approved pixels.
 
 ## Shared delivery rules
 

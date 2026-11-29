@@ -13,7 +13,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { preflight, ALLOWLIST } from './release-preflight.mjs';
+import { preflight, ALLOWLIST, TEST_PROJECT_REFS, PRODUCTION_PROJECT_REF } from './release-preflight.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : dflt; };
@@ -99,7 +99,15 @@ async function walk(dir, rel = '') {
   return out;
 }
 
-export async function buildArtifact({ root = ROOT, out, env = 'production', buildId = null, log = console.log } = {}) {
+export async function buildArtifact({ root = ROOT, out, env = 'production', buildId = null, testConfig = null, log = console.log } = {}) {
+  if (!['production','test'].includes(env)) throw new Error('Choose production or test explicitly.');
+  let testSource = null;
+  if (env === 'test') {
+    testSource = await fs.readFile(testConfig ? path.resolve(root, testConfig) : path.join(root, 'supabase-config.js'), 'utf8');
+    const host = (testSource.match(/url\s*:\s*['"]https:\/\/([a-z0-9]+)\.supabase\.co['"]/) || [])[1];
+    if (!TEST_PROJECT_REFS.includes(host) || testSource.includes(PRODUCTION_PROJECT_REF)) throw new Error('TEST build requires a TEST-only config; pass --test-config.');
+    testSource = "window.TYRANNY_ENV = 'TEST';\n" + testSource;
+  }
   const version = buildId || 'local';
   if (!/^[A-Za-z0-9._-]{1,128}$/.test(version)) throw new Error('Build ID must use only letters, numbers, dot, underscore, or hyphen.');
   const outDir = path.resolve(root, out || '.pages-build');
@@ -130,10 +138,12 @@ export async function buildArtifact({ root = ROOT, out, env = 'production', buil
 
   for (const rel of included) {
     await fs.mkdir(path.dirname(path.join(outDir, rel)), { recursive: true });
-    await fs.copyFile(path.join(root, rel), path.join(outDir, rel));
+    if (env === 'test' && rel === 'supabase-config.js') await fs.writeFile(path.join(outDir, rel), testSource);
+    else await fs.copyFile(path.join(root, rel), path.join(outDir, rel));
   }
   const htmlPath = path.join(outDir, 'index.html');
-  const html = await fs.readFile(htmlPath, 'utf8');
+  let html = await fs.readFile(htmlPath, 'utf8');
+  if (env === 'test') html = html.split(`https://${PRODUCTION_PROJECT_REF}.supabase.co`).join(`https://${TEST_PROJECT_REFS[0]}.supabase.co`);
   if (!/<head\b[^>]*>/i.test(html)) throw new Error('index.html must contain a head element for the build identity.');
   const versionMeta = `<meta name="tyranny-build-id" content="${version}">`;
   const withMeta = html.replace(/<head\b[^>]*>/i, (head) => `${head}\n    ${versionMeta}`);
@@ -156,6 +166,6 @@ export async function buildArtifact({ root = ROOT, out, env = 'production', buil
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  buildArtifact({ out: arg('--out', '.pages-build'), env: arg('--env', 'production'), buildId: arg('--build-id', process.env.GITHUB_SHA || null) })
+  buildArtifact({ out: arg('--out', '.pages-build'), env: arg('--env', 'production'), buildId: arg('--build-id', process.env.GITHUB_SHA || null), testConfig: arg('--test-config', null) })
     .catch((e) => { console.error(`ERROR: ${e.message}`); process.exitCode = 1; });
 }

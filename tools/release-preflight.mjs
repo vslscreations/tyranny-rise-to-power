@@ -25,7 +25,7 @@ export const ALLOWLIST = {
   dirs: {
     assets: { extensions: new Set(IMG), exclude: ['assets/references/', 'assets/skill tree asset pack.0/'] },
     images: { extensions: new Set(IMG), exclude: [] },
-    imap: { extensions: new Set(['.js', '.css', ...IMG]), exclude: [] },
+    imap: { extensions: new Set(['.js', '.css', ...IMG]), exclude: ['imap/assets/landmarks/presidential-billboard.webp', 'imap/assets/landmarks/community-billboard.webp'] },
     admin: { extensions: new Set(['.js', '.css']), exclude: [] },
   },
   generated: new Set(['version.json']),
@@ -141,11 +141,13 @@ export async function preflight({ dir = '.pages-build', env = 'production', log 
   for (const [rel, text] of allText) for (const ref of TEST_PROJECT_REFS) {
     if (text.includes(ref) && env === 'production') err(`${rel}: contains a TEST Supabase project reference (production artifact)`);
   }
+  if (env === 'test') for (const [rel,text] of allText) if (text.includes(PRODUCTION_PROJECT_REF)) err(`${rel}: contains a production project reference in a TEST artifact`);
   const cfg = texts['supabase-config.js'];
   if (cfg) {
     const host = (cfg.match(/url\s*:\s*['"]https:\/\/([a-z0-9]+)\.supabase\.co['"]/) || [])[1];
     if (!host) err('supabase-config.js: no https://<ref>.supabase.co URL found');
     else if (env === 'production' && host !== PRODUCTION_PROJECT_REF) err('supabase-config.js: URL is not the production project');
+    if (env === 'test' && host && !TEST_PROJECT_REFS.includes(host)) err('supabase-config.js: URL is not the TEST project');
     if (!/anonKey\s*:/.test(cfg)) err('supabase-config.js: anonKey missing (the public anon key is required for the game to run)');
   }
 

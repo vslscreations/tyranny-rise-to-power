@@ -8,7 +8,7 @@ const { CLOCK } = require('../imap/imap.js');
 
 // Deterministic environment: monotonic clock, device wall clock (can be wrong), server clock,
 // fake timers, event targets and an RPC with configurable latency / failures.
-function harness({ deviceSkew = 0, latency = [40, 40] } = {}) {
+function harness({ deviceSkew = 0, latency = [40, 40], isActive = () => true } = {}) {
   const T = { mono: 1000, serverBase: Date.UTC(2026, 10, 27, 15, 0, 0), deviceSkew, timers: new Map(), nextId: 1, calls: 0, fail: 0, latency: [...latency] };
   const server = () => T.serverBase + T.mono;
   const advance = async (ms) => {
@@ -34,6 +34,7 @@ function harness({ deviceSkew = 0, latency = [40, 40] } = {}) {
   const doc = target(), win = target();
   const offsets = [];
   const clock = createWorldClock({
+    isActive,
     now: () => server() + T.deviceSkew,
     mono: () => T.mono,
     setTimeout: (fn, ms) => { const id = T.nextId++; T.timers.set(id, { id, fn, at: T.mono + ms }); return id; },
@@ -170,4 +171,21 @@ test('game time is identical under different device time zones', () => {
     JSON.parse(execFileSync(process.execPath, ['-e', code], { env: { ...process.env, TZ: tz } }).toString()));
   for (const o of out) assert.deepEqual(o.slice(0, 2), out[0].slice(0, 2));
   assert.notEqual(out[1][2], out[2][2], 'local hours really differ between the zones');
+});
+
+
+test('inactive maps make no clock requests and stopping invalidates late samples', async () => {
+  let active = false;
+  const h = harness({ isActive: () => active });
+  h.clock.start(); await h.flush();
+  h.win.fire('online'); await h.flush();
+  assert.equal(h.T.calls, 0);
+  active = true; await h.clock.sync();
+  assert.equal(h.T.calls, 3);
+  h.clock.stop(); await h.clock.sync();
+  assert.equal(h.T.calls, 3);
+  let resolve;
+  const late = createWorldClock({ rpc: () => new Promise(r => { resolve = r; }), onOffset: () => assert.fail('stopped clock pushed an offset') });
+  late.start(); late.stop(); resolve({ server_now_ms: Date.now() });
+  await h.flush(); assert.equal(late.status(), 'idle');
 });

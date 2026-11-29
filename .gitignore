@@ -10,3 +10,4 @@ Claude outputs/
 **/*archive*
 .pages-build/
 .pages-build-test/
+.imap-test-rollout/

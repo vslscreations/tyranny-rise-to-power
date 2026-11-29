@@ -54,3 +54,12 @@ test('city blocks sit inside the walking loop without touching the path band', (
     assert.ok(loc.x > inner.l && loc.x + loc.w < inner.r && loc.y > inner.t && loc.y + loc.h < inner.b, loc.name);
   }
 });
+
+ test('decorative outer parcels stay within the existing world canvas', () => {
+  assert.equal(GEO.W, 1400); assert.equal(GEO.H, 2100);
+  assert.equal(GEO.OUTER_BLOCKS.length, 42);
+  for (const lot of GEO.OUTER_BLOCKS) {
+    assert.ok(lot.x >= 0 && lot.y >= 0 && lot.x + lot.w <= GEO.W && lot.y + lot.h <= GEO.H);
+  }
+  assert.ok(GEO.OUTER_BLOCKS.filter(l => l.y === 1965).every(l => l.h === 135));
+});

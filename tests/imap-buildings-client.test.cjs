@@ -29,7 +29,7 @@ function harness() {
   };
   const views = [];
   const controller = createBuildingController({ client, presence, onChange: (view) => views.push(view) });
-  return { calls, channels, controller, views };
+  return { calls, channels, controller, views, client, presence };
 }
 
 test('building entry loads occupants and chat, handles live events, and reports through RPCs', async () => {
@@ -54,4 +54,69 @@ test('building entry loads occupants and chat, handles live events, and reports 
   assert.ok(h.calls.some((x) => x.name === 'imap_building_chat_send'));
   assert.ok(h.calls.some((x) => x.name === 'imap_building_chat_report'));
   assert.ok(h.calls.some((x) => x.name === 'leaveBuilding'));
+});
+
+const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
+test('stopping during entry cannot restore occupants, messages, or a subscription', async () => {
+  const h = harness(), entry = deferred(), started = deferred(); h.presence.enterBuilding = () => { started.resolve(); return entry.promise; };
+  const pending = h.controller.enter('townhall'); await started.promise;
+  h.controller.stop(); entry.resolve({ chat_enabled: true }); await pending;
+  assert.equal(h.controller.view().buildingKey, null); assert.equal(h.channels.length, 0);
+  assert.equal(h.calls.some(c => c.name === 'imap_building_chat_history'), false);
+});
+test('leaving during entry orders the server leave after the entry finishes', async () => {
+  const h = harness(), entry = deferred(), started = deferred(); const order = [];
+  h.presence.enterBuilding = async () => { order.push('enter'); started.resolve(); return entry.promise; };
+  h.presence.leaveBuilding = async () => { order.push('leave'); };
+  const pending = h.controller.enter('townhall'); await started.promise;
+  const leave = h.controller.leave(); entry.resolve({ chat_enabled: true }); await pending; await leave;
+  assert.deepEqual(order, ['enter', 'leave']); assert.equal(h.controller.view().buildingKey, null);
+});
+test('history arriving after broadcasts preserves new messages and removals', async () => {
+  const h = harness(), history = deferred(), original = h.client.rpc;
+  h.client.rpc = async (name, args) => name === 'imap_building_chat_history' ? history.promise : original(name, args);
+  const entry = h.controller.enter('townhall');
+  for (let i=0;i<10;i++) await Promise.resolve();
+  h.channels[0].handlers.message({ payload: { id: 3, body: 'A live message' } });
+  h.channels[0].handlers.removed({ payload: { id: 1 } });
+  history.resolve({ data: { items: [{ id: 1, body: 'Removed before history returned' }, { id: 2, body: 'History' }], next_cursor: null } });
+  await entry; assert.deepEqual(h.controller.view().messages.map(m=>m.id), [2,3]);
+});
+
+test('report review is lazy, permission-gated and removes every report for a removed message', async () => {
+  const h = harness();
+  await h.controller.enter('townhall');
+  await assert.rejects(h.controller.loadReports(), /moderator access/);
+  assert.equal(h.calls.some(c => c.name === 'imap_building_chat_reports'), false);
+  h.presence.enterBuilding = async () => ({ chat_enabled: true, can_moderate: true });
+  const original = h.client.rpc;
+  h.client.rpc = async (name, args) => {
+    if (name === 'imap_building_chat_reports') return { data: { items: [{ id: 8, message_id: 1 }, { id: 9, message_id: 1 }, { id: 10, message_id: 2 }], next_cursor: 10 } };
+    if (name === 'imap_building_chat_report_resolve') { h.calls.push({ name, args }); return { data: { status: 'removed' } }; }
+    return original(name, args);
+  };
+  await h.controller.enter('townhall');
+  assert.equal(h.controller.view().reports, null);
+  await h.controller.loadReports();
+  assert.equal(h.controller.view().reportCursor, 10);
+  await h.controller.resolveReport(8, 'remove', 'Personal attack', 'request-1');
+  assert.deepEqual(h.controller.view().reports.map(r => r.id), [10]);
+  assert.deepEqual(h.controller.view().messages, []);
+  h.channels.at(-1).handlers.message({ payload: { id: 1, body: 'Late removed message' } });
+  assert.deepEqual(h.controller.view().messages, []);
+  assert.equal(h.calls.at(-1).args.p_reason, 'Personal attack');
+});
+
+test('a pending moderator queue cannot appear in another room', async () => {
+  const h = harness(), pending = deferred();
+  h.presence.enterBuilding = async () => ({ chat_enabled: true, can_moderate: true });
+  const original = h.client.rpc;
+  h.client.rpc = async (name, args) => name === 'imap_building_chat_reports' ? pending.promise : original(name, args);
+  await h.controller.enter('townhall');
+  const load = h.controller.loadReports();
+  await h.controller.enter('nightclub');
+  pending.resolve({ data: { items: [{ id: 8, message_id: 1 }] } });
+  await load;
+  assert.equal(h.controller.view().buildingKey, 'nightclub');
+  assert.equal(h.controller.view().reports, null);
 });

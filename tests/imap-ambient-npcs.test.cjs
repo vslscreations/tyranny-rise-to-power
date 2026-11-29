@@ -23,12 +23,12 @@ test('ambient sheets use the approved shared frame grid and layouts', () => {
 test('ambient route poses remain within camp paths and face their direction of travel', () => {
   const cart = AMBIENT_NPCS.ACTORS.find((actor) => actor.id === 'homeless-cart');
   const start = AMBIENT_NPCS.routePose(cart, 0);
-  const turn = AMBIENT_NPCS.routePose(cart, 4.5);
-  assert.deepEqual([start.x, start.y, start.row, start.moving], [684, 270, 3, true]);
-  assert.deepEqual([turn.x, turn.y, turn.row, turn.moving], [716, 270, 3, false]);
-  const reverse = AMBIENT_NPCS.routePose(cart, 5.2);
+  const turn = AMBIENT_NPCS.routePose(cart, 3.4);
+  assert.deepEqual([start.x, start.y, start.row, start.moving], [676, 353, 3, true]);
+  assert.deepEqual([turn.x, turn.y, turn.row, turn.moving], [700, 353, 3, false]);
+  const reverse = AMBIENT_NPCS.routePose(cart, 4.2);
   assert.equal(reverse.row, 1);
-  assert.ok(reverse.x < 716 && reverse.x > 684);
+  assert.ok(reverse.x < 700 && reverse.x > 676);
 });
 
 test('ambient idle playback is occasional, and reduced motion selects a static frame', () => {
@@ -59,4 +59,17 @@ test('ambient scheduler requires an open visible map, motion permission, and vis
   assert.equal(AMBIENT_NPCS.shouldSchedule({ ...eligible, documentVisible: false }), false);
   assert.equal(AMBIENT_NPCS.shouldSchedule({ ...eligible, reducedMotion: true }), false);
   assert.equal(AMBIENT_NPCS.shouldSchedule({ ...eligible, visibleCount: 0 }), false);
+});
+ test('decorative routes use the foreground ground strip with scale-aware anchored frames', () => {
+  const site = GEO.DECORATION_PARCELS.homelessEncampment.art;
+  for (const actor of AMBIENT_NPCS.ACTORS) {
+    const box = AMBIENT_NPCS.frameBox(actor);
+    for (let t = 0; t < 20; t += .125) {
+      const pose = AMBIENT_NPCS.routePose(actor, t);
+      if (actor.route) assert.equal(pose.y, 353, 'feet stay on foreground pavement');
+      assert.ok(pose.x + box.x >= site.x && pose.x + box.x + box.width <= site.x + site.width);
+      assert.ok(pose.y + box.y >= site.y && pose.y + box.y + box.height <= site.y + site.height);
+      assert.equal(box.y + 156 / 160 * box.height, 0, 'pixel 156 is the ground anchor');
+    }
+  }
 });

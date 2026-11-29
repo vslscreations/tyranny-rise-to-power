@@ -72,7 +72,7 @@
 .imap-overlay.lights-on .bulbdot { fill: #fff3b0; }
 .imap-overlay.lights-on .hl { fill: #fffbe0; opacity: 1; }
 .imap-overlay.lights-on .tl { fill: #ff3b30; }
-.imap-overlay.lights-on .lamp-pool { opacity: var(--imap-dark); }
+.imap-overlay.lights-on .lamp-pool { opacity: calc(var(--imap-dark) * .55); }
 .imap-overlay.lights-on .neon, .imap-overlay.lights-on .neon-text { opacity: 1; }
 .imap-overlay.lights-on .path-glow { opacity: calc(var(--imap-dark) * .22); }
 .imap-overlay.is-night .beam { opacity: .9; }
@@ -249,3 +249,9 @@
 .imap-return-btn:focus-visible { outline: 2px solid #e8c478; outline-offset: 2px; }
 .imap-return-btn[hidden] { display: none; }
 @media (max-height: 560px) { .imap-return-btn { top: calc(52% - 27px - 58px); width: 48px; height: 48px; } }
+
+/* Explicit external-link choice after fresh server allowlist resolution. */
+.imap-external-prompt { max-width: min(420px, 90vw); color: #eff5fc; background: #142131; border: 1px solid #bfa46d; border-radius: 16px; padding: 22px; font: 15px/1.5 system-ui; z-index: 2147483646; }
+.imap-external-prompt::backdrop { background: #030710bb; }
+.imap-external-prompt a, .imap-external-prompt button { display: block; text-align: center; padding: 12px; margin-top: 10px; border-radius: 8px; border: 0; color: #15202d; background: #efc46b; cursor: pointer; text-decoration: none; font: inherit; }
+.imap-external-prompt button { background: #273b50; color: white; width: 100%; }
