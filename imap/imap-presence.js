@@ -246,12 +246,20 @@
       void closeSession();
       userId = null;
     }
+    function enterBuilding(buildingKey) {
+      if (!active || !sessionId) return Promise.reject(new Error('Presence session is not active.'));
+      return call('imap_enter_building', { p_session_id: sessionId, p_building_key: buildingKey });
+    }
+    function leaveBuilding() {
+      if (!active || !sessionId) return Promise.resolve({ ok: false });
+      return call('imap_leave_building', { p_session_id: sessionId });
+    }
     async function peopleList(after = null, limit = 50) {
       const result = await call('imap_people_list', { p_after: after, p_limit: limit });
       return result || { items: [], next_cursor: null };
     }
 
-    return { start, stop, setVisibleSectors, peopleList, view, constants: { heartbeatMs: HEARTBEAT_MS, ttlMs: TTL_MS } };
+    return { start, stop, setVisibleSectors, enterBuilding, leaveBuilding, peopleList, view, constants: { heartbeatMs: HEARTBEAT_MS, ttlMs: TTL_MS } };
   }
 
   const exported = { createPresenceController, HEARTBEAT_MS, TTL_MS, MAX_MEMBERS };

@@ -185,6 +185,17 @@
 .imap-loc-facts { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; }
 .imap-loc-facts li { display: flex; justify-content: space-between; font-size: .78rem; padding: 7px 10px; border-radius: 10px; background: rgba(255, 255, 255, .05); }
 .imap-loc-facts span { color: #a9b2c0; }
+.imap-building-room { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .12); }
+.imap-building-room h4 { margin: 8px 0 5px; font-size: .82rem; }
+.imap-room-occupants, .imap-chat-messages { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 5px; }
+.imap-room-occupants li, .imap-chat-messages li { padding: 7px 9px; border-radius: 6px; background: rgba(255, 255, 255, .05); font-size: .78rem; }
+.imap-chat-messages p { margin: 3px 0 !important; color: #f5ecd6 !important; overflow-wrap: anywhere; }
+.imap-chat-messages details { margin-top: 5px; color: #b7c1cc; font-size: .7rem; }
+.imap-chat-messages details input { width: 100%; margin: 5px 0; padding: 7px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 5px; background: #10151c; color: #fff; }
+.imap-chat-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; margin-top: 8px; }
+.imap-chat-compose input { min-width: 0; height: 38px; padding: 0 9px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 6px; background: #10151c; color: #fff; }
+.imap-chat-compose button, .imap-secondary { min-height: 36px; padding: 5px 10px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 6px; background: #263a45; color: #fff; font-weight: 700; }
+.imap-enter-building { margin: 4px 0 0; }
 .imap-note { margin: 8px 0 !important; }
 .imap-primary { width: 100%; height: 44px; border-radius: 12px; border: 0; background: linear-gradient(180deg, #f7cd62, #d99a24); color: #2a1a00; font-weight: 800; font-size: .9rem; }
 .imap-primary:disabled { background: #3a404b; color: #a9b2c0; }

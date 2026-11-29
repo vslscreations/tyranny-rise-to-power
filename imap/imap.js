@@ -1068,6 +1068,11 @@
   const layers = {};
   let peerAvatarLayer = null;
   let presence = null;
+  let buildingController = null;
+  let buildingView = { buildingKey: null, chatEnabled: false, occupants: [], messages: [], nextCursor: null };
+  let buildingSummary = new Map();
+  let locationRequest = 0;
+  let openLocationKey = null;
   let presenceClient = null;
   let presenceUser = null;
   let presenceView = { onlineCount: null, members: [] };
@@ -1572,6 +1577,9 @@
   function renderPresence(view) {
     presenceView = view;
     if (!root) return;
+    if (view.state === 'hidden' || view.state === 'unavailable') buildingController?.stop();
+    const enter = root.querySelector('[data-imap-action="enter-building"]');
+    if (enter) enter.disabled = !buildingController || view.state !== 'live';
     q('online').textContent = view.onlineCount != null && Number.isFinite(Number(view.onlineCount))
       ? String(Number(view.onlineCount)) : '—';
     if (!peerAvatarLayer) return;
@@ -1647,6 +1655,8 @@
   function openLocation(key) {
     const loc = GEO.LOCATIONS[key];
     if (!loc) return;
+    openLocationKey = key;
+    const request = ++locationRequest;
     if (loc.locked) {
       openSheet(`<div class="imap-soon"><div class="imap-soon-icon">🔒</div><h3>${esc(loc.name)}</h3><p class="imap-soon-tag">Coming Soon</p><p>The stock market isn't open yet. Check back after it launches.</p></div>`);
       return;
@@ -1659,17 +1669,83 @@
     let extra = '';
     if (key === 'presboard') extra = '<p class="imap-note">The billboard will show the current president once live election results are connected to iMap.</p>';
     if (key === 'commboard') extra = '<p class="imap-note">Advertisements will be managed by administrators in a later phase.</p>';
-    const chat = ['townhall', 'nightclub', 'park'].includes(key) ? '<li><span>Public chat</span><b>Coming later</b></li>' : '';
+    const buildingKey = ['presboard', 'commboard'].includes(key) ? null : key;
+    const summary = buildingKey ? buildingSummary.get(buildingKey) : null;
+    const room = buildingKey ? `
+      <ul class="imap-loc-facts">
+        <li><span>Citizens here</span><b data-building-count>${summary?.occupants ?? '—'}</b></li>
+        <li><span>Public chat</span><b data-building-chat-state>${summary ? (summary.chat_enabled ? 'Available inside' : 'Not enabled') : 'Checking…'}</b></li>
+      </ul>
+      <button type="button" class="imap-primary imap-enter-building" data-imap-action="enter-building" data-building="${esc(buildingKey)}" ${!buildingController || presenceView.state !== 'live' ? 'disabled' : ''}>Enter</button>
+      <section class="imap-building-room" data-building-room="${esc(buildingKey)}" hidden>
+        <h4>Citizens inside</h4><ul class="imap-room-occupants" data-building-occupants></ul>
+        <button type="button" class="imap-secondary" data-imap-action="leave-building">Leave building</button>
+        <div data-building-chat hidden>
+          <h4>Room chat</h4><ol class="imap-chat-messages" data-building-messages aria-live="polite"></ol>
+          <button type="button" class="imap-secondary" data-imap-action="chat-more" hidden>Load earlier messages</button>
+          <div class="imap-chat-compose"><input type="text" maxlength="500" data-chat-input aria-label="Message" placeholder="Write a message"><button type="button" data-imap-action="chat-send" aria-label="Send message">Send</button></div>
+        </div>
+      </section>` : '';
     openSheet(`
       <div class="imap-loc-head"><span class="imap-loc-icon">${esc(loc.icon)}</span><div><h3>${esc(loc.name)}</h3><p>${esc(loc.purpose)}</p></div></div>
       <ul class="imap-loc-facts">
-        <li><span>Citizens here</span><b>—</b></li>
+        ${buildingKey ? '' : '<li><span>Citizens here</span><b>—</b></li>'}
         ${appName ? `<li><span>App</span><b>${esc(appName)}</b></li>` : ''}
-        ${chat}
       </ul>
+      ${room}
       ${extra}
       ${actions}
     `);
+    if (buildingKey) {
+      renderBuildingState(buildingView);
+      void refreshBuildingSummary(buildingKey, request);
+    }
+  }
+
+  async function refreshBuildingSummary(key, request) {
+    const client = authClient();
+    if (!client) return;
+    try {
+      const result = await client.rpc('imap_building_summary');
+      if (result?.error) throw result.error;
+      const item = (result?.data?.items || []).find((entry) => entry.key === key);
+      if (!item) return;
+      buildingSummary.set(key, item);
+      if (request !== locationRequest || openLocationKey !== key) return;
+      const count = root.querySelector('[data-building-count]');
+      const chatState = root.querySelector('[data-building-chat-state]');
+      if (count) count.textContent = String(item.occupants);
+      if (chatState) chatState.textContent = item.chat_enabled ? 'Available inside' : 'Not enabled';
+    } catch { /* occupancy remains unavailable rather than showing an invented value */ }
+  }
+
+  function renderBuildingState(view) {
+    buildingView = view;
+    const key = openLocationKey;
+    if (!root || !key || !root.classList.contains('open')) return;
+    const room = root.querySelector(`[data-building-room="${key}"]`);
+    if (!room) return;
+    const inside = view.buildingKey === key;
+    const enter = root.querySelector('[data-imap-action="enter-building"]');
+    if (enter) enter.hidden = inside;
+    room.hidden = !inside;
+    if (!inside) return;
+    const count = root.querySelector('[data-building-count]');
+    if (count && view.occupantCount != null && Number.isFinite(Number(view.occupantCount))) count.textContent = String(view.occupantCount);
+    const occupants = room.querySelector('[data-building-occupants]');
+    if (occupants) occupants.innerHTML = view.occupants.length
+      ? view.occupants.map((person) => `<li>${esc(person.public_name || 'Citizen')}</li>`).join('')
+      : '<li>No other citizens are inside.</li>';
+    const chat = room.querySelector('[data-building-chat]');
+    if (chat) chat.hidden = !view.chatEnabled;
+    const messages = room.querySelector('[data-building-messages]');
+    if (messages) messages.innerHTML = view.messages.map((message) => `
+      <li><b>${esc(message.public_name || 'You')}</b><p>${esc(message.body)}</p>
+        <details><summary>Report</summary><input type="text" maxlength="500" data-report-reason aria-label="Report reason" placeholder="Why are you reporting this message?">
+          <button type="button" class="imap-secondary" data-imap-action="chat-report" data-message-id="${esc(message.id)}">Submit report</button></details>
+      </li>`).join('') || '<li class="imap-chat-empty">No messages yet.</li>';
+    const older = room.querySelector('[data-imap-action="chat-more"]');
+    if (older) older.hidden = !view.nextCursor;
   }
 
   function onAction(e) {
@@ -1700,6 +1776,33 @@
       void loadPeople();
     } else if (a === 'people-more') {
       void loadPeople(btn.getAttribute('data-cursor'));
+    } else if (a === 'enter-building') {
+      const key = btn.getAttribute('data-building');
+      if (!buildingController) { toast('Building access is unavailable.'); return; }
+      btn.disabled = true;
+      void buildingController.enter(key).then((result) => {
+        buildingSummary.set(key, { ...buildingSummary.get(key), key, occupants: result?.occupants ?? 0, chat_enabled: result?.chat_enabled === true });
+      }).catch(() => toast('Could not enter this building. Try again.')).finally(() => { btn.disabled = false; });
+    } else if (a === 'leave-building') {
+      void buildingController?.leave().catch(() => toast('Could not leave this building.'));
+    } else if (a === 'chat-send') {
+      const input = btn.closest('.imap-chat-compose')?.querySelector('[data-chat-input]');
+      const body = input?.value?.trim();
+      if (!body || !buildingController) return;
+      btn.disabled = true;
+      void buildingController.send(body, newId()).then(() => { input.value = ''; })
+        .catch(() => toast('Message was not sent. Check your connection and try again.'))
+        .finally(() => { btn.disabled = false; });
+    } else if (a === 'chat-report') {
+      const reason = btn.parentElement.querySelector('[data-report-reason]')?.value?.trim();
+      if (!reason || !buildingController) { toast('Add a reason before submitting.'); return; }
+      btn.disabled = true;
+      void buildingController.report(btn.getAttribute('data-message-id'), reason)
+        .then(() => toast('Report sent to newsroom moderation.'))
+        .catch(() => toast('Could not submit the report. Try again.'))
+        .finally(() => { btn.disabled = false; });
+    } else if (a === 'chat-more') {
+      void buildingController?.loadOlder().catch(() => toast('Earlier messages could not be loaded.'));
     } else if (a === 'info') {
       const cur = state.lightingOverride || 'auto';
       openSheet(`
@@ -1899,6 +2002,7 @@
     if (!state.open) return;
     if (!client || !uid) {
       // Signed out: isolated local preview.
+      buildingController?.stop(); buildingController = null;
       presence?.stop();
       walk?.stop(); walk = null;
       stopEncounter(); encounter = null;
@@ -1910,10 +2014,16 @@
     if (!window.TyrannyIMapWalk) { state.walkMode = 'unavailable'; renderWalk(); return; }
     if (window.TyrannyIMapPresence) {
       if (!presence || presenceClient !== client || presenceUser !== uid) {
+        buildingController?.stop(); buildingController = null;
         presence?.stop();
         presenceClient = client; presenceUser = uid;
         presence = window.TyrannyIMapPresence.createPresenceController({
           client, document, window, getVisibleSectors: visiblePresenceSectors, onChange: renderPresence,
+        });
+      }
+      if (!buildingController && window.TyrannyIMapBuildings) {
+        buildingController = window.TyrannyIMapBuildings.createBuildingController({
+          client, presence, onChange: renderBuildingState,
         });
       }
     }
@@ -1981,6 +2091,7 @@
     if (state.walkTicker) { clearInterval(state.walkTicker); state.walkTicker = null; }
     // Progress lives on the server; stop listening while iMap is closed.
     walk?.stop();
+    buildingController?.stop();
     presence?.stop();
     stopEncounter();
     try { window.TyrannyBillboards?.stop(); } catch { /* not loaded */ }

@@ -127,3 +127,15 @@ test('expired roster entries disappear at the approved 135-second limit', async 
   assert.deepEqual(h.controller.view().members, []);
   h.controller.stop();
 });
+
+test('building entry and exit use the active server presence session', async () => {
+  const h = harness();
+  await h.controller.start('auth-user');
+  await h.controller.enterBuilding('townhall');
+  await h.controller.leaveBuilding();
+  assert.deepEqual(h.calls.filter((x) => x.name.startsWith('imap_') && x.name.includes('building')), [
+    { name: 'imap_enter_building', args: { p_session_id: 's1', p_building_key: 'townhall' } },
+    { name: 'imap_leave_building', args: { p_session_id: 's1' } },
+  ]);
+  h.controller.stop();
+});
