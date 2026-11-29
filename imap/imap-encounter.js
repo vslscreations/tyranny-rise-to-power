@@ -386,6 +386,9 @@
       title.id = 'imap-enc-title';
       card.appendChild(title);
       card.appendChild(el('p', 'imap-enc-body', e.body || ''));
+      if (e.category === 'social' && e.target?.public_name) {
+        card.appendChild(el('p', 'imap-enc-target', `Active citizen: ${e.target.public_name}`));
+      }
 
       if (v.phase === 'outcome') {
         const out = e.outcome || {};
