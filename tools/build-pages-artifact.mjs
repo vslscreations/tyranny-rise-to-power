@@ -17,6 +17,52 @@ import { preflight, ALLOWLIST } from './release-preflight.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : dflt; };
+const VERSIONED_RESOURCE = /\.(?:m?js|css|webmanifest|png|webp|svg|jpe?g|gif|ico|woff2?|ttf|otf)$/i;
+
+export function versionReference(ref, buildId) {
+  if (typeof ref !== 'string' || /^(?:[a-z][a-z\d+.-]*:|\/\/|\/|#)/i.test(ref)) return ref;
+  const hashAt = ref.indexOf('#');
+  const hash = hashAt < 0 ? '' : ref.slice(hashAt);
+  const withoutHash = hashAt < 0 ? ref : ref.slice(0, hashAt);
+  const queryAt = withoutHash.indexOf('?');
+  const pathname = queryAt < 0 ? withoutHash : withoutHash.slice(0, queryAt);
+  const search = queryAt < 0 ? '' : withoutHash.slice(queryAt + 1);
+  if (!VERSIONED_RESOURCE.test(pathname)) return ref;
+  const params = new URLSearchParams(search);
+  params.set('v', buildId);
+  return `${pathname}?${params.toString()}${hash}`;
+}
+
+export function rewriteHtmlResources(text, buildId) {
+  return text.replace(/(<(?:script|link|img|source)\b[^>]*?\b(?:src|href)\s*=\s*)(["'])([^"']+)\2/gi,
+    (_match, prefix, quote, ref) => `${prefix}${quote}${versionReference(ref, buildId)}${quote}`)
+    .replace(/(\bsrcset\s*=\s*)(["'])([^"']+)\2/gi, (_match, prefix, quote, refs) => {
+      const versioned = refs.split(',').map((candidate) => {
+        const parts = candidate.trim().split(/\s+/);
+        parts[0] = versionReference(parts[0], buildId);
+        return parts.join(' ');
+      }).join(', ');
+      return `${prefix}${quote}${versioned}${quote}`;
+    });
+}
+
+export function rewriteCssResources(text, buildId) {
+  return text.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi,
+    (_match, quote, ref) => `url(${quote}${versionReference(ref.trim(), buildId)}${quote})`)
+    .replace(/(@import\s+)(["'])([^"']+\.css(?:\?[^"']*)?)\2/gi,
+      (_match, prefix, quote, ref) => `${prefix}${quote}${versionReference(ref, buildId)}${quote}`);
+}
+
+export function rewriteManifest(text, buildId) {
+  const manifest = JSON.parse(text);
+  for (const icon of manifest.icons || []) if (typeof icon.src === 'string') icon.src = versionReference(icon.src, buildId);
+  return `${JSON.stringify(manifest, null, 2)}\n`;
+}
+
+export function rewriteServiceWorker(text, buildId) {
+  return text.replace(/(new URL\(\s*)(["'])([^"']+)(\2\s*,)/g,
+    (_match, prefix, quote, ref, suffix) => `${prefix}${quote}${versionReference(ref, buildId)}${suffix}`);
+}
 
 export function isSafeRelPath(rel) {
   if (!rel || rel.startsWith('/') || rel.includes('\\') || rel.includes('\0')) return false;
@@ -54,6 +100,8 @@ async function walk(dir, rel = '') {
 }
 
 export async function buildArtifact({ root = ROOT, out, env = 'production', buildId = null, log = console.log } = {}) {
+  const version = buildId || 'local';
+  if (!/^[A-Za-z0-9._-]{1,128}$/.test(version)) throw new Error('Build ID must use only letters, numbers, dot, underscore, or hyphen.');
   const outDir = path.resolve(root, out || '.pages-build');
   if (!outDir.startsWith(path.resolve(root) + path.sep)) throw new Error('Output directory must be inside the repository.');
   const outRel = path.relative(root, outDir).split(path.sep)[0];
@@ -84,11 +132,25 @@ export async function buildArtifact({ root = ROOT, out, env = 'production', buil
     await fs.mkdir(path.dirname(path.join(outDir, rel)), { recursive: true });
     await fs.copyFile(path.join(root, rel), path.join(outDir, rel));
   }
+  const htmlPath = path.join(outDir, 'index.html');
+  const html = await fs.readFile(htmlPath, 'utf8');
+  if (!/<head\b[^>]*>/i.test(html)) throw new Error('index.html must contain a head element for the build identity.');
+  const versionMeta = `<meta name="tyranny-build-id" content="${version}">`;
+  const withMeta = html.replace(/<head\b[^>]*>/i, (head) => `${head}\n    ${versionMeta}`);
+  await fs.writeFile(htmlPath, rewriteHtmlResources(withMeta, version));
+  for (const rel of included.filter((file) => file.endsWith('.css'))) {
+    const filePath = path.join(outDir, rel);
+    await fs.writeFile(filePath, rewriteCssResources(await fs.readFile(filePath, 'utf8'), version));
+  }
+  const manifestPath = path.join(outDir, 'manifest.webmanifest');
+  if (included.includes('manifest.webmanifest')) await fs.writeFile(manifestPath, rewriteManifest(await fs.readFile(manifestPath, 'utf8'), version));
+  const serviceWorkerPath = path.join(outDir, 'service-worker.js');
+  if (included.includes('service-worker.js')) await fs.writeFile(serviceWorkerPath, rewriteServiceWorker(await fs.readFile(serviceWorkerPath, 'utf8'), version));
   // Build identity for update checks (no timestamp, so identical inputs give identical artifacts).
-  await fs.writeFile(path.join(outDir, 'version.json'), `${JSON.stringify({ build: buildId || 'local', env })}\n`);
+  await fs.writeFile(path.join(outDir, 'version.json'), `${JSON.stringify({ build: version, env })}\n`);
 
   const report = await preflight({ dir: outDir, env, log });
-  if (!report.ok) throw new Error(`Pages artifact failed preflight with ${report.errors.length} error(s).`);
+  if (!report.ok) throw new Error(`Pages artifact failed preflight with ${report.errors.length} error(s): ${report.errors.join('; ')}`);
   log(`Built GitHub Pages artifact: ${included.length + 1} files in ${path.relative(root, outDir)}/`);
   return { outDir, files: [...included, 'version.json'], report };
 }

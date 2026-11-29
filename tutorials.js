@@ -152,7 +152,7 @@
     const icon = (item) => {
       const app = context.catalog[item.target || item.id];
       return app?.icon.startsWith('.')
-        ? `<img src="${escape(app.icon)}" alt="" loading="lazy">`
+        ? `<img src="${escape(typeof root.TyrannyVersionedAssetUrl === 'function' ? root.TyrannyVersionedAssetUrl(app.icon) : app.icon)}" alt="" loading="lazy">`
         : `<span aria-hidden="true">${escape(app?.icon || '✦')}</span>`;
     };
     const focusTitle = () => root.querySelector('h1')?.focus({ preventScroll: true });

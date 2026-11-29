@@ -905,8 +905,12 @@ function getAvatarBackgroundCss(value) {
   return AVATAR_BACKGROUNDS[getAvatarBackgroundKey(value)].css;
 }
 
+function versionAssetUrl(value) {
+  return typeof window.TyrannyVersionedAssetUrl === 'function' ? window.TyrannyVersionedAssetUrl(value) : value;
+}
+
 function getAvatarStyle(avatarUrl, backgroundKey) {
-  return `background-image: url('${getSafeAvatarUrl(avatarUrl)}'), ${getAvatarBackgroundCss(backgroundKey)};`;
+  return `background-image: url('${versionAssetUrl(getSafeAvatarUrl(avatarUrl))}'), ${getAvatarBackgroundCss(backgroundKey)};`;
 }
 
 function formatCurrency(value) {
@@ -3529,7 +3533,7 @@ function renderSocialApp() {
     <div class="social-shell">
       <header class="social-header social-brand-header">
         <div class="social-brand-lockup">
-          <img class="social-brand-mark" src="./images/icons/socialmedia.webp" alt="FakeBook logo" />
+          <img class="social-brand-mark" src="${versionAssetUrl('./images/icons/socialmedia.webp')}" alt="FakeBook logo" />
           <h3>FakeBook</h3>
         </div>
       </header>
@@ -5060,7 +5064,7 @@ function renderAppGrid() {
       const badge = app.unread > 0 ? `<span class="badge">${app.unread}</span>` : '';
       const lockedClass = app.locked ? 'locked' : '';
       const iconMarkup = app.icon.startsWith('.')
-        ? `<span class="icon-graphic app-icon-image" style="background-image: url('${app.icon}'); background-size: cover; background-position: center; background-repeat: no-repeat; border-color: rgba(255,255,255,0.08);"></span>`
+        ? `<span class="icon-graphic app-icon-image" style="background-image: url('${versionAssetUrl(app.icon)}'); background-size: cover; background-position: center; background-repeat: no-repeat; border-color: rgba(255,255,255,0.08);"></span>`
         : `<span class="icon-graphic" style="background: linear-gradient(135deg, rgba(255,255,255,0.18), ${app.color}55); color: ${app.color};">${app.icon}</span>`;
 
       return `
@@ -5557,14 +5561,14 @@ function renderAssetMapPageMarkup() {
     if (item.layer === 'house') {
       return `
         <button type="button" class="asset-map-hotspot asset-map-hotspot--house ${owned ? 'is-owned' : 'is-unowned'}" data-asset-map-key="${item.productKey}" aria-label="${escapeHtml(item.name)}, ${escapeHtml(status.label)}">
-          <img class="asset-map-layer asset-map-layer--house" src="${item.image}" alt="" />
+          <img class="asset-map-layer asset-map-layer--house" src="${versionAssetUrl(item.image)}" alt="" />
         </button>
       `;
     }
 
     return `
       <button type="button" class="asset-map-hotspot asset-map-hotspot--${item.layer} ${owned ? 'is-owned' : 'is-unowned'}" data-asset-map-key="${item.productKey}" aria-label="${escapeHtml(item.name)}, ${escapeHtml(status.label)}">
-        <img class="asset-map-layer asset-map-layer--${item.layer}" src="${item.image}" alt="" />
+        <img class="asset-map-layer asset-map-layer--${item.layer}" src="${versionAssetUrl(item.image)}" alt="" />
       </button>
     `;
   }).join('');
@@ -5956,7 +5960,7 @@ function renderStoreDetailModal(product) {
     <div class="store-modal-backdrop" data-store-modal-backdrop="true">
       <div class="store-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(displayMeta.name)} details">
         <button type="button" class="store-modal-close" data-store-modal-close aria-label="Close product details">×</button>
-          <div class="store-modal-art" aria-hidden="true">${displayMeta.image ? `<img src="${displayMeta.image}" alt="${escapeHtml(displayMeta.name)}" />` : escapeHtml((displayMeta.name || 'ST').slice(0, 2).toUpperCase())}</div>
+          <div class="store-modal-art" aria-hidden="true">${displayMeta.image ? `<img src="${versionAssetUrl(displayMeta.image)}" alt="${escapeHtml(displayMeta.name)}" />` : escapeHtml((displayMeta.name || 'ST').slice(0, 2).toUpperCase())}</div>
         <div class="store-modal-header">
           <span class="store-product-pill ${productStatus.tone}">${escapeHtml(productStatus.label)}</span>
           <h4>${escapeHtml(displayMeta.name)}</h4>
@@ -6049,7 +6053,7 @@ function renderStoreApp() {
       const status = getStoreProductStatus(product);
       const requirementText = getStoreRequirementLabel(product);
       const priceText = isStorePriceTbd(product) ? 'Price TBD' : formatCurrency(Number(product.price));
-      const artImage = displayMeta.image ? `<img src="${displayMeta.image}" alt="${escapeHtml(displayMeta.name)}" />` : `<span>${escapeHtml((displayMeta.name || 'ST').split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('').slice(0, 2) || 'ST')}</span>`;
+      const artImage = displayMeta.image ? `<img src="${versionAssetUrl(displayMeta.image)}" alt="${escapeHtml(displayMeta.name)}" />` : `<span>${escapeHtml((displayMeta.name || 'ST').split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('').slice(0, 2) || 'ST')}</span>`;
 
       return `
         <article class="store-product" data-store-product-id="${escapeHtml(product.id)}">
@@ -6986,7 +6990,7 @@ function renderLucky7App() {
         <div class="lucky7-slot-reel">
           <div class="lucky7-slot-window">
             <div class="lucky7-slot-track is-stopped">
-              <div class="lucky7-slot-symbol is-final"><img src="${lucky7SlotAssetMap[0]}" alt="Slot result unavailable" /></div>
+              <div class="lucky7-slot-symbol is-final"><img src="${versionAssetUrl(lucky7SlotAssetMap[0])}" alt="Slot result unavailable" /></div>
             </div>
           </div>
         </div>
@@ -6998,9 +7002,9 @@ function renderLucky7App() {
     const reelTrack = lucky7State.slotsAnimating
       ? [...slotSymbolCycle, ...slotSymbolCycle].map((symbolValue) => {
           const assetPath = getLucky7SlotAsset(symbolValue);
-          return `<div class="lucky7-slot-symbol"><img src="${assetPath}" alt="Lucky 7 slot symbol" /></div>`;
+          return `<div class="lucky7-slot-symbol"><img src="${versionAssetUrl(assetPath)}" alt="Lucky 7 slot symbol" /></div>`;
         }).join('')
-      : `<div class="lucky7-slot-symbol is-final"><img src="${finalAsset}" alt="Lucky 7 final symbol" /></div>`;
+      : `<div class="lucky7-slot-symbol is-final"><img src="${versionAssetUrl(finalAsset)}" alt="Lucky 7 final symbol" /></div>`;
 
     return `
       <div class="lucky7-slot-reel">
@@ -7146,7 +7150,7 @@ function renderLucky7App() {
       const safeCard = reveal && card ? card : { suit: 'back', rank: 'back' };
       const imageSrc = reveal && card ? getBaccaratCardAsset(card) : baccaratBackAsset;
       const alt = reveal && card ? `${card.rank || ''} of ${card.suit || ''}` : 'Hidden baccarat card';
-      return `<img class="lucky7-baccarat-card ${reveal && card ? 'revealed' : 'hidden'}" src="${imageSrc}" alt="${escapeHtml(alt)}" style="animation-delay:${index * 90}ms;" />`;
+      return `<img class="lucky7-baccarat-card ${reveal && card ? 'revealed' : 'hidden'}" src="${versionAssetUrl(imageSrc)}" alt="${escapeHtml(alt)}" style="animation-delay:${index * 90}ms;" />`;
     }).join('');
   };
 
@@ -8057,7 +8061,7 @@ function renderAppContent(appId, mode = 'normal') {
           const selected = option.url === avatarChoiceUrl ? 'selected' : '';
           return `
             <button type="button" class="avatar-option ${selected}" data-avatar-url="${option.url}">
-              <img src="${option.image}" alt="${option.label}" style="background-image: ${getAvatarBackgroundCss(avatarBackground)}" />
+              <img src="${versionAssetUrl(option.image)}" alt="${option.label}" style="background-image: ${getAvatarBackgroundCss(avatarBackground)}" />
               <span>${option.label}</span>
             </button>
           `;
@@ -9303,7 +9307,7 @@ function renderAppContent(appId, mode = 'normal') {
         <div class="moneytree-reference-shell">
           <header class="moneytree-app-header">
             <div class="moneytree-brand-lockup">
-              <img class="moneytree-brand-mark" src="./images/icons/moneytree.webp" alt="MoneyTree logo" />
+              <img class="moneytree-brand-mark" src="${versionAssetUrl('./images/icons/moneytree.webp')}" alt="MoneyTree logo" />
               <div class="moneytree-brand-title">MoneyTree</div>
             </div>
             <div class="moneytree-header-actions">
@@ -9635,7 +9639,7 @@ function renderAppContent(appId, mode = 'normal') {
         <div class="moneytree-reference-shell moneytree-loading-shell">
           <header class="moneytree-app-header">
             <div class="moneytree-brand-lockup">
-              <img class="moneytree-brand-mark" src="./images/icons/moneytree.webp" alt="MoneyTree logo" />
+              <img class="moneytree-brand-mark" src="${versionAssetUrl('./images/icons/moneytree.webp')}" alt="MoneyTree logo" />
               <div class="moneytree-brand-title">MoneyTree</div>
             </div>
             <div class="moneytree-header-actions">
@@ -10293,7 +10297,7 @@ function renderAppContent(appId, mode = 'normal') {
             throw new Error('The editor is unavailable.');
           }
 
-          const imageHtml = `<img src="${uploadedPath}" alt="Newsroom inline image" />`;
+          const imageHtml = `<img src="${versionAssetUrl(uploadedPath)}" alt="Newsroom inline image" />`;
           const start = textarea.selectionStart;
           const end = textarea.selectionEnd;
           const currentValue = textarea.value;

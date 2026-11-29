@@ -215,7 +215,10 @@
 
     function url(manifest, src) {
       if (!src) return null;
-      return /^(https?:|data:|\/|\.\/|\.\.\/)/.test(src) ? src : `${manifest?.basePath || ''}${src}`;
+      const resolved = /^(https?:|data:|\/|\.\/|\.\.\/)/.test(src) ? src : `${manifest?.basePath || ''}${src}`;
+      return typeof window !== 'undefined' && typeof window.TyrannyVersionedAssetUrl === 'function'
+        ? window.TyrannyVersionedAssetUrl(resolved)
+        : resolved;
     }
 
     return { LANDMARK_KEYS, ARCH_KEYS, TEXTURES, PROPS, BILLBOARDS, DECORATION_KEYS, AMBIENT_NPC_KEYS, resolveLandmark, pickSprite, validate, url };

@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { withBuildVersion } = require('../asset-version.js');
 
 const ROOT = path.join(__dirname, '..');
 const load = async () => ({
@@ -18,14 +19,15 @@ const SECRET_JWT = jwt('service_role');
 function fixture({ adminScripts = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pages-fixture-'));
   const put = (rel, data = 'x') => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), data); };
-  const scripts = ['supabase-config.js', 'supabase-client.js', 'activity-center.js', 'creator-notifications.js', 'notifications.js', 'live-balance.js', 'leveling.js',
+  const scripts = ['asset-version.js', 'supabase-config.js', 'supabase-client.js', 'activity-center.js', 'creator-notifications.js', 'notifications.js', 'live-balance.js', 'leveling.js',
     'onboarding.js', 'tutorials.js', 'push-notifications.js', 'app.js', 'imap/imap.js', ...(adminScripts ? ['admin/imap-admin.js'] : [])];
   put('index.html', `<!doctype html><html><head>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./scipt.css" /><link rel="stylesheet" href="./imap/imap.css" />
     <link rel="preconnect" href="https://msbaewlbbipflcmvjkjf.supabase.co" crossorigin />
     </head><body><script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    ${scripts.map((s) => `<script defer src="./${s}"></script>`).join('\n')}</body></html>`);
+    ${scripts.map((s) => `<script defer src="./${s}"></script>`).join('\n')}
+    <img src="./images/icons/pwa-192.png" alt="" /></body></html>`);
   put('manifest.webmanifest', JSON.stringify({ start_url: './', scope: './', icons: [{ src: './images/icons/pwa-192.png' }] }));
   put('service-worker.js', "self.addEventListener('push', () => {}); const u = new URL('images/icons/pwa-192.png', self.registration.scope);");
   put('scipt.css', "body { background: url('./images/wallpaper.webp'); } .c { background: url('./assets/lucky%207/bg.webp'); }");
@@ -42,6 +44,16 @@ function fixture({ adminScripts = true } = {}) {
 const quiet = () => { const lines = []; return { log: (l) => lines.push(l), lines }; };
 const hashTree = (d) => { const h = crypto.createHash('sha256'); const walk = (r) => { for (const n of fs.readdirSync(path.join(d, r)).sort()) { const p = path.join(r, n); if (fs.statSync(path.join(d, p)).isDirectory()) walk(p); else h.update(p + '\0').update(fs.readFileSync(path.join(d, p))); } }; walk(''); return h.digest('hex'); };
 
+test('runtime asset version helper versions local files without touching external or navigation URLs', () => {
+  const base = 'https://example.test/tyranny-rise-to-power/';
+  assert.equal(withBuildVersion('./imap/imap.js', 'abc123', base), 'https://example.test/tyranny-rise-to-power/imap/imap.js?v=abc123');
+  assert.equal(withBuildVersion('./assets/lucky%207/bg.webp?theme=night#roof', 'def456', base), 'https://example.test/tyranny-rise-to-power/assets/lucky%207/bg.webp?theme=night&v=def456#roof');
+  assert.equal(withBuildVersion('./?push=inbox', 'abc123', base), './?push=inbox');
+  assert.equal(withBuildVersion('https://cdn.example.net/app.js', 'abc123', base), 'https://cdn.example.net/app.js');
+  assert.equal(withBuildVersion('data:image/svg+xml,abc', 'abc123', base), 'data:image/svg+xml,abc');
+  assert.equal(withBuildVersion('./index.html', 'abc123', base), './index.html');
+});
+
 test('builds only allowlisted runtime files, excludes development material, and is reproducible', async () => {
   const { build } = await load();
   const { dir } = fixture();
@@ -49,7 +61,7 @@ test('builds only allowlisted runtime files, excludes development material, and 
   const r = await build.buildArtifact({ root: dir, out: '.pages-build', log: q.log, buildId: 'abc123' });
   assert.ok(r.report.ok, q.lines.join('\n'));
   const files = r.files.sort();
-  for (const must of ['index.html', 'app.js', 'supabase-config.js', 'service-worker.js', 'manifest.webmanifest', 'imap/imap.js', 'admin/imap-admin.js',
+  for (const must of ['index.html', 'app.js', 'asset-version.js', 'supabase-config.js', 'service-worker.js', 'manifest.webmanifest', 'imap/imap.js', 'admin/imap-admin.js',
     'images/icons/pwa-192.png', 'assets/lucky 7/bg.webp', 'version.json']) assert.ok(files.includes(must), must);
   for (const f of files) assert.ok(!/\.(sql|md|env|zip|txt|cjs)$|^(supabase|docs|tests|tools|node_modules|Claude outputs)\/|references\/|skill tree|\.DS_Store|package\.json|preview\.png/.test(f), `excluded: ${f}`);
   const art = path.join(dir, '.pages-build');
@@ -58,6 +70,20 @@ test('builds only allowlisted runtime files, excludes development material, and 
   await build.buildArtifact({ root: dir, out: '.pages-build', log: () => {}, buildId: 'abc123' });
   assert.equal(hashTree(art), h1, 'identical inputs produce an identical artifact');
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(art, 'version.json'))), { build: 'abc123', env: 'production' });
+  const html = fs.readFileSync(path.join(art, 'index.html'), 'utf8');
+  assert.match(html, /name="tyranny-build-id" content="abc123"/);
+  assert.match(html, /src="\.\/asset-version\.js\?v=abc123"/);
+  assert.match(html, /href="\.\/imap\/imap\.css\?v=abc123"/);
+  assert.match(html, /src="\.\/images\/icons\/pwa-192\.png\?v=abc123"/);
+  assert.match(html, /src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2"/);
+  const css = fs.readFileSync(path.join(art, 'scipt.css'), 'utf8');
+  assert.match(css, /url\('\.\/images\/wallpaper\.webp\?v=abc123'\)/);
+  assert.match(css, /url\('\.\/assets\/lucky%207\/bg\.webp\?v=abc123'\)/);
+  const manifest = JSON.parse(fs.readFileSync(path.join(art, 'manifest.webmanifest'), 'utf8'));
+  assert.equal(manifest.icons[0].src, './images/icons/pwa-192.png?v=abc123');
+  assert.equal(manifest.start_url, './');
+  assert.equal(manifest.scope, './');
+  assert.match(fs.readFileSync(path.join(art, 'service-worker.js'), 'utf8'), /pwa-192\.png\?v=abc123/);
 });
 
 test('missing runtime files and missing script/style dependencies fail the build', async () => {

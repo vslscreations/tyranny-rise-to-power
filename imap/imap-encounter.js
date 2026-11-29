@@ -258,7 +258,10 @@
   function resolveArtwork(manifest, e) {
     if (!manifest || !e) return null;
     const base = typeof manifest.basePath === 'string' ? manifest.basePath : '';
-    const join = (src) => (/^(https?:|data:|\/|\.\/)/.test(src) ? src : base + src);
+    const join = (src) => {
+      const resolved = /^(https?:|data:|\/|\.\/)/.test(src) ? src : base + src;
+      return typeof root.TyrannyVersionedAssetUrl === 'function' ? root.TyrannyVersionedAssetUrl(resolved) : resolved;
+    };
     const item = e.art_key && manifest.items ? manifest.items[e.art_key] : null;
     if (item && typeof item.src === 'string' && item.src) return { src: join(item.src), level: 'item' };
     const cat = manifest.categories ? manifest.categories[e.category] : null;

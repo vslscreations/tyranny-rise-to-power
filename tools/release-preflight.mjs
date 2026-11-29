@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 const IMG = ['.png', '.webp', '.svg', '.jpg', '.jpeg', '.gif', '.ico'];
 export const ALLOWLIST = {
   rootFiles: new Set(['index.html', 'manifest.webmanifest', 'service-worker.js', 'scipt.css', 'supabase-config.js', 'supabase-client.js',
-    'activity-center.js', 'app.js', 'creator-notifications.js', 'notifications.js', 'live-balance.js', 'leveling.js', 'onboarding.js',
+    'asset-version.js', 'activity-center.js', 'app.js', 'creator-notifications.js', 'notifications.js', 'live-balance.js', 'leveling.js', 'onboarding.js',
     'tutorials.js', 'push-notifications.js']),
   dirs: {
     assets: { extensions: new Set(IMG), exclude: ['assets/references/', 'assets/skill tree asset pack.0/'] },
@@ -31,7 +31,7 @@ export const ALLOWLIST = {
   generated: new Set(['version.json']),
 };
 // Always required for the game shell to start.
-export const REQUIRED = ['index.html', 'manifest.webmanifest', 'service-worker.js', 'scipt.css', 'supabase-config.js', 'supabase-client.js', 'app.js', 'imap/imap.js'];
+export const REQUIRED = ['index.html', 'manifest.webmanifest', 'service-worker.js', 'scipt.css', 'asset-version.js', 'supabase-config.js', 'supabase-client.js', 'app.js', 'imap/imap.js'];
 // Supabase project references that must never ship in a production artifact.
 export const TEST_PROJECT_REFS = ['lbudrtbplhztjsazbito'];
 export const PRODUCTION_PROJECT_REF = 'msbaewlbbipflcmvjkjf';
@@ -81,7 +81,7 @@ export function extractRefs(rel, text) {
   if (rel.endsWith('.css')) for (const m of text.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) push(m[1], m.index, 'asset');
   if (rel.endsWith('.webmanifest')) for (const m of text.matchAll(/"(?:src|start_url|scope)"\s*:\s*"([^"]+)"/g)) push(m[1], m.index, 'asset');
   if (rel.endsWith('.js')) {
-    for (const m of text.matchAll(/['"`]((?:\.\/|\/)?(?:assets|images|imap|admin)\/[^'"`?#\s${}]+?\.(?:png|webp|svg|jpe?g|gif|ico|js|css))['"`]/gi)) push(m[1], m.index, 'asset');
+    for (const m of text.matchAll(/['"`]((?:\.\/|\/)?(?:assets|images|imap|admin)\/[^'"`\s${}]+?\.(?:png|webp|svg|jpe?g|gif|ico|js|css)(?:\?[^'"`#\s]*)?(?:#[^'"`\s]*)?)['"`]/gi)) push(m[1], m.index, 'asset');
     for (const m of text.matchAll(/['"`](\/(?!\/)[A-Za-z0-9_.-][^'"`\s]*\.(?:png|webp|svg|jpe?g|gif|ico|js|css|html|webmanifest))['"`]/g)) push(m[1], m.index, 'absolute');
   }
   return refs;
@@ -94,6 +94,8 @@ export async function preflight({ dir = '.pages-build', env = 'production', log 
   let files;
   try { files = await listFiles(root); } catch { err(`Artifact directory not found: ${dir}`); return finish(); }
   const names = new Set(files.map((f) => f.rel));
+  let buildId = null;
+  try { buildId = JSON.parse(await fs.readFile(path.join(root, 'version.json'), 'utf8')).build; } catch { err('version.json: missing or invalid build identity'); }
 
   // 1. Shape: symlinks, unsafe names, forbidden files, anything outside the allowlist.
   for (const f of files) {
@@ -115,6 +117,11 @@ export async function preflight({ dir = '.pages-build', env = 'production', log 
   for (const [rel, text] of Object.entries(texts)) {
     for (const { ref, line, kind } of extractRefs(rel, text)) {
       if (/^(https?:|data:|blob:|mailto:|#|\/\/)/i.test(ref) || ref.includes('${')) continue;
+      if ((rel === 'index.html' || rel.endsWith('.css') || rel === 'manifest.webmanifest' || rel === 'service-worker.js')
+        && /\.(?:m?js|css|webmanifest|png|webp|svg|jpe?g|gif|ico|woff2?|ttf|otf)(?:[?#]|$)/i.test(ref)) {
+        const query = ref.split('#')[0].split('?')[1] || '';
+        if (!buildId || new URLSearchParams(query).get('v') !== buildId) err(`${rel}:${line}: local runtime resource is missing the current build-version query`);
+      }
       if (kind === 'absolute' || /^\/(?!\/)/.test(ref)) { err(`${rel}:${line}: root-absolute path "${ref}" breaks under the GitHub Pages repository subpath; use a relative path`); continue; }
       // Script/style/asset references from index.html, CSS and JS resolve from the site root;
       // CSS url() resolves relative to the stylesheet.
@@ -160,7 +167,7 @@ export async function preflight({ dir = '.pages-build', env = 'production', log 
   // 5. Administrative modules: if index.html loads admin code it must be present; the modules must
   //    not contain data, only RPC calls (server authorization is checked elsewhere).
   const html = texts['index.html'] || '';
-  const adminRefs = [...html.matchAll(/src=["']\.\/(admin\/[^"']+)["']/g)].map((m) => m[1]);
+  const adminRefs = [...html.matchAll(/src=["']\.\/(admin\/[^"']+)["']/g)].map((m) => m[1].split(/[?#]/)[0]);
   for (const a of adminRefs) if (!names.has(a)) err(`index.html loads ${a}, which is missing`);
   for (const f of files.filter((x) => x.rel.startsWith('admin/') && x.rel.endsWith('.js'))) {
     if (!adminRefs.includes(f.rel)) warn(`${f.rel}: administrative module not loaded by index.html`);

@@ -19,7 +19,10 @@ window.TyrannyPush = (() => {
   };
   const ready = async () => {
     if(!registration) {
-      await navigator.serviceWorker.register('./service-worker.js', {scope:'./'});
+      const workerUrl = typeof window.TyrannyVersionedAssetUrl === 'function'
+        ? window.TyrannyVersionedAssetUrl('./service-worker.js')
+        : './service-worker.js';
+      await navigator.serviceWorker.register(workerUrl, {scope:'./'});
       registration = await navigator.serviceWorker.ready;
     }
     return registration;

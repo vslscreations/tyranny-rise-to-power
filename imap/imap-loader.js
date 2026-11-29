@@ -29,7 +29,8 @@
       if (pending.has(src)) return pending.get(src);
       const promise = new Promise((resolve, reject) => {
         const script = doc.createElement('script');
-        script.src = `./${src}`;
+        const resource = `./${src}`;
+        script.src = typeof target.TyrannyVersionedAssetUrl === 'function' ? target.TyrannyVersionedAssetUrl(resource) : resource;
         script.async = false;
         script.onload = () => {
           loaded.add(src);
