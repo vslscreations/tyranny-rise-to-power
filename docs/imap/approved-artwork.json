@@ -1,0 +1,722 @@
+[
+  {
+    "file": "landmarks/apartments.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "8eecd35e661e715c8d679e5207cf465f9ba2baf98c3131dc0d24e40aee243fd3",
+    "status": "approved base"
+  },
+  {
+    "file": "landmarks/community-park.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "2fde5ee93e77d57b43c10865523458aa8a25359cb0a86f82c5180df44af8db22",
+    "status": "approved base"
+  },
+  {
+    "file": "landmarks/fakebook.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "b27b7e9346b3ac479daadc122ef03cfa8f2a41ec23efd19ce05b6a93dc56252a",
+    "status": "approved base"
+  },
+  {
+    "file": "landmarks/local-news.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "23052ac324cd698a0e0a033eb9c4309b073ff8982d3c3b38cc08a3ee2a5f3566",
+    "status": "approved base"
+  },
+  {
+    "file": "landmarks/lucky7.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "6dd10289e540aea72538ef1e5f7b674d2484db04d8b677023b0e3a4a9b4ab3f2",
+    "status": "approved base"
+  },
+  {
+    "file": "landmarks/moneytree.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "f390dc663d4903f60fce526131c2b213d3785b2d36522ab48e072e016d0213e7",
+    "status": "approved base"
+  },
+  {
+    "file": "landmarks/nightclub.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "a98f18e595f02c3fc9646e1585b41e220dc1246a24892b091140e9b981221e71",
+    "status": "approved base"
+  },
+  {
+    "file": "landmarks/presidential-tower.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "4cb5e299663e9eb97b07c2269810e739c6dbd09c5827b348feadb64d8a353006",
+    "status": "approved base"
+  },
+  {
+    "file": "landmarks/stock-exchange.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "01d22d8750fb6a8f7fa077098e61f5f75dc53dd3cfe5f5b72277cc97fcdaf994",
+    "status": "approved base"
+  },
+  {
+    "file": "landmarks/store.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "40131aa70b659998e2efc6934ace237f9b1217d63aecc7632c0730da76e1ffde",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/brownstone-narrow.webp",
+    "dimensions": [
+      160,
+      544
+    ],
+    "sha256": "c13db1a04868b1dc95de1be42597b1718fba6b83a37fdde7b99d0a25aa208e4e",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/brownstone-medium.webp",
+    "dimensions": [
+      260,
+      544
+    ],
+    "sha256": "96abd3e801ab4a789339b55eb40093e06152f1c3bd6eebfa22dd03992b025f32",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/brownstone-wide.webp",
+    "dimensions": [
+      400,
+      544
+    ],
+    "sha256": "a708f0d9890810d3d265b37eeb6c66853d8cec5516f7bcd9737a22547c672f5e",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/brownstone-xwide.webp",
+    "dimensions": [
+      532,
+      544
+    ],
+    "sha256": "2ecd11494e13269f46a99ef5ac7a61eb85d2ff5d706ec37d07316d751e68382e",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/office-narrow.webp",
+    "dimensions": [
+      160,
+      544
+    ],
+    "sha256": "639b607cfa922e5fb0065a24e2a1c62d9fa4a4b7b8a3584a1ecb81960b52716a",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/office-medium.webp",
+    "dimensions": [
+      260,
+      544
+    ],
+    "sha256": "f329a3f1f8f771ab3142f731ad70ac28833031c2ac009a9f6a86c98191954116",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/office-wide.webp",
+    "dimensions": [
+      400,
+      544
+    ],
+    "sha256": "c210b834ae0cf64d9ff8dd3ff274579720fe58c23ecb44471d955fab608b7bbb",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/office-xwide.webp",
+    "dimensions": [
+      532,
+      544
+    ],
+    "sha256": "16223b62a5b9482dc5474930a1f7a7304be7ce1f71d751fd30c179fc6d58f757",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/glass-narrow.webp",
+    "dimensions": [
+      160,
+      544
+    ],
+    "sha256": "1104a7af6e62c5e033d56fddae51a62b51ec95d9e7a0b1cf06c545b10eef29b4",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/glass-medium.webp",
+    "dimensions": [
+      260,
+      544
+    ],
+    "sha256": "6d0040984b94fa13ab6a4406c9d5df822c90b93556f2630e271c8c345022cf0a",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/glass-wide.webp",
+    "dimensions": [
+      400,
+      544
+    ],
+    "sha256": "9778bb7087b2b5abf6a53bdfcd261dbb640ac10418d9a51639a0c1f6c3b87b7d",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/glass-xwide.webp",
+    "dimensions": [
+      532,
+      544
+    ],
+    "sha256": "13af4ed08919f37b9ec81a472406cb67bda1a48e541726564cabd8f2fb9d8136",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/shophouse-narrow.webp",
+    "dimensions": [
+      160,
+      544
+    ],
+    "sha256": "54d935a65dede5ab2eae2aba512e5bdefb39aa58deb39942215f1e399e6e6c6e",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/shophouse-medium.webp",
+    "dimensions": [
+      260,
+      544
+    ],
+    "sha256": "8b08077506e7571e63b8243befdb216a3219e0289b0fc8e3ad04efdbc49603ad",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/shophouse-wide.webp",
+    "dimensions": [
+      400,
+      544
+    ],
+    "sha256": "4c014daf1949eb06560673277518c3de88c4108e8046ce7c455931c536054f21",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/shophouse-xwide.webp",
+    "dimensions": [
+      532,
+      544
+    ],
+    "sha256": "f6156bdf885029084ac26c8e09b934f93001e9a83101f658981b8843a284cf6b",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/modern-narrow.webp",
+    "dimensions": [
+      160,
+      544
+    ],
+    "sha256": "654ff6809578b69042635fafee5b4db2e279ebc56105bd8adcb67947e9a8aec6",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/modern-medium.webp",
+    "dimensions": [
+      260,
+      544
+    ],
+    "sha256": "4dae86725542b0c36139c753874de271514cb2c64d7e8ec5595804d39518043d",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/modern-wide.webp",
+    "dimensions": [
+      400,
+      544
+    ],
+    "sha256": "3588ebe097f42f1012f887005accb07e92b86bd1e6733feb39e14666bdd1e47d",
+    "status": "approved base"
+  },
+  {
+    "file": "ordinary/modern-xwide.webp",
+    "dimensions": [
+      532,
+      544
+    ],
+    "sha256": "6e4fe5fd674e27db7cb9d2e61dd0dff6a202556e8f99febf4f4be684dca4180a",
+    "status": "approved base"
+  },
+  {
+    "file": "props/tree-round.webp",
+    "dimensions": [
+      272,
+      272
+    ],
+    "sha256": "301f28f9d1cbfaf5711146d886a88460bd92ba64936b544ebebf429873b70dde",
+    "status": "approved base"
+  },
+  {
+    "file": "props/tree-oak.webp",
+    "dimensions": [
+      272,
+      272
+    ],
+    "sha256": "0912679c8a3093ac62988d90ce9bab72feec57086e120408f098df993fa7e952",
+    "status": "approved base"
+  },
+  {
+    "file": "props/tree-small.webp",
+    "dimensions": [
+      208,
+      208
+    ],
+    "sha256": "c7c0f01eac42881987981718e36bfcbdcdae46aafa93c3d3c0d7f9b8f9927d8f",
+    "status": "approved base"
+  },
+  {
+    "file": "props/car-horizontal.webp",
+    "dimensions": [
+      192,
+      96
+    ],
+    "sha256": "5c415894103f9b0c95ed4b3e074f48a98e4be32230d0888714e9f4f2a4b51455",
+    "status": "approved base"
+  },
+  {
+    "file": "props/car-vertical.webp",
+    "dimensions": [
+      96,
+      192
+    ],
+    "sha256": "db59d8b85c19c7a2e4e5ea7ccf180623464cb8039e28225aad91a5a598fb2143",
+    "status": "approved base"
+  },
+  {
+    "file": "props/streetlight.webp",
+    "dimensions": [
+      96,
+      96
+    ],
+    "sha256": "cb609947378cbfeb93dcfc115480d51bedf34221ba6ea48469f83ee67c1233ea",
+    "status": "approved base"
+  },
+  {
+    "file": "props/bench.webp",
+    "dimensions": [
+      112,
+      40
+    ],
+    "sha256": "c9e32e0f105894b1ee3eeb77194feab2cf47dacfbebda6e7cf94a5cc3108a1e8",
+    "status": "approved base"
+  },
+  {
+    "file": "props/rooftop-hvac.webp",
+    "dimensions": [
+      128,
+      96
+    ],
+    "sha256": "a323ef186bdf783579e9014e12f1bbf52836a1f597a5a99a847393f764da5232",
+    "status": "approved base"
+  },
+  {
+    "file": "props/rooftop-water-tank.webp",
+    "dimensions": [
+      128,
+      128
+    ],
+    "sha256": "09edeafe38d37185b4fc6b0428d0993f1e258fb16896aead2eb02cce1f4d12b8",
+    "status": "approved base"
+  },
+  {
+    "file": "props/satellite-dish.webp",
+    "dimensions": [
+      160,
+      160
+    ],
+    "sha256": "859cde2dcea76301dc35c0d8c955e8e784474a7b23f8360d24f81213ffeb7060",
+    "status": "approved base"
+  },
+  {
+    "file": "textures/asphalt.webp",
+    "dimensions": [
+      256,
+      256
+    ],
+    "sha256": "473ce10d4dd6fbe59e710169d46e9b90d4bf84f8b253e35ef843679f689a9996",
+    "status": "approved base"
+  },
+  {
+    "file": "textures/sidewalk.webp",
+    "dimensions": [
+      128,
+      128
+    ],
+    "sha256": "ab3f2ecb1d250ca8177ea4c478813a228321410ebb00d53150c227e015f48df9",
+    "status": "approved base"
+  },
+  {
+    "file": "textures/pavers.webp",
+    "dimensions": [
+      192,
+      192
+    ],
+    "sha256": "f4df5949ebb20525ab3060ba4f1174fc6ae70cd34799fc8531e7a99ec43fccba",
+    "status": "approved base"
+  },
+  {
+    "file": "textures/plaza.webp",
+    "dimensions": [
+      160,
+      160
+    ],
+    "sha256": "e60021c99e2381b998500f5271c000503f8fe5c5b2f275c927d6ac063516b922",
+    "status": "approved base"
+  },
+  {
+    "file": "textures/lawn.webp",
+    "dimensions": [
+      192,
+      192
+    ],
+    "sha256": "40dff9a3aeea10cdd9615b8ee689d0bdd79b8bc4c791903f45b6dfe8dff29693",
+    "status": "approved base"
+  },
+  {
+    "file": "decorations/homeless-encampment.webp",
+    "dimensions": [
+      544,
+      532
+    ],
+    "sha256": "a87560dd24ae68c753be3fb96df4f70ff1aec34954ba5497dabcb153312fd2a8",
+    "status": "approved base"
+  },
+  {
+    "file": "landmarks/apartments-night.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "3e291463b8534f9684db328fe3d601790de663f3c158b51908107d602fa696a3",
+    "status": "approved night"
+  },
+  {
+    "file": "landmarks/community-park-night.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "558cf4fbcd3a3b752be16f3d84e46f8006a6146985fb26b68af4a3330a9be18f",
+    "status": "approved night"
+  },
+  {
+    "file": "landmarks/fakebook-night.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "d9cbc989039721c53caf2615fa563f16bea990b34da55fc3a5e8601a0962a22f",
+    "status": "approved night"
+  },
+  {
+    "file": "landmarks/local-news-night.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "7cfd9838d75913668971a20ab885a84c270e4b74f8a5ffaccb01d5edfa5f5bba",
+    "status": "approved night"
+  },
+  {
+    "file": "landmarks/lucky7-night.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "bd53ceaa81424ee85645d16ffeae626cc84e160f839e8fc3649887908ebf4828",
+    "status": "approved night"
+  },
+  {
+    "file": "landmarks/moneytree-night.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "3d884c99bc70f3f9de5f3fba5bc7509a04110ee50db6b0612c83c801b39100ae",
+    "status": "approved night"
+  },
+  {
+    "file": "landmarks/nightclub-night.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "29891beff2897d3235f55ffa6996201189d887b51e141f46062f185dd3e3de31",
+    "status": "approved night"
+  },
+  {
+    "file": "landmarks/presidential-tower-night.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "ee28ffbe30004f9d1ac13dd77044273748a2a13b46d5245552abd173f99b73c8",
+    "status": "approved night"
+  },
+  {
+    "file": "landmarks/stock-exchange-night.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "b61b5c89259991cdf2515e1e4c7eec7b9b724034265d838ca58f94d84f9362d6",
+    "status": "approved night"
+  },
+  {
+    "file": "landmarks/store-night.webp",
+    "dimensions": [
+      640,
+      772
+    ],
+    "sha256": "c6f9d190fdcf3873185420b1686a588c9ffe24392f7f2cc4d97b29913e344887",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/brownstone-narrow-night.webp",
+    "dimensions": [
+      160,
+      544
+    ],
+    "sha256": "b71b1a1cdedb2bb410d44c5679560c3cddae51d2a9d0423827ce98979fcf1d5a",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/brownstone-medium-night.webp",
+    "dimensions": [
+      260,
+      544
+    ],
+    "sha256": "8b34084862307e24626877cf2e9dd99db63fd7bd4aa046a12ecdf14002de1c95",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/brownstone-wide-night.webp",
+    "dimensions": [
+      400,
+      544
+    ],
+    "sha256": "9d6b2e94a5b8247e9c52e009fec0544f2c835fcac4e1ee8bd14ee56f04fb7a3e",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/brownstone-xwide-night.webp",
+    "dimensions": [
+      532,
+      544
+    ],
+    "sha256": "22d90863e8a2f2d754f2cd5350574272c36dd85c7e8024e04a3aca71ea5dc8d8",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/office-narrow-night.webp",
+    "dimensions": [
+      160,
+      544
+    ],
+    "sha256": "cbbcb384f31a554c37de3120317ef20280cb0913fb5ba11bd7cca53936594cf4",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/office-medium-night.webp",
+    "dimensions": [
+      260,
+      544
+    ],
+    "sha256": "86fc13df08fc71851925b76a2e306e7d6a5c1ab8816c8ca7f12bf15760e3812d",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/office-wide-night.webp",
+    "dimensions": [
+      400,
+      544
+    ],
+    "sha256": "89676e33a0d091ad92c6dc3522d0631cbacbbf177cddd053eba3b1aebb305287",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/office-xwide-night.webp",
+    "dimensions": [
+      532,
+      544
+    ],
+    "sha256": "e18b3a15f36146fec212a4ae776cac93c1a2eb336ecdf897d85200eab5fb96ed",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/glass-narrow-night.webp",
+    "dimensions": [
+      160,
+      544
+    ],
+    "sha256": "511fe93960d766a383916c01a892f40077df9254113bb8920fc315ec6ce19146",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/glass-medium-night.webp",
+    "dimensions": [
+      260,
+      544
+    ],
+    "sha256": "43e8cf07c1c26d4a4fa46e82ec8c2b35a8de4f65c3e23f550566225bd54c1835",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/glass-wide-night.webp",
+    "dimensions": [
+      400,
+      544
+    ],
+    "sha256": "a3c2521141949c4233eed8c884c3dd84d43efbba57b52c0bcd720effae66393b",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/glass-xwide-night.webp",
+    "dimensions": [
+      532,
+      544
+    ],
+    "sha256": "a56d22a28f009ba2fd6b5b1e0f0b7c2d5d0c3b37bac96dd662b63da2d3b7740b",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/shophouse-narrow-night.webp",
+    "dimensions": [
+      160,
+      544
+    ],
+    "sha256": "fda5f9c13be6f269fdf263a47a5eb3304944cf7e428e064bb363ce62f093e742",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/shophouse-medium-night.webp",
+    "dimensions": [
+      260,
+      544
+    ],
+    "sha256": "efe8a52a75c3e361f8a4ed86f3ce7fc496db38340ba4cee95ec15a49d14b26eb",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/shophouse-wide-night.webp",
+    "dimensions": [
+      400,
+      544
+    ],
+    "sha256": "bf23b3ee188c27737f4f21ad8101e73eec68f44131c77bf9c7b3f0419dd38fa3",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/shophouse-xwide-night.webp",
+    "dimensions": [
+      532,
+      544
+    ],
+    "sha256": "56d42ee19b4bd1ce6bc9ec5c5e60814748149434cf346a8ef92873a0f0b9680f",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/modern-narrow-night.webp",
+    "dimensions": [
+      160,
+      544
+    ],
+    "sha256": "2be6465f945d545a0cf40275fcd0536d0e44c5ab741b848d2279d665ec9f5191",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/modern-medium-night.webp",
+    "dimensions": [
+      260,
+      544
+    ],
+    "sha256": "478e1a8d8ef3e81b8c3d34ca58ff485d619327e0af2a11000578c59b764ee34e",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/modern-wide-night.webp",
+    "dimensions": [
+      400,
+      544
+    ],
+    "sha256": "a5eae49f3b7b642fabf94db1af99a68b6b20c82a71581a62b5a95b474fc8927c",
+    "status": "approved night"
+  },
+  {
+    "file": "ordinary/modern-xwide-night.webp",
+    "dimensions": [
+      532,
+      544
+    ],
+    "sha256": "541214a3c85965e1600f2b8583a8480f12faba2841ffef6c3dc1e5e3764450b0",
+    "status": "approved night"
+  },
+  {
+    "file": "ambient-npcs/homeless-seated-idle.png",
+    "dimensions": [
+      512,
+      160
+    ],
+    "sha256": "38105407ab24790c41e548e8c3a589c959d8a3d995b48680e0e245fca1e0997f",
+    "status": "NPC production candidate"
+  },
+  {
+    "file": "ambient-npcs/homeless-standing-idle.png",
+    "dimensions": [
+      512,
+      160
+    ],
+    "sha256": "7dcac89e0eef41f1329f02eca5330337f6a681da72eae0251f4ad9a7c6b2c0c6",
+    "status": "NPC production candidate"
+  },
+  {
+    "file": "ambient-npcs/homeless-cart-push.png",
+    "dimensions": [
+      1024,
+      640
+    ],
+    "sha256": "24033d031c055e19411fc335e85007f2f66c5c670369a19a6543ef9b158714f5",
+    "status": "NPC production candidate"
+  },
+  {
+    "file": "ambient-npcs/homeless-shelter-walk.png",
+    "dimensions": [
+      1024,
+      640
+    ],
+    "sha256": "a60b685d1fc6cb745e850a95b0dffc0970d0d8a8a74c292e3165bbd8e5749028",
+    "status": "NPC production candidate"
+  }
+]

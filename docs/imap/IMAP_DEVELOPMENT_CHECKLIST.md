@@ -4,6 +4,17 @@ Legend: `[x]` done · `[ ]` not started · `[~]` partly done / needs review
 
 The phase split below is a proposal from the first session. The developer can re-order or merge phases.
 
+## Codex development takeover
+
+- [x] Inspect checkpoint `fe93d82`, committed implementation, untracked assets and building client; preserve all work.
+- [x] Register all 20 ordinary sprites, including the eight unfinished Office/Glass assets.
+- [x] Register 30 approved lighting overlays and four delivered NPC candidate sheets.
+- [x] Verify accepted file hashes/dimensions and actual guarded TEST app asset loading; focused tests 30/30.
+- [ ] Correct scoped visual findings and present billboard placement options.
+- [ ] Complete remaining external-destination support and audit multiplayer/rules/settlement integrations.
+- [ ] Full regression, authenticated acceptance requirements, capacity evidence and controlled TEST release preparation.
+- [ ] Production release: prohibited without separate explicit authorization.
+
 ## Phase 6–11 integration continuation (local; 2026-12-02)
 - [x] Server-backed world clock, presence and social encounters; building occupancy/chat; internal catalog-backed billboard destinations.
 - [x] D22 owner-only, read-only citizen inspection with a 1–90 UTC-day range and reasoned audit.

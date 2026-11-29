@@ -2,6 +2,14 @@
 
 _Last updated: 2026-12-02 · Phase 6–11 integration active; live acceptance remains deferred_
 
+## Codex takeover — artwork integration checkpoint
+
+Owner authorization supersedes the earlier instruction to leave ordinary sprites unregistered. Starting checkpoint: `fe93d82`. All 20 ordinary sprites, 30 light overlays, and four NPC candidate sheets are now registered through the existing renderer. Landmark geometry, app destinations, hotspots, footprints, and walking rules are unchanged in this checkpoint. Billboard concepts remain unregistered. Approved bytes/dimensions are pinned by `approved-artwork.json` and the new delivery tests.
+
+Focused asset/geometry/NPC checks: 30/30. Actual guarded TEST app and lazy-loader browser smoke: all 80 images decode, manifest validation has no errors, no runtime exception or failed asset load. This signed-out render is not authenticated gameplay acceptance. The untracked `imap/imap-buildings.js` is preserved for the functionality checkpoint. Full regression rerun with localhost access and `LC_ALL=C` remains pending after initial host restrictions prevented server binding and PostgreSQL locale initialization. No Production access or deployment.
+
+See `IMAP_TAKEOVER_STATUS.md` for current work; older entries below are historical.
+
 ## Current development checkpoint
 - Baseline: worktree `tyranny rise to power - phase6-11-integration`, branch `imap/integration-phase6-11`. The earlier building/chat and internal billboard-navigation checkpoints are `b480809` and `dd990c7`; this local checkpoint adds D22/D19, approved Batch 2B registration and the updated records below. Preserve unrelated worktree files, especially unregistered billboard concepts and `imap/assets/ordinary/`.
 - Integrated baseline includes the Phase 5 settlement/eligibility fixes, Phase 6 clock, shared catalog, Phase 9 billboards, Phase 10 admin core and analytics, and Phase 11 Pages allowlist/preflight. The accepted moderator gate migration `20261201000016` and exact localhost origins for the moderation queue were carried into this worktree; they were not applied or deployed in this development task.

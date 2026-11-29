@@ -24,7 +24,7 @@ test('shipped manifest is valid and lists every landmark, texture and prop', () 
 test('supplied Presidential Tower and encampment artwork is registered at approved bounds', () => {
   const tower = manifest.landmarks.townhall;
   assert.equal(tower.src, 'landmarks/presidential-tower.webp');
-  assert.equal(tower.nightSrc, null);
+  assert.equal(tower.nightSrc, 'landmarks/presidential-tower-night.webp');
   assert.ok(fs.existsSync(path.resolve(__dirname, '../imap/assets', tower.src)));
   assert.equal(GEO.LOCATIONS.townhall.appId, 'voting');
   const resolvedTower = ASSETS.resolveLandmark('townhall', tower);
@@ -59,7 +59,7 @@ test('Batch 2A landmark art is registered without changing geometry or app mappi
   for (const [key, approved] of Object.entries(expected)) {
     const entry = manifest.landmarks[key];
     assert.equal(entry.src, approved.src, `${key} source`);
-    assert.equal(entry.nightSrc, null, `${key} keeps the existing night fallback`);
+    assert.equal(entry.nightSrc, entry.src.replace('.webp', '-night.webp'), `${key} uses its pixel-aligned light overlay`);
     assert.deepEqual(Object.keys(entry).sort(), ['nightSrc', 'src'], `${key} keeps default rendering layer and overrides`);
     assert.ok(fs.existsSync(path.resolve(__dirname, '../imap/assets', entry.src)), `${key} file exists`);
 
@@ -84,7 +84,7 @@ test('approved Batch 2B landmarks are registered without changing geometry or fu
     const file = approved.file;
     const entry = manifest.landmarks[key];
     assert.equal(entry.src, file, `${key} source`);
-    assert.equal(entry.nightSrc, null, `${key} keeps the existing night fallback`);
+    assert.equal(entry.nightSrc, entry.src.replace('.webp', '-night.webp'), `${key} uses its pixel-aligned light overlay`);
     assert.deepEqual(Object.keys(entry).sort(), ['nightSrc', 'src'], `${key} keeps default rendering bounds`);
     assert.ok(fs.existsSync(path.resolve(__dirname, '../imap/assets', file)), `${key} file exists`);
 
@@ -99,7 +99,7 @@ test('approved Batch 2B landmarks are registered without changing geometry or fu
   }
 });
 
-test('approved Batch 2B props and textures are registered while concept landmarks and ordinary sprites stay unregistered', () => {
+test('approved props and textures are registered while billboard concepts remain deferred', () => {
   for (const [key, file] of Object.entries({
     treeA: 'props/tree-round.webp', treeB: 'props/tree-oak.webp', treeC: 'props/tree-small.webp',
     carH: 'props/car-horizontal.webp', carV: 'props/car-vertical.webp', lamp: 'props/streetlight.webp',
@@ -115,7 +115,7 @@ test('approved Batch 2B props and textures are registered while concept landmark
   }
   assert.equal(manifest.landmarks.presboard.src, null);
   assert.equal(manifest.landmarks.commboard.src, null);
-  Object.values(manifest.ordinary).forEach((list) => assert.equal(list.length, 0));
+  Object.values(manifest.ordinary).forEach((list) => assert.equal(list.length, 4));
 });
 
 test('unavailable optional artwork keeps vector fallbacks active', () => {
@@ -123,9 +123,10 @@ test('unavailable optional artwork keeps vector fallbacks active', () => {
     assert.equal(manifest.landmarks[key].src, null, `${key} remains on its vector fallback`);
   }
   assert.equal(manifest.decorations.homelessEncampment.src, 'decorations/homeless-encampment.webp');
-  assert.equal(manifest.landmarks.townhall.nightSrc, null);
-  Object.values(manifest.ordinary).forEach((list) => assert.equal(list.length, 0));
-  Object.values(manifest.ambientNpcs).forEach((entry) => assert.equal(entry.src, null));
+  assert.equal(ASSETS.url(manifest, null), null);
+  assert.equal(ASSETS.pickSprite([], 40, 136), null);
+  Object.values(manifest.ordinary).forEach((list) => assert.equal(list.length, 4));
+  Object.entries(manifest.ambientNpcs).forEach(([key, entry]) => assert.equal(entry.src, AMBIENT_NPCS.SHEETS[key].src));
 });
 
 test('landmark placement defaults to its city block, hotspot and label unchanged from Phase 1', () => {

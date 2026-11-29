@@ -301,3 +301,10 @@ Continues the R-numbering. The owner restored the **original P5.14–P5.22 numbe
 | 137 | D22 inspection is read-only, owner-only, limited to a chosen citizen and 1–90 UTC days; audit records request scope and reason, not activity details. | Implemented locally | Migration `20261202000055`; local UI and PGlite checks. No remote apply. |
 | 138 | D19 rules use versioned owner proposal/apply with reasons, request-id idempotency, audit, safety bounds, and immutable settlement snapshots for open encounters. Walking changes schedule for the next UTC day, within the fixed 40-square route and four-lap maximum. | Implemented locally | Migration `20261202000056`; zero XP is allowed and disables the activity rule; category draw shares are not redistributed when a category is disabled, consistent with the earlier approved quiet-step rule. |
 | 139 | Register only approved Batch 2B props and textures; keep billboard concepts and ordinary-building art unregistered. | Implemented locally | Ten props and five textures registered after pixel-dimension checks; focused asset suite passes. |
+
+## Codex takeover — current owner authorization
+
+- Owner transferred sole implementation responsibility to Codex, superseding the earlier hold on ordinary-building registration and visual renderer corrections. Preserve existing work and maintain scoped local checkpoints.
+- Approved artwork inventory: 46 base + 30 nighttime overlays. Four NPC sheets are production candidates; integration is authorized, while gait/placement acceptance remains open.
+- Existing billboard placement stays unchanged until options are previewed and an owner choice is received.
+- Target concurrency is 1,000 citizens. Local unit tests alone must not be represented as production capacity evidence. Production and GitHub Pages deployment require separate explicit authorization.
