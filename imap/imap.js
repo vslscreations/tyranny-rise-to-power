@@ -2105,6 +2105,7 @@
 
   return (window.TyrannyIMap = {
     open, close, isOpen: () => state.open, refresh: refreshHud, geometry: GEO, clock: CLOCK,
+    openBuilding: (key) => { if (!GEO.LOCATIONS[key]) return false; open(); openLocation(key); return true; },
     walkView: () => ({ walkMode: state.walkMode, square: currentSquare(), ...(walk ? walk.view() : {}) }),
     encounterView: () => (encounter ? encounter.view() : null),
     // Building labels are dynamic and independent of the artwork.

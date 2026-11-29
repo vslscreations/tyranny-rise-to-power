@@ -56,7 +56,11 @@
     if (day === undefined || night === undefined) return null;
     const s = Number(a.starts_at_ms), e = a.ends_at_ms == null ? null : Number(a.ends_at_ms);
     if (!Number.isFinite(s) || (e !== null && !(Number.isFinite(e) && e > s))) return null;
-    return { id: String(a.id), kind: a.kind, title, body, image: day, imageNight: night, startsAt: s, endsAt: e };
+    const destination = a.destination_type === 'none' && a.destination_key == null ? null
+      : ((a.destination_type === 'app' || a.destination_type === 'building') && typeof a.destination_key === 'string'
+        ? { type: a.destination_type, key: a.destination_key } : undefined);
+    if (destination === undefined) return null;
+    return { id: String(a.id), kind: a.kind, title, body, image: day, imageNight: night, startsAt: s, endsAt: e, destination };
   }
   function liveAds(ads, nowMs) {
     return (ads || []).filter((a) => a.startsAt <= nowMs && (a.endsAt === null || a.endsAt > nowMs));
@@ -154,7 +158,7 @@
       clock: opts.clock || null,                                // { now(), gameTime?(ms) }
       gameTime: opts.gameTime || null,                          // (serverMs) => { isDaylight, minutes }
       imageBase: opts.imageBase || null,                        // storage base URL (unset → text only)
-      navigate: opts.navigate || null,                          // default off (D16)
+      navigate: opts.navigate || null,
       storage: opts.storage === undefined ? safeStorage(root) : opts.storage,
       setTimeout: opts.setTimeout || root.setTimeout.bind(root),
       clearTimeout: opts.clearTimeout || root.clearTimeout.bind(root),
@@ -187,7 +191,7 @@
     function render() {
       if (!screens) return;
       const ad = currentAd(), night = isNight(now());
-      const key = ad ? `${ad.id}:${ad.title}:${ad.body}:${ad.image}:${ad.imageNight}` : (data ? 'empty' : 'loading');
+      const key = ad ? `${ad.id}:${ad.title}:${ad.body}:${ad.image}:${ad.imageNight}:${ad.destination?.type || ''}:${ad.destination?.key || ''}` : (data ? 'empty' : 'loading');
       if (key !== shown.ad || night !== shown.night) { drawAd(screens.ad, ad, night); shown.ad = key; shown.night = night; }
       const pk = data ? JSON.stringify(data.president) : null;
       if (pk !== shown.pres) { drawPresident(screens.pres, data ? data.president : null); shown.pres = pk; }
@@ -314,6 +318,14 @@
       setPlaceholder(screen, false);
       screen.setAttribute('data-state', 'ad');
       const g = make('g', { 'data-live': '1', class: `ad-live${night ? ' night' : ''}`, 'data-ad': ad.id }, screen);
+      if (ad.destination) {
+        g.setAttribute('role', 'link'); g.setAttribute('tabindex', '0');
+        g.setAttribute('aria-label', `Open ${ad.title}`); g.setAttribute('style', 'cursor:pointer');
+        g.addEventListener('click', (event) => { event.stopPropagation(); void api.activate(); });
+        g.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); void api.activate(); }
+        });
+      }
       const url = imageUrl(night && ad.imageNight ? ad.imageNight : ad.image);
       if (url) {
         make('image', { href: url, x: 0, y: 0, width: SCREEN_W, height: 98, preserveAspectRatio: 'xMidYMid slice' }, g);
@@ -376,6 +388,12 @@
             ? { now: () => window.TyrannyWorldClock.serverNow() } : null,
           gameTime: (ms) => window.TyrannyIMap && window.TyrannyIMap.clock ? window.TyrannyIMap.clock.gameTime(ms) : null,
           imageBase: window.TYRANNY_BILLBOARD_IMAGE_BASE || publicImageBase(window.TYRANNY_SUPABASE_CONFIG?.url || client.supabaseUrl),
+                  navigate: async (destination) => {
+                    const catalog = window.TyrannyIMapCatalog;
+                    if (!catalog) return false;
+                    await catalog.load();
+                    return catalog.navigateTo(destination);
+                  },
         });
       }
       instance.start(container);

@@ -115,6 +115,25 @@ test('edit sends only changed fields with the expected version; conflicts reload
   assert.ok(m.calls.filter(([fn]) => fn === 'imap_admin_ads_list').length >= 2, 'reloaded after conflict');
 });
 
+test('billboard destinations are selected from stable internal keys and require an audit reason', async () => {
+  let destinationCall = null;
+  const m = mockAdmin({ imap_admin_whoami: OWNER,
+    imap_admin_ads_list: { list_etag: 'e', rotation_seconds: 12, ads: [AD()] },
+    imap_admin_ad_destination_set: (args) => { destinationCall = args; return { ad: AD() }; } });
+  await m.admin.open('billboards');
+  const row = m.d.body.querySelector('[data-ad="11111111-1111-4111-8111-111111111111"]');
+  const destination = row.querySelector('[data-destination="11111111-1111-4111-8111-111111111111"]');
+  destination.value = 'app:localnews';
+  await row.querySelectorAll('button').find((button) => button.textContent === 'Save destination').fire('click');
+  assert.equal(destinationCall, null, 'destination is not sent without a reason');
+  m.d.body.querySelector('[name="list-reason"]').value = 'Link the local news app';
+  await row.querySelectorAll('button').find((button) => button.textContent === 'Save destination').fire('click');
+  assert.equal(destinationCall.p_type, 'app');
+  assert.equal(destinationCall.p_key, 'localnews');
+  assert.equal(destinationCall.p_expected_version, 3);
+  assert.equal(destinationCall.p_reason, 'Link the local news app');
+});
+
 test('list actions need a reason; reorder sends the full permutation and list etag', async () => {
   const ads = [AD({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', title: 'One' }), AD({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', title: 'Two' })];
   const m = mockAdmin({ imap_admin_whoami: OWNER, imap_admin_ads_list: { list_etag: 'L1', rotation_seconds: 12, ads }, imap_admin_ads_reorder: { order: [] }, imap_admin_ad_set_enabled: { ad: ads[0] } });

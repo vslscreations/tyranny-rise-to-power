@@ -2,13 +2,21 @@
  * iMap Control Center — Community billboard management section (Phase 10, owner only).
  * Management changes use server RPCs from migration 20261202000040 (authorized, audited,
  * idempotent and version-checked). Image bytes use the owner-scoped Storage bucket and attachment
- * RPC. Destinations, presidential changes and purchased ads remain unavailable.
+ * RPC. Internal destinations are limited to server-approved catalog entries; presidential changes
+ * and purchased ads remain unavailable.
  */
 (function (root) {
   'use strict';
 
   const KINDS = [['announcement', 'Announcement'], ['promotion', 'Promotion'], ['event', 'Community event'], ['employment', 'Now hiring']];
   const LIMITS = { title: 40, body: 120 };
+  const DESTINATIONS = [
+    ['app', 'FakeBook', 'social'], ['app', 'Contacts', 'associates'], ['app', 'Messages', 'messages'],
+    ['app', 'MoneyTree', 'moneytree'], ['app', 'MyLife', 'mylife'], ['app', 'Store', 'store'],
+    ['app', 'LUCKY 7', 'lucky7'], ['app', 'Local News', 'localnews'], ['app', 'Voting booth', 'voting'],
+    ['app', 'Tutorial', 'tutorial'], ['building', 'Presidential Tower', 'townhall'],
+    ['building', 'Community Park', 'park'], ['building', 'Nightclub', 'nightclub'], ['building', 'Apartment Building', 'apartments'],
+  ];
 
   /* ---------- pure helpers (tested) ---------- */
   // <input type="datetime-local"> value (local time) ⇄ ISO UTC.
@@ -170,12 +178,27 @@
             return h('div', { class: 'imap-admin-image-control', 'data-image-variant': variant },
               h('strong', { text: `${label} artwork: ${imagePath ? 'set' : 'not set'}` }), input, attach, remove);
           };
+          const destination = h('select', { 'aria-label': `Destination for ${ad.title}`, 'data-destination': ad.id },
+            h('option', { value: 'none:', text: 'No destination' }),
+            ...DESTINATIONS.map(([type, name, key]) => {
+              const option = h('option', { value: `${type}:${key}`, text: name });
+              if (ad.destination_type === type && ad.destination_key === key) option.setAttribute('selected', '');
+              return option;
+            }));
+          destination.value = ad.destination_type && ad.destination_key ? `${ad.destination_type}:${ad.destination_key}` : 'none:';
           return h('li', { class: 'imap-admin-ad', 'data-ad': ad.id, 'data-status': ad.status },
             h('div', { class: 'imap-admin-ad-head' },
               h('strong', { text: ad.title }), h('span', { class: `imap-admin-status ${ad.status}`, text: STATUS[ad.status] || ad.status })),
             ad.body ? h('div', { class: 'imap-admin-ad-body', text: ad.body }) : null,
             h('div', { class: 'imap-admin-ad-time', text: `${new Date(ad.starts_at).toLocaleString()} → ${ad.ends_at ? new Date(ad.ends_at).toLocaleString() : 'no end'}` }),
             h('div', { class: 'imap-admin-ad-actions' },
+              destination,
+              btn('Save destination', async () => {
+                const r = reasonFor(); if (!r) return;
+                const [type, key] = destination.value.split(':');
+                await act('imap_admin_ad_destination_set', { p_id: ad.id, p_expected_version: ad.version,
+                  p_type: type, p_key: key || null, p_reason: r }, 'Destination saved.');
+              }),
               btn('↑', async () => { const r = reasonFor(); const n = moved(ids, i, -1); if (r && n) await act('imap_admin_ads_reorder', { p_ids: n, p_list_etag: state.list_etag, p_reason: r }, 'Order saved.'); }, i === 0),
               btn('↓', async () => { const r = reasonFor(); const n = moved(ids, i, 1); if (r && n) await act('imap_admin_ads_reorder', { p_ids: n, p_list_etag: state.list_etag, p_reason: r }, 'Order saved.'); }, i === ids.length - 1),
               btn(ad.enabled ? 'Disable' : 'Enable', async () => { const r = reasonFor(); if (r) await act('imap_admin_ad_set_enabled', { p_id: ad.id, p_expected_version: ad.version, p_enabled: !ad.enabled, p_reason: r }, ad.enabled ? 'Disabled.' : 'Enabled.'); }),
@@ -189,7 +212,7 @@
           catch (e) { say(c.errorMessage(e), true); return; }
           while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
           wrap.appendChild(h('h3', { text: 'Community billboard' }));
-          wrap.appendChild(h('p', { class: 'imap-admin-note', text: `Ads rotate every ${state.rotation_seconds} seconds in this order. New ads start disabled. Images are cropped to the billboard ratio and limited to 512 KB. Links and purchased ads are not available.` }));
+          wrap.appendChild(h('p', { class: 'imap-admin-note', text: `Ads rotate every ${state.rotation_seconds} seconds in this order. New ads start disabled. Images are cropped to the billboard ratio and limited to 512 KB. Destinations are limited to approved in-game locations.` }));
           wrap.appendChild(msg);
           wrap.appendChild(listReason);
           const ids = state.ads.map((a) => a.id);

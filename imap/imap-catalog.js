@@ -144,9 +144,9 @@
   window.TyrannyIMapCatalog = Object.assign(createCatalog({
     rpc: client && typeof client.rpc === 'function'
       ? async () => { const { data, error } = await client.rpc('imap_get_catalog'); if (error) throw error; return data; } : null,
-    // Existing navigation paths only; used solely when navigation is enabled (it is not, D16).
+    // Existing navigation paths only; server-approved internal billboard targets use D16.
     openApp: (key) => { if (typeof openApp === 'function') openApp(key, 'normal', { source: 'imap' }); },
-    openBuilding: () => { if (window.TyrannyIMap) window.TyrannyIMap.open(); },
-    navigationEnabled: false,
+    openBuilding: (key) => { if (window.TyrannyIMap) window.TyrannyIMap.openBuilding(key); },
+    navigationEnabled: true,
   }), exported);
 })(typeof window !== 'undefined' ? window : globalThis);

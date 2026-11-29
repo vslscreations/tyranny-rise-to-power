@@ -52,6 +52,7 @@ const files = [
   'supabase/migrations/20261202000051_imap_social_encounters.sql',
   'supabase/migrations/20261202000052_imap_buildings_chat.sql',
   'supabase/migrations/20261202000053_imap_buildings_admin_config.sql',
+  'supabase/migrations/20261202000054_imap_billboard_destinations.sql',
 ];
 
 async function setup() {
@@ -60,7 +61,7 @@ async function setup() {
     walking.realtimeMigrationSql(), walking.encounterMigrationSql(), read(files[0]), read(files[1]),
     read(files[2]), ownerCheckSql(), read(files[3]), read(files[4]), read(files[5]), notificationSetup,
     read(files[6]), "CREATE FUNCTION public.is_newsroom_moderator_for_authenticated_user() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;",
-    read(files[7]), read(files[8])]) await db.exec(sql);
+    read(files[7]), read(files[8]), read(files[9])]) await db.exec(sql);
   return db;
 }
 
@@ -138,4 +139,33 @@ test('buildings admin requires a reason, proposes selected toggles, and applies 
   await wrap.querySelector('[data-building-apply]').onclick();
   assert.equal(calls.find(([name]) => name === 'imap_admin_config_apply')[1].p_proposal_id, 9);
   assert.deepEqual(config.payload, { chat_enabled: { townhall: true, nightclub: false, park: true } });
+});
+
+test('billboard destinations accept only available catalog slugs and are audited', async (t) => {
+  const db = await setup();
+  t.after(() => db.close());
+  const asOwner = async (sql, params = []) => {
+    await db.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [walking.IDS.UA]);
+    await db.exec('SET ROLE authenticated');
+    try { return await db.query(sql, params); } finally { await db.exec('RESET ROLE'); }
+  };
+  const created = await db.query(`INSERT INTO public.imap_ads (kind, title, starts_at, enabled, sort_order)
+    VALUES ('event', 'Local festival', now() - interval '1 minute', true, 1) RETURNING id, version`);
+  const ad = created.rows[0];
+  const destinations = await asOwner('SELECT public.imap_admin_destinations_list() AS value');
+  assert.ok(destinations.rows[0].value.apps.some((x) => x.key === 'localnews'));
+  assert.ok(!destinations.rows[0].value.apps.some((x) => x.key === 'darkweb'));
+  assert.ok(!destinations.rows[0].value.buildings.some((x) => x.key === 'stocks'));
+  const set = await asOwner("SELECT public.imap_admin_ad_destination_set($1::uuid, $2, 'app', 'localnews', $3, $4::uuid) AS value",
+    [ad.id, ad.version, 'Link to local news', randomUUID()]);
+  assert.deepEqual(set.rows[0].value.ad && { type: set.rows[0].value.ad.destination_type, key: set.rows[0].value.ad.destination_key },
+    { type: 'app', key: 'localnews' });
+  await assert.rejects(asOwner("SELECT public.imap_admin_ad_destination_set($1::uuid, 2, 'app', 'darkweb', $2, $3::uuid)",
+    [ad.id, 'Try locked app', randomUUID()]), (error) => error.code === '22023');
+  const live = await asOwner('SELECT public.imap_get_billboards(NULL) AS value');
+  assert.deepEqual({ type: live.rows[0].value.ads[0].destination_type, key: live.rows[0].value.ads[0].destination_key },
+    { type: 'app', key: 'localnews' });
+  const audit = (await db.query("SELECT action, after FROM public.imap_admin_audit WHERE action = 'ad.destination'")).rows;
+  assert.equal(audit.length, 1);
+  assert.deepEqual(audit[0].after, { type: 'app', key: 'localnews' });
 });

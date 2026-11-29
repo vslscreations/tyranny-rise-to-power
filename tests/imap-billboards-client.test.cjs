@@ -58,7 +58,7 @@ function harness({ payloads = [], fail = 0, serverStart = Date.UTC(2026, 10, 27,
 }
 const H = 3600e3;
 const ad = (id, title, o = {}) => ({ id, kind: o.kind || 'announcement', title, body: o.body ?? '', image_path: o.img ?? null, image_path_night: o.night ?? null,
-  destination_type: 'none', starts_at_ms: o.start ?? 0, ends_at_ms: o.end ?? null, version: 1 });
+  destination_type: o.destinationType || 'none', destination_key: o.destinationKey ?? null, starts_at_ms: o.start ?? 0, ends_at_ms: o.end ?? null, version: 1 });
 const payload = (ads, o = {}) => ({ etag: o.etag || 'e1', rotation_seconds: o.rot ?? 12, ads, president: o.pres || { state: 'vacant' }, next_change_ms: o.next ?? null });
 const shownTitle = (s) => { const g = s.ad.childNodes.find((n) => n.getAttribute('data-live') === '1'); return g ? g.childNodes.filter((n) => n.tag === 'text').map((n) => n.textContent) : null; };
 
@@ -194,6 +194,20 @@ test('invalid or unsafe content is dropped; text is never parsed as markup', asy
   h.bb.stop();
   assert.equal(B.normalize(payload([], { rot: 1 })).rotationSeconds, 12, 'out-of-range rotation falls back');
   assert.deepEqual(B.wrap('Grand opening of the new community garden this weekend', 20, 2).length, 2);
+});
+
+test('only an internal catalog destination becomes an actionable ad link', async () => {
+  let activated = null;
+  const h = harness({ payloads: [payload([ad('linked', 'Local news', { destinationType: 'app', destinationKey: 'localnews' })])] });
+  h.bb = B.createBillboards({ rpc: async () => ({ ...payload([ad('linked', 'Local news', { destinationType: 'app', destinationKey: 'localnews' })]), server_now_ms: h.T.t }),
+    now: () => h.T.t, document: h.s.doc, window: h.win, setTimeout: () => 1, clearTimeout: () => {},
+    navigate: (destination) => { activated = destination; return true; } });
+  h.bb.start(h.s.root); await h.flush();
+  assert.deepEqual(h.bb.view().ad.destination, { type: 'app', key: 'localnews' });
+  assert.equal(h.bb.activate(), true);
+  assert.deepEqual(activated, { type: 'app', key: 'localnews' });
+  h.bb.stop();
+  assert.equal(B.validAd({ ...ad('bad', 'Unsafe'), destination_type: 'external', destination_key: 'site' }), null);
 });
 
 test('president: certified holder replaces only the vacancy lines; vacancy restores them', async () => {
