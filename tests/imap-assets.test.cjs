@@ -74,8 +74,33 @@ test('Batch 2A landmark art is registered without changing geometry or app mappi
   }
 });
 
+test('approved Batch 2B landmarks are registered without changing geometry or functionality', () => {
+  const expected = {
+    localnews: { file: 'landmarks/local-news.webp', appId: 'localnews' },
+    park: { file: 'landmarks/community-park.webp', appId: null },
+    stocks: { file: 'landmarks/stock-exchange.webp', appId: null },
+  };
+  for (const [key, approved] of Object.entries(expected)) {
+    const file = approved.file;
+    const entry = manifest.landmarks[key];
+    assert.equal(entry.src, file, `${key} source`);
+    assert.equal(entry.nightSrc, null, `${key} keeps the existing night fallback`);
+    assert.deepEqual(Object.keys(entry).sort(), ['nightSrc', 'src'], `${key} keeps default rendering bounds`);
+    assert.ok(fs.existsSync(path.resolve(__dirname, '../imap/assets', file)), `${key} file exists`);
+
+    const location = GEO.LOCATIONS[key];
+    const resolved = ASSETS.resolveLandmark(key, entry);
+    const defaults = ASSETS.resolveLandmark(key, null);
+    assert.equal(location.appId, approved.appId);
+    assert.deepEqual([resolved.x, resolved.y, resolved.width, resolved.height], [location.x, location.y, location.w, location.h]);
+    assert.equal(resolved.z, defaults.z);
+    assert.deepEqual(resolved.hotspot, defaults.hotspot);
+    assert.deepEqual(resolved.label, defaults.label);
+  }
+});
+
 test('unavailable optional artwork keeps vector fallbacks active', () => {
-  for (const key of ['localnews', 'presboard', 'park', 'stocks', 'commboard']) {
+  for (const key of ['presboard', 'commboard']) {
     assert.equal(manifest.landmarks[key].src, null, `${key} remains on its vector fallback`);
   }
   assert.equal(manifest.decorations.homelessEncampment.src, 'decorations/homeless-encampment.webp');

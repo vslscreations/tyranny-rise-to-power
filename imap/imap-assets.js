@@ -51,13 +51,13 @@ window.TyrannyIMapAssets = {
     fakebook:   { src: 'landmarks/fakebook.webp', nightSrc: null },
     townhall:   { src: 'landmarks/presidential-tower.webp', nightSrc: null },
     lucky7:     { src: 'landmarks/lucky7.webp', nightSrc: null },
-    localnews:  { src: null, nightSrc: null }, // landmarks/local-news.webp
+    localnews:  { src: 'landmarks/local-news.webp', nightSrc: null },
     presboard:  { src: null, nightSrc: null }, // landmarks/presidential-billboard.webp (+ screen rect)
     store:      { src: 'landmarks/store.webp', nightSrc: null },
     moneytree:  { src: 'landmarks/moneytree.webp', nightSrc: null },
-    park:       { src: null, nightSrc: null }, // landmarks/community-park.webp
+    park:       { src: 'landmarks/community-park.webp', nightSrc: null },
     nightclub:  { src: 'landmarks/nightclub.webp', nightSrc: null },
-    stocks:     { src: null, nightSrc: null }, // landmarks/stock-exchange.webp
+    stocks:     { src: 'landmarks/stock-exchange.webp', nightSrc: null },
     commboard:  { src: null, nightSrc: null }, // landmarks/community-billboard.webp (+ screen rect)
     apartments: { src: 'landmarks/apartments.webp', nightSrc: null },
   },
