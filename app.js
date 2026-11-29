@@ -226,6 +226,12 @@ const appCatalog = {
     color: '#ff9f7d',
     unread: 0,
   },
+  stockmarket: {
+    name: 'Stock Exchange',
+    icon: './images/icons/stock-market.svg',
+    color: '#85d6b0',
+    unread: 0,
+  },
   lucky7: {
     name: 'LUCKY 7',
     icon: './assets/lucky 7/background/icon.webp',
@@ -8024,6 +8030,11 @@ function renderAppContent(appId, mode = 'normal') {
     return;
   }
 
+  if (appId === 'stockmarket') {
+    window.TyrannyStockMarket?.render(body);
+    return;
+  }
+
   if (appId === 'mylife') {
     if (!socialState.currentCitizenHandle) {
       void ensureCurrentCitizenHandleStatus();
@@ -12282,11 +12293,12 @@ function openCreatorNotificationTarget(item) {
 }
 
 function openApp(appId, mode = 'normal') {
+  if (appId !== 'stockmarket') window.TyrannyStockMarket?.close();
   if (appId !== 'moderator') window.TyrannyActivityCenter?.deactivate();
   window.TyrannyCreatorNotifications?.close(false);
   if (appId !== 'social') cleanupSocialChatRealtime();
   const appWindow = ensureAppWindow(appId);
-  const shouldRefreshApp = appId === 'tutorial' || appId === 'moderator' || appId === 'voting' || appId === 'associates' || appId === 'assetmap' || !appWindow.dataset.initialized || appWindow.dataset.mode !== mode;
+  const shouldRefreshApp = appId === 'tutorial' || appId === 'moderator' || appId === 'voting' || appId === 'associates' || appId === 'assetmap' || appId === 'stockmarket' || !appWindow.dataset.initialized || appWindow.dataset.mode !== mode;
 
   if (shouldRefreshApp) {
     renderAppContent(appId, mode);
@@ -12313,6 +12325,7 @@ function openApp(appId, mode = 'normal') {
 }
 
 function returnHome() {
+  window.TyrannyStockMarket?.close();
   window.TyrannyActivityCenter?.deactivate();
   cleanupSocialChatRealtime();
   document.querySelectorAll('.app-window').forEach((windowNode) => {

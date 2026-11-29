@@ -4775,6 +4775,36 @@ button {
   color: #f5f7fb;
 }
 
+.stock-shell { display:grid; gap:14px; min-height:100%; padding:2px; color:#203348; }
+.stock-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.stock-head h2 { margin:4px 0; font-size:1.35rem; color:#1d3047; }
+.stock-head p { margin:0; color:#6a7c8e; font-size:.76rem; line-height:1.5; }
+.stock-head button,.stock-company button,.stock-table button,.stock-order button { min-height:40px; border:1px solid #d4e0e7; border-radius:10px; padding:8px 12px; background:#fff; color:#235a4a; font:inherit; font-size:.72rem; font-weight:700; cursor:pointer; }
+.stock-head button:disabled,.stock-company button:disabled,.stock-order button:disabled { opacity:.5; }
+.stock-overview { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.stock-overview>div { display:grid; gap:4px; padding:12px; border:1px solid #dbe7e6; border-radius:13px; background:linear-gradient(135deg,#f4f9f7,#edf4f5); }
+.stock-overview>div:first-child { grid-column:1/-1; background:linear-gradient(120deg,#e7f6ee,#edf5fa); }
+.stock-overview span { color:#687d8d; font-size:.65rem; }.stock-overview strong { color:#1f3e38; font-size:1rem; }
+.stock-positive { color:#21835a!important; }.stock-negative { color:#b24b50!important; }
+.stock-notice,.stock-muted,.stock-disclaimer { color:#6c7e8f; font-size:.68rem; line-height:1.5; }
+.stock-alert { padding:10px 12px; border-radius:10px; background:#fff0ee; color:#983c37; font-size:.72rem; }
+.stock-loading { padding:36px 12px; text-align:center; color:#718396; font-size:.75rem; }
+.stock-shell h3 { margin:8px 0 0; color:#29435a; font-size:.92rem; }
+.stock-list { display:grid; gap:9px; }
+.stock-company { display:grid; grid-template-columns:1fr auto; gap:8px 10px; padding:13px; border:1px solid #e0e8ed; border-radius:14px; background:#fff; box-shadow:0 4px 13px #243c4b0a; }
+.stock-company-title { display:flex; align-items:center; justify-content:space-between; gap:8px; grid-column:1/-1; }
+.stock-company-title>div { display:grid; gap:2px; }.stock-company-title strong { color:#25483d; font-size:.82rem; }.stock-company-title span:not(.stock-positive):not(.stock-negative) { color:#65798b; font-size:.66rem; }
+.stock-company-title>span { font-size:.7rem; font-weight:750; }
+.stock-company p { grid-column:1/-1; margin:0; color:#718293; font-size:.63rem; line-height:1.4; }
+.stock-company-price { display:grid; align-content:center; gap:2px; }.stock-company-price strong { color:#203e39; font-size:.95rem; }.stock-company-price span { color:#80909e; font-size:.6rem; }
+.stock-company button { align-self:center; background:#e8f5ed; border-color:#d3e9dc; }
+.stock-table-wrap { max-width:100%; overflow:auto; border:1px solid #e0e8ed; border-radius:12px; background:#fff; }
+.stock-table { width:100%; min-width:510px; border-collapse:collapse; font-size:.65rem; }.stock-table th,.stock-table td { padding:9px 7px; border-bottom:1px solid #edf1f4; text-align:left; white-space:nowrap; }.stock-table th { color:#64788b; font-size:.58rem; }.stock-table td { color:#314a60; }.stock-table button { min-height:32px; padding:5px 9px; }
+.stock-order,.stock-history { padding:12px; border:1px solid #dde7eb; border-radius:13px; background:#f9fbfc; }.stock-order summary,.stock-history summary { color:#31566b; font-size:.74rem; font-weight:750; cursor:pointer; }
+.stock-order form { display:grid; gap:11px; margin-top:12px; }.stock-order label { display:grid; gap:5px; color:#657b8c; font-size:.66rem; font-weight:700; }.stock-order select,.stock-order input { width:100%; min-height:42px; box-sizing:border-box; padding:9px; border:1px solid #d0dce3; border-radius:9px; background:white; color:#263d50; font:inherit; font-size:.76rem; }.stock-order-estimate { margin:0; color:#748699; font-size:.64rem; line-height:1.5; }.stock-order button { color:#fff; background:#28624f; border-color:#28624f; }
+.stock-history-list { display:grid; gap:8px; margin-top:12px; }.stock-history-list>div { display:grid; gap:4px; padding:9px 0; border-bottom:1px solid #e7edf0; color:#425c70; font-size:.67rem; }.stock-history-list time { color:#8896a2; font-size:.58rem; }
+.stock-disclaimer { padding:10px 11px; border-radius:10px; background:#f0f4f6; }
+
 .store-header {
   display: flex;
   align-items: center;

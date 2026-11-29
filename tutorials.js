@@ -96,6 +96,15 @@
       ], tip: 'Review your choice carefully before submitting your vote.', target: 'voting',
     },
     {
+      id: 'stockmarket', category: 'Earn & progress', title: 'Stock Exchange: invest in the market',
+      summary: 'Buy and sell shares in fictional companies with your game balance.',
+      paragraphs: [
+        'Browse fictional companies and their current server prices. Prices move every 15 minutes, so your holdings can gain or lose value.',
+        'Choose Buy or Sell and enter a whole number of shares. Review the confirmed server quote and 1% trading fee (minimum $1) before the trade completes.',
+        'Your portfolio shows shares, average cost, current value, and unrealized gain or loss. Recent trades show your execution prices and fees. Trades use game money only; they do not involve real securities or deposits.',
+      ], tip: 'Share prices can fall as well as rise. Invest only game money you are willing to risk.', target: 'stockmarket',
+    },
+    {
       id: 'history', category: 'World', title: 'History book: a record to come',
       summary: 'The future home for the world’s recorded history.',
       paragraphs: [
