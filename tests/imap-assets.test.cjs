@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { GEO, ASSETS } = require('../imap/imap.js');
+const fs = require('node:fs');
+const path = require('node:path');
+const { GEO, ASSETS, AMBIENT_NPCS } = require('../imap/imap.js');
 
 // Load the real manifest file the browser uses.
 global.window = {};
@@ -18,8 +20,36 @@ test('shipped manifest is valid and lists every landmark, texture and prop', () 
   assert.deepEqual(ASSETS.validate(manifest), []);
 });
 
-test('shipped manifest has no artwork yet, so everything uses vector fallback', () => {
-  Object.values(manifest.landmarks).forEach((e) => assert.equal(e.src, null));
+test('supplied Presidential Tower and encampment artwork is registered at approved bounds', () => {
+  const tower = manifest.landmarks.townhall;
+  assert.equal(tower.src, 'landmarks/presidential-tower.webp');
+  assert.equal(tower.nightSrc, null);
+  assert.ok(fs.existsSync(path.resolve(__dirname, '../imap/assets', tower.src)));
+  assert.equal(GEO.LOCATIONS.townhall.appId, 'voting');
+  const resolvedTower = ASSETS.resolveLandmark('townhall', tower);
+  assert.deepEqual([resolvedTower.x, resolvedTower.y, resolvedTower.width, resolvedTower.height], [620, 600, 160, 193]);
+  assert.deepEqual(resolvedTower.hotspot, { x: 616, y: 596, width: 168, height: 201 });
+  assert.deepEqual(resolvedTower.label, { x: 700, y: 696.5 });
+
+  const camp = manifest.decorations.homelessEncampment;
+  assert.equal(camp.src, 'decorations/homeless-encampment.webp');
+  assert.deepEqual([camp.x, camp.y, camp.width, camp.height, camp.layer], [632, 222, 136, 133, 'props']);
+  assert.ok(fs.existsSync(path.resolve(__dirname, '../imap/assets', camp.src)));
+  for (const actor of AMBIENT_NPCS.ACTORS) {
+    const poses = actor.route ? [actor.route.from, actor.route.to] : [actor.anchor];
+    for (const pose of poses) {
+      assert.ok(pose.x - AMBIENT_NPCS.FRAME.worldWidth / 2 >= camp.x, `${actor.id} left frame bound`);
+      assert.ok(pose.x + AMBIENT_NPCS.FRAME.worldWidth / 2 <= camp.x + camp.width, `${actor.id} right frame bound`);
+      assert.ok(pose.y - AMBIENT_NPCS.FRAME.worldHeight >= camp.y, `${actor.id} top frame bound`);
+      assert.ok(pose.y <= camp.y + camp.height, `${actor.id} bottom frame bound`);
+    }
+  }
+});
+
+test('unavailable optional artwork keeps vector fallbacks active', () => {
+  assert.equal(manifest.landmarks.lucky7.src, null);
+  assert.equal(manifest.decorations.homelessEncampment.src, 'decorations/homeless-encampment.webp');
+  assert.equal(manifest.landmarks.townhall.nightSrc, null);
   Object.values(manifest.ordinary).forEach((list) => assert.equal(list.length, 0));
   Object.values(manifest.ambientNpcs).forEach((entry) => assert.equal(entry.src, null));
 });

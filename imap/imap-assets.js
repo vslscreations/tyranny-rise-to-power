@@ -49,7 +49,7 @@ window.TyrannyIMapAssets = {
        hotspot {x,y,width,height}, label {x,y}, screen {x,y,width,height} (billboards) */
   landmarks: {
     fakebook:   { src: null, nightSrc: null }, // landmarks/fakebook.webp
-    townhall:   { src: null, nightSrc: null }, // landmarks/presidential-tower.webp
+    townhall:   { src: 'landmarks/presidential-tower.webp', nightSrc: null },
     lucky7:     { src: null, nightSrc: null }, // landmarks/lucky7.webp
     localnews:  { src: null, nightSrc: null }, // landmarks/local-news.webp
     presboard:  { src: null, nightSrc: null }, // landmarks/presidential-billboard.webp (+ screen rect)
@@ -76,7 +76,7 @@ window.TyrannyIMapAssets = {
   },
 
   decorations: {
-    homelessEncampment: { src: null, x: 632, y: 222, width: 136, height: 133, layer: 'props' },
+    homelessEncampment: { src: 'decorations/homeless-encampment.webp', x: 632, y: 222, width: 136, height: 133, layer: 'props' },
   },
 
   ambientNpcs: {
