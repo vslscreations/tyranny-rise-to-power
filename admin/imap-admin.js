@@ -115,6 +115,7 @@
     function ctx(myEpoch, myView) {
       return {
         doc, h: (...a) => h(doc, ...a), rpc: (fn, args) => call(fn, args, myEpoch, myView), newRequestId, validReason, errorMessage,
+        storage: typeof opts.getStorage === 'function' ? opts.getStorage() : (opts.storage || null),
         refreshPublicBillboards: opts.refreshPublicBillboards || (() => {}),
         onCleanup: (fn) => cleanup.push(fn),
       };
@@ -279,6 +280,10 @@
         admin = createAdmin({
           document: d,
           rpc: async (fn, args) => { const { data, error } = await client.rpc(fn, args); if (error) throw error; return data; },
+          getStorage: () => {
+            try { return typeof client.storage?.from === 'function' ? client.storage.from('imap-billboards') : null; }
+            catch { return null; }
+          },
           host: d.querySelector('.phone-screen') || d.body,
           // Phase 9 billboards re-fetch (etag) when restarted; only while iMap is open.
           refreshPublicBillboards: () => {

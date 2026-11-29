@@ -62,6 +62,26 @@ const ad = (id, title, o = {}) => ({ id, kind: o.kind || 'announcement', title, 
 const payload = (ads, o = {}) => ({ etag: o.etag || 'e1', rotation_seconds: o.rot ?? 12, ads, president: o.pres || { state: 'vacant' }, next_change_ms: o.next ?? null });
 const shownTitle = (s) => { const g = s.ad.childNodes.find((n) => n.getAttribute('data-live') === '1'); return g ? g.childNodes.filter((n) => n.tag === 'text').map((n) => n.textContent) : null; };
 
+test('image processing center-crops to the billboard ratio, produces bounded WebP, and derives public storage URLs from HTTPS config', async () => {
+  const draws = [], canvas = { width: 0, height: 0, getContext: () => ({ drawImage: (...args) => draws.push(args) }),
+    toBlob: (done, type) => done(new Blob(['compressed'], { type })) };
+  const image = { width: 1440, height: 980, close() { this.closed = true; } };
+  const prepared = await B.prepareBillboardImage({ type: 'image/png' }, { decode: async () => image, createCanvas: () => canvas });
+  assert.equal(prepared.type, 'image/webp'); assert.equal(prepared.extension, 'webp');
+  assert.deepEqual([prepared.width, prepared.height], [1440, 980]); assert.ok(prepared.blob.size <= 524288);
+  assert.equal(image.closed, true); assert.equal(draws.length, 1);
+  await assert.rejects(B.prepareBillboardImage({ type: 'image/svg+xml' }), /PNG, JPEG or WebP/);
+  let crop;
+  const square = { width: 100, height: 100, close() {} };
+  const cropped = await B.prepareBillboardImage({ type: 'image/jpeg' }, { decode: async () => square,
+    createCanvas: () => ({ width: 0, height: 0, getContext: () => ({ drawImage: (...args) => { crop = args.slice(1, 5); } }),
+      toBlob: (done, type) => done(new Blob(['cropped'], { type })) }) });
+  assert.deepEqual(crop, [0, 16, 100, 68]);
+  assert.equal(cropped.width / cropped.height, 72 / 49);
+  assert.equal(B.publicImageBase('https://example.test/project/'), 'https://example.test/project/storage/v1/object/public/imap-billboards');
+  assert.equal(B.publicImageBase('http://example.test'), null);
+});
+
 test('loading and empty states keep the existing placeholder artwork', async () => {
   const h = harness({ payloads: [payload([])] });
   h.bb.start(h.s.root);

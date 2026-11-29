@@ -137,6 +137,33 @@ test('ad text is rendered as plain text (markup is never interpreted)', async ()
   assert.ok(m.d.body.querySelector('[data-ad]').textContent.includes('<img src=x onerror=alert(1)>'));
 });
 
+test('image upload attaches the versioned owner path and removes the upload if the RPC fails', async () => {
+  const uploaded = [], removed = [], calls = [];
+  const storage = {
+    async upload(path, blob, options) { uploaded.push({ path, blob, options }); return { data: { path }, error: null }; },
+    async remove(paths) { removed.push(paths); return { data: paths, error: null }; },
+  };
+  let request = 0;
+  const newRequestId = () => `11111111-1111-4111-8111-${String(++request).padStart(12, '0')}`;
+  const prepared = { blob: new Blob(['image']), type: 'image/webp', extension: 'webp' };
+  const ad = AD({ version: 7 });
+  const result = await BB.uploadAndAttachImage({ storage, ad, variant: 'night', file: {}, reason: 'Update artwork', newRequestId,
+    prepare: async () => prepared, rpc: async (fn, args) => { calls.push([fn, args]); return { ad }; } });
+  assert.equal(result.path, uploaded[0].path);
+  assert.equal(uploaded[0].options.contentType, 'image/webp'); assert.equal(uploaded[0].options.upsert, false);
+  assert.equal(calls[0][0], 'imap_admin_ad_attach_image');
+  assert.deepEqual(calls[0][1], { p_id: ad.id, p_expected_version: 7, p_variant: 'night', p_image_path: result.path,
+    p_reason: 'Update artwork', p_request_id: '11111111-1111-4111-8111-000000000002' });
+  assert.deepEqual(removed, []);
+  const failure = new Error('RPC failed');
+  await assert.rejects(BB.uploadAndAttachImage({ storage, ad, variant: 'day', file: {}, reason: 'Retry artwork', newRequestId,
+    prepare: async () => prepared, rpc: async () => { throw failure; } }), (error) => error === failure);
+  assert.deepEqual(removed, [[uploaded[1].path]]);
+  await assert.rejects(BB.uploadAndAttachImage({ storage, ad, variant: 'day', file: {}, reason: 'Oversized image', newRequestId,
+    prepare: async () => ({ ...prepared, blob: new Blob([Buffer.alloc(524289)] ) }), rpc: async () => assert.fail('must not attach') }), /larger than 512 KB/);
+  assert.equal(uploaded.length, 2, 'invalid processed output is rejected before upload');
+});
+
 test('pure helpers: validation, diffs, moves, local time conversion, request ids, section states', () => {
   const ok = BB.validateDraft({ kind: 'event', title: 'Fair', body: '', starts: '2026-12-01T10:00', ends: '' });
   assert.ok(ok.ok); assert.equal(ok.fields.ends_at, null);

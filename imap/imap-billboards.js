@@ -31,7 +31,13 @@
   const VISIBLE_REFETCH_MS = 60 * 1000;
   const RETRY_MS = [10000, 30000, 120000];
   const SCREEN_W = 144;
+  const SCREEN_H = 98;
+  const SCREEN_RATIO_W = 72;
+  const SCREEN_RATIO_H = 49;
+  const IMAGE_MAX_BYTES = 524288;
+  const IMAGE_MAX_WIDTH = 1440;
   const PATH_RE = /^ads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|png|jpg)$/;
+  const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
   const KIND_LABEL = { announcement: 'ANNOUNCEMENT', promotion: 'PROMOTION', event: 'COMMUNITY EVENT', employment: 'NOW HIRING' };
   const UNSAFE = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/;
 
@@ -92,6 +98,53 @@
       president: pres,
       nextChangeMs: Number.isFinite(Number(payload.next_change_ms)) && payload.next_change_ms !== null ? Number(payload.next_change_ms) : null,
     };
+  }
+
+  async function prepareBillboardImage(file, options = {}) {
+    if (!file || !IMAGE_TYPES[file.type]) throw new Error('Choose a PNG, JPEG or WebP image.');
+    const decode = options.decode || (typeof root.createImageBitmap === 'function' ? root.createImageBitmap.bind(root) : null);
+    if (!decode) throw new Error('Image processing is unavailable in this browser.');
+    const image = await decode(file);
+    try {
+      const sourceWidth = Number(image.width), sourceHeight = Number(image.height);
+        if (!Number.isInteger(sourceWidth) || !Number.isInteger(sourceHeight) || sourceWidth <= 0 || sourceHeight <= 0) {
+          throw new Error('The image dimensions are invalid.');
+        }
+        const targetRatio = SCREEN_RATIO_W / SCREEN_RATIO_H;
+        const sourceRatio = sourceWidth / sourceHeight;
+        const cropWidth = sourceRatio > targetRatio ? Math.floor(sourceHeight * targetRatio) : sourceWidth;
+        const cropHeight = sourceRatio < targetRatio ? Math.floor(sourceWidth / targetRatio) : sourceHeight;
+        const cropX = Math.floor((sourceWidth - cropWidth) / 2), cropY = Math.floor((sourceHeight - cropHeight) / 2);
+      const makeCanvas = options.createCanvas || (() => root.document && root.document.createElement('canvas'));
+      const canvas = makeCanvas();
+      const context = canvas && canvas.getContext('2d', { alpha: false });
+      if (!canvas || !context || typeof canvas.toBlob !== 'function') throw new Error('Image processing is unavailable in this browser.');
+      const initialWidth = Math.max(SCREEN_RATIO_W, Math.floor(Math.min(sourceWidth, IMAGE_MAX_WIDTH) / SCREEN_RATIO_W) * SCREEN_RATIO_W);
+      const scales = [1, 0.85, 0.7, 0.55, 0.4, 0.28];
+      const qualities = [0.9, 0.78, 0.66];
+      for (const scale of scales) {
+        const width = Math.max(SCREEN_RATIO_W, Math.floor((initialWidth * scale) / SCREEN_RATIO_W) * SCREEN_RATIO_W);
+        const height = width * SCREEN_RATIO_H / SCREEN_RATIO_W;
+        canvas.width = width; canvas.height = height;
+        context.drawImage(image, cropX, cropY, cropWidth, cropHeight, 0, 0, width, height);
+        for (const quality of qualities) {
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
+          if (!blob || !IMAGE_TYPES[blob.type]) continue;
+          if (blob.size <= IMAGE_MAX_BYTES) return { blob, type: blob.type, extension: IMAGE_TYPES[blob.type], width, height };
+        }
+      }
+      throw new Error('The processed image is larger than 512 KB. Choose a simpler image.');
+    } finally {
+      if (typeof image.close === 'function') image.close();
+    }
+  }
+
+  function publicImageBase(projectUrl) {
+    try {
+      const url = new URL(projectUrl);
+      if (url.protocol !== 'https:') return null;
+      return `${url.origin}${url.pathname.replace(/\/+$/, '')}/storage/v1/object/public/imap-billboards`;
+    } catch { return null; }
   }
 
   /* ---------------- controller ---------------- */
@@ -300,7 +353,7 @@
 
   function safeStorage(r) { try { return r.localStorage || null; } catch { return null; } }
 
-  const exported = { createBillboards, validAd, liveAds, rotationIndex, msToNextSlot, wrap, normalize, CACHE_KEY, REFRESH_MS };
+  const exported = { createBillboards, validAd, liveAds, rotationIndex, msToNextSlot, wrap, normalize, prepareBillboardImage, publicImageBase, CACHE_KEY, REFRESH_MS };
   if (typeof module === 'object' && module.exports) module.exports = exported;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
@@ -322,7 +375,7 @@
           clock: window.TyrannyWorldClock && typeof window.TyrannyWorldClock.serverNow === 'function'
             ? { now: () => window.TyrannyWorldClock.serverNow() } : null,
           gameTime: (ms) => window.TyrannyIMap && window.TyrannyIMap.clock ? window.TyrannyIMap.clock.gameTime(ms) : null,
-          imageBase: window.TYRANNY_BILLBOARD_IMAGE_BASE || null,   // deferred: storage not configured
+          imageBase: window.TYRANNY_BILLBOARD_IMAGE_BASE || publicImageBase(window.TYRANNY_SUPABASE_CONFIG?.url || client.supabaseUrl),
         });
       }
       instance.start(container);

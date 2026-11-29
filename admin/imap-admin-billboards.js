@@ -1,8 +1,8 @@
 /*
  * iMap Control Center — Community billboard management section (Phase 10, owner only).
- * Uses only the server RPCs from migration 20261202000040 (every call is authorized and validated
- * on the server, audited with a reason, idempotent by request id, and version-checked).
- * Text ads only: no image uploads, destinations, presidential changes or purchased ads.
+ * Management changes use server RPCs from migration 20261202000040 (authorized, audited,
+ * idempotent and version-checked). Image bytes use the owner-scoped Storage bucket and attachment
+ * RPC. Destinations, presidential changes and purchased ads remain unavailable.
  */
 (function (root) {
   'use strict';
@@ -49,6 +49,28 @@
     const j = index + delta;
     if (j < 0 || j >= ids.length) return null;
     const out = ids.slice(); [out[index], out[j]] = [out[j], out[index]]; return out;
+  }
+  async function uploadAndAttachImage({ storage, rpc, ad, variant, file, reason, newRequestId, prepare }) {
+    if (!storage || typeof storage.upload !== 'function' || typeof storage.remove !== 'function') throw new Error('Billboard image storage is unavailable.');
+    const processImage = prepare || (root.TyrannyBillboards && root.TyrannyBillboards.prepareBillboardImage);
+    if (typeof processImage !== 'function') throw new Error('Image processing is unavailable in this browser.');
+    const prepared = await processImage(file);
+    const extensions = { 'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'jpg' };
+    if (!prepared || !prepared.blob || prepared.blob.size < 1 || prepared.blob.size > 524288
+        || extensions[prepared.type] !== prepared.extension) throw new Error('The processed image is invalid or larger than 512 KB.');
+    const path = `ads/${newRequestId()}.${prepared.extension}`;
+    const uploaded = await storage.upload(path, prepared.blob, { contentType: prepared.type, upsert: false, cacheControl: '31536000' });
+    if (uploaded && uploaded.error) throw uploaded.error;
+    try {
+      const result = await rpc('imap_admin_ad_attach_image', {
+        p_id: ad.id, p_expected_version: ad.version, p_variant: variant, p_image_path: path,
+        p_reason: reason, p_request_id: newRequestId(),
+      });
+      return { result, path };
+    } catch (error) {
+      try { await storage.remove([path]); } catch { /* the attachment error is the actionable failure */ }
+      throw error;
+    }
   }
   const STATUS = { live: 'Live', scheduled: 'Scheduled', disabled: 'Disabled', expired: 'Expired' };
 
@@ -123,6 +145,31 @@
         function row(ad, i, ids) {
           const reasonFor = () => { const r = c.validReason(listReason.value); if (!r) say('Enter a reason (5–300 characters) above the list first.', true); return r; };
           const btn = (text, onclick, disabled) => h('button', { type: 'button', class: 'imap-admin-btn', text, onclick, disabled: disabled || null });
+          const imageControl = (variant, imagePath) => {
+            const label = variant === 'day' ? 'Day' : 'Night';
+            const input = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', 'aria-label': `${label} billboard image` });
+            const attach = btn(`Upload ${label.toLowerCase()} image`, async () => {
+              const reason = reasonFor(), file = input.files && input.files[0];
+              if (!reason) return;
+              if (!file) return say(`Choose a ${label.toLowerCase()} image first.`, true);
+              try {
+                await uploadAndAttachImage({ storage: c.storage, rpc: c.rpc, ad, variant, file, reason, newRequestId: c.newRequestId });
+                say(`${label} billboard image saved.`); c.refreshPublicBillboards(); await reload();
+              } catch (error) { say(c.errorMessage(error), true); }
+            }, !c.storage || (variant === 'night' && !ad.image_path));
+            const remove = btn(`Remove ${label.toLowerCase()} image`, async () => {
+              const reason = reasonFor(); if (!reason) return;
+              try {
+                await c.rpc('imap_admin_ad_attach_image', {
+                  p_id: ad.id, p_expected_version: ad.version, p_variant: variant, p_image_path: null,
+                  p_reason: reason, p_request_id: c.newRequestId(),
+                });
+                say(`${label} billboard image removed.`); c.refreshPublicBillboards(); await reload();
+              } catch (error) { say(c.errorMessage(error), true); if (error && error.code === '40001') await reload(); }
+            }, !imagePath);
+            return h('div', { class: 'imap-admin-image-control', 'data-image-variant': variant },
+              h('strong', { text: `${label} artwork: ${imagePath ? 'set' : 'not set'}` }), input, attach, remove);
+          };
           return h('li', { class: 'imap-admin-ad', 'data-ad': ad.id, 'data-status': ad.status },
             h('div', { class: 'imap-admin-ad-head' },
               h('strong', { text: ad.title }), h('span', { class: `imap-admin-status ${ad.status}`, text: STATUS[ad.status] || ad.status })),
@@ -133,7 +180,8 @@
               btn('↓', async () => { const r = reasonFor(); const n = moved(ids, i, 1); if (r && n) await act('imap_admin_ads_reorder', { p_ids: n, p_list_etag: state.list_etag, p_reason: r }, 'Order saved.'); }, i === ids.length - 1),
               btn(ad.enabled ? 'Disable' : 'Enable', async () => { const r = reasonFor(); if (r) await act('imap_admin_ad_set_enabled', { p_id: ad.id, p_expected_version: ad.version, p_enabled: !ad.enabled, p_reason: r }, ad.enabled ? 'Disabled.' : 'Enabled.'); }),
               btn('Edit', () => { const old = wrap.querySelector('[data-editor]'); if (old) old.parentNode.removeChild(old); wrap.appendChild(editor(ad)); }),
-              btn('Delete', async () => { const r = reasonFor(); if (r) await act('imap_admin_ad_delete', { p_id: ad.id, p_expected_version: ad.version, p_reason: r }, 'Deleted.'); })));
+              btn('Delete', async () => { const r = reasonFor(); if (r) await act('imap_admin_ad_delete', { p_id: ad.id, p_expected_version: ad.version, p_reason: r }, 'Deleted.'); })),
+            h('div', { class: 'imap-admin-images' }, imageControl('day', ad.image_path), imageControl('night', ad.image_path_night)));
         }
 
         async function reload() {
@@ -141,7 +189,7 @@
           catch (e) { say(c.errorMessage(e), true); return; }
           while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
           wrap.appendChild(h('h3', { text: 'Community billboard' }));
-          wrap.appendChild(h('p', { class: 'imap-admin-note', text: `Text ads rotate every ${state.rotation_seconds} seconds in this order. New ads start disabled. Images, links and purchased ads are not available yet.` }));
+          wrap.appendChild(h('p', { class: 'imap-admin-note', text: `Ads rotate every ${state.rotation_seconds} seconds in this order. New ads start disabled. Images are cropped to the billboard ratio and limited to 512 KB. Links and purchased ads are not available.` }));
           wrap.appendChild(msg);
           wrap.appendChild(listReason);
           const ids = state.ads.map((a) => a.id);
@@ -156,7 +204,7 @@
     };
   }
 
-  const exported = { billboardsSection, validateDraft, diffFields, moved, toLocalInput, fromLocalInput, KINDS };
+  const exported = { billboardsSection, validateDraft, diffFields, moved, toLocalInput, fromLocalInput, uploadAndAttachImage, KINDS };
   if (typeof module === 'object' && module.exports) module.exports = exported;
   if (typeof window !== 'undefined' && window.TyrannyIMapAdmin) window.TyrannyIMapAdmin.registerSection(billboardsSection());
 })(typeof window !== 'undefined' ? window : globalThis);

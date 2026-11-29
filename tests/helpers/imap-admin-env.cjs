@@ -10,6 +10,14 @@ const root = path.join(__dirname, '..', '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const BILLBOARDS = 'supabase/migrations/20261202000030_imap_billboards.sql';
 const ADMIN = 'supabase/migrations/20261202000040_imap_admin_core.sql';
+const STORAGE = `CREATE SCHEMA storage;
+  CREATE TABLE storage.buckets (id text PRIMARY KEY, name text NOT NULL, public boolean NOT NULL,
+    file_size_limit bigint, allowed_mime_types text[]);
+  CREATE TABLE storage.objects (bucket_id text NOT NULL, name text NOT NULL, owner_id text, metadata jsonb NOT NULL DEFAULT '{}',
+    PRIMARY KEY (bucket_id, name));
+  ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+  GRANT USAGE ON SCHEMA storage TO anon, authenticated, service_role;
+  GRANT SELECT, INSERT, DELETE ON storage.objects TO authenticated;`;
 
 function ownerCheckSql() {
   const src = read('supabase/migrations/20261130000019_voting_booth_polling.sql');
@@ -24,7 +32,7 @@ function ownerCheckSql() {
 }
 
 function adminSchemaSql() {
-  return [h.environmentSql(), ownerCheckSql(), read(BILLBOARDS), read(ADMIN)];
+  return [h.environmentSql(), ownerCheckSql(), read(BILLBOARDS), read(ADMIN), STORAGE];
 }
 
-module.exports = { adminSchemaSql, ownerCheckSql, IDS: h.IDS, BILLBOARDS, ADMIN };
+module.exports = { adminSchemaSql, ownerCheckSql, IDS: h.IDS, BILLBOARDS, ADMIN, STORAGE };
