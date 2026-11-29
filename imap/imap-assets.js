@@ -48,18 +48,18 @@ window.TyrannyIMapAssets = {
        z                        rendering order (default: bottom edge)
        hotspot {x,y,width,height}, label {x,y}, screen {x,y,width,height} (billboards) */
   landmarks: {
-    fakebook:   { src: null, nightSrc: null }, // landmarks/fakebook.webp
+    fakebook:   { src: 'landmarks/fakebook.webp', nightSrc: null },
     townhall:   { src: 'landmarks/presidential-tower.webp', nightSrc: null },
-    lucky7:     { src: null, nightSrc: null }, // landmarks/lucky7.webp
+    lucky7:     { src: 'landmarks/lucky7.webp', nightSrc: null },
     localnews:  { src: null, nightSrc: null }, // landmarks/local-news.webp
     presboard:  { src: null, nightSrc: null }, // landmarks/presidential-billboard.webp (+ screen rect)
-    store:      { src: null, nightSrc: null }, // landmarks/store.webp
-    moneytree:  { src: null, nightSrc: null }, // landmarks/moneytree.webp
+    store:      { src: 'landmarks/store.webp', nightSrc: null },
+    moneytree:  { src: 'landmarks/moneytree.webp', nightSrc: null },
     park:       { src: null, nightSrc: null }, // landmarks/community-park.webp
-    nightclub:  { src: null, nightSrc: null }, // landmarks/nightclub.webp
+    nightclub:  { src: 'landmarks/nightclub.webp', nightSrc: null },
     stocks:     { src: null, nightSrc: null }, // landmarks/stock-exchange.webp
     commboard:  { src: null, nightSrc: null }, // landmarks/community-billboard.webp (+ screen rect)
-    apartments: { src: null, nightSrc: null }, // landmarks/apartments.webp
+    apartments: { src: 'landmarks/apartments.webp', nightSrc: null },
   },
 
   /* Ordinary (non-functional) buildings, by style. Add any number of sprites per style:

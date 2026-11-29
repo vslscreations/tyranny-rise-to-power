@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { withBuildVersion } = require('../asset-version.js');
 const { GEO, ASSETS, AMBIENT_NPCS } = require('../imap/imap.js');
 
 // Load the real manifest file the browser uses.
@@ -46,8 +47,37 @@ test('supplied Presidential Tower and encampment artwork is registered at approv
   }
 });
 
+test('Batch 2A landmark art is registered without changing geometry or app mappings', () => {
+  const expected = {
+    lucky7: { src: 'landmarks/lucky7.webp', appId: 'lucky7' },
+    fakebook: { src: 'landmarks/fakebook.webp', appId: 'social' },
+    moneytree: { src: 'landmarks/moneytree.webp', appId: 'moneytree' },
+    apartments: { src: 'landmarks/apartments.webp', appId: null },
+    nightclub: { src: 'landmarks/nightclub.webp', appId: null },
+    store: { src: 'landmarks/store.webp', appId: 'store' },
+  };
+  for (const [key, approved] of Object.entries(expected)) {
+    const entry = manifest.landmarks[key];
+    assert.equal(entry.src, approved.src, `${key} source`);
+    assert.equal(entry.nightSrc, null, `${key} keeps the existing night fallback`);
+    assert.deepEqual(Object.keys(entry).sort(), ['nightSrc', 'src'], `${key} keeps default rendering layer and overrides`);
+    assert.ok(fs.existsSync(path.resolve(__dirname, '../imap/assets', entry.src)), `${key} file exists`);
+
+    const location = GEO.LOCATIONS[key];
+    const resolved = ASSETS.resolveLandmark(key, entry);
+    const defaults = ASSETS.resolveLandmark(key, null);
+    assert.equal(location.appId, approved.appId, `${key} app mapping`);
+    assert.deepEqual([resolved.x, resolved.y, resolved.width, resolved.height], [location.x, location.y, location.w, location.h]);
+    assert.equal(resolved.z, defaults.z);
+    assert.deepEqual(resolved.hotspot, defaults.hotspot);
+    assert.deepEqual(resolved.label, defaults.label);
+  }
+});
+
 test('unavailable optional artwork keeps vector fallbacks active', () => {
-  assert.equal(manifest.landmarks.lucky7.src, null);
+  for (const key of ['localnews', 'presboard', 'park', 'stocks', 'commboard']) {
+    assert.equal(manifest.landmarks[key].src, null, `${key} remains on its vector fallback`);
+  }
   assert.equal(manifest.decorations.homelessEncampment.src, 'decorations/homeless-encampment.webp');
   assert.equal(manifest.landmarks.townhall.nightSrc, null);
   Object.values(manifest.ordinary).forEach((list) => assert.equal(list.length, 0));
@@ -138,4 +168,21 @@ test('file paths resolve against basePath; absolute and relative URLs are kept',
   assert.equal(ASSETS.url(m, 'https://cdn.example.com/a.webp'), 'https://cdn.example.com/a.webp');
   assert.equal(ASSETS.url(m, './other/a.webp'), './other/a.webp');
   assert.equal(ASSETS.url(m, null), null);
+});
+
+test('landmark paths use build-version cache busting without changing external URLs', () => {
+  const previous = global.window.TyrannyVersionedAssetUrl;
+  global.window.TyrannyVersionedAssetUrl = (value) => withBuildVersion(
+    value,
+    'batch-2a-build',
+    'https://example.test/game/',
+    'https://example.test',
+  );
+  try {
+    assert.equal(ASSETS.url(manifest, 'landmarks/lucky7.webp'), 'https://example.test/game/imap/assets/landmarks/lucky7.webp?v=batch-2a-build');
+    assert.equal(ASSETS.url(manifest, 'https://cdn.example.com/lucky7.webp'), 'https://cdn.example.com/lucky7.webp');
+  } finally {
+    if (previous === undefined) delete global.window.TyrannyVersionedAssetUrl;
+    else global.window.TyrannyVersionedAssetUrl = previous;
+  }
 });
