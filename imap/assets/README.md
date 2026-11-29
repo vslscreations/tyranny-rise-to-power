@@ -10,5 +10,6 @@ imap/assets/
   textures/    tileable asphalt, sidewalk, pavers, plaza, lawn
 ```
 
-Sizes, camera angle, transparency and placement rules: `docs/imap/IMAP_ASSET_MANIFEST.md`.
+Production filenames, sizes, camera angle, transparency, priority and placement rules:
+`docs/imap/IMAP_ASSET_PRODUCTION_MANIFEST.md`.
 Missing or broken files are safe: iMap falls back to its built-in vector art.

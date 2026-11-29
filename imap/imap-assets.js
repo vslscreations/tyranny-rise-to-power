@@ -5,7 +5,7 @@
  * built-in vector artwork for that item, so artwork can be added one piece at a time.
  *
  * File names are relative to `basePath` (imap/assets/). Use transparent PNG or WebP.
- * Full art requirements: docs/imap/IMAP_ASSET_MANIFEST.md
+ * Production art requirements: docs/imap/IMAP_ASSET_PRODUCTION_MANIFEST.md
  *
  * Coordinates are iMap world units (the city is 1400 × 2100 units).
  * Artwork never contains walking squares, labels, billboard screen content,

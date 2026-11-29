@@ -6,7 +6,7 @@
  * so encounters work with no artwork at all.
  *
  * Files are relative to basePath. Suggested format: WebP, 4:3 landscape, at least 960 × 720,
- * no text baked in (titles and choices are drawn live). See docs/imap/IMAP_ASSET_MANIFEST.md.
+ * no text baked in (titles and choices are drawn live). See docs/imap/IMAP_ASSET_PRODUCTION_MANIFEST.md.
  * `art_key` is not sent by the server yet (proposed with the Phase 3C follow-up migration);
  * until then only category images are used.
  */

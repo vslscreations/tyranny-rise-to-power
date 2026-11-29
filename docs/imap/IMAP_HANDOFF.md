@@ -79,7 +79,7 @@ Findings:
 Previous status:
 **Phase 2B — Walking backend: COMPLETE (2026-11-25).** Engine `…0047` verified on TEST and recorded in its history; `…0048` pending. Earlier status (kept for history): implemented, tested locally, TEST environment located. The migration has not been verified on TEST: TEST lacks two prerequisites (activity journal `…0043`, `pg_cron`), and its migration history diverges from production (see "TEST environment"). A developer decision is needed (options below). Full regression suite: **83/83 pass**. Migration `supabase/migrations/20261130000047_imap_walking_engine.sql`. Tests: 18/18 database checks (PGlite, in `npm test`), 7/7 concurrency checks on real PostgreSQL 17.12, and a TEST-project SQL script. The only linked Supabase project (`msbaewlbbipflcmvjkjf`) is production, so nothing was applied. **The iMap frontend doesn't call the walking RPCs yet** (Phase 2C); Take a Step is still preview-only.
 
-Earlier phases: Phase 1C asset architecture **approved** (artwork is being produced separately; add it per `docs/imap/IMAP_ASSET_MANIFEST.md`). Vector art is frozen (decision #22).
+Earlier phases: Phase 1C asset architecture **approved** (artwork is being produced separately; use `docs/imap/IMAP_ASSET_PRODUCTION_MANIFEST.md`). Vector art is frozen (decision #22).
 
 ## Last completed task
 Session 6: located and verified the TEST repo and project, compared migrations, identified the missing prerequisites and the version conflict, ran the full `npm test` suite (83/83), re-verified the activity feed, cleanup job and security, and added a read-only TEST preflight script.
@@ -129,7 +129,7 @@ Production later, only with approval: `…0047` + `…0048` + `…0049` together
 - `imap/imap-assets.js` — artwork manifest (Phase 1C). Every entry is empty, so the vector art shows.
 - `imap/assets/README.md` — artwork folder (`landmarks/`, `ordinary/`, `props/`, `textures/`).
 - `tests/imap-assets.test.cjs` — manifest logic tests (Phase 1C).
-- `docs/imap/IMAP_ASSET_MANIFEST.md` — full art specification (Phase 1C).
+- `docs/imap/IMAP_ASSET_PRODUCTION_MANIFEST.md` — complete asset production brief, including mandatory beta and optional art.
 - `docs/imap/IMAP_PHASE2A_WALKING_ARCHITECTURE.md` — walking engine design (approved; Phase 2B changes listed at the top).
 - `supabase/migrations/20261130000047_imap_walking_engine.sql` — walking engine migration (Phase 2B, not applied).
 - `tests/imap-walking-database.test.cjs` + `tests/helpers/imap-walking-env.cjs` — 18 database checks (Phase 2B, in `npm test`).
@@ -238,10 +238,10 @@ It modifies no existing table or function. Linked Supabase project `msbaewlbbipf
 - Panning is smooth in headless Chrome, but the city is now ~4,000 SVG elements. If older phones stutter, the fix is to pre-render the static layers (ground, shadows, buildings) into one image at load and keep the interactive layers as SVG.
 
 ## Artwork
-The integration plan from Phase 1B is now built. The full, authoritative list of images, sizes, camera angle and transparency rules is in **`docs/imap/IMAP_ASSET_MANIFEST.md`**. It supersedes the shorter list that used to be here.
+The full production list of images, sizes, camera angle, transparency, priority and technical restrictions is in **`docs/imap/IMAP_ASSET_PRODUCTION_MANIFEST.md`**.
 
 ## Deployment status
-**Not deployed.** Files were written to the developer's local project folder only. Nothing was committed or pushed. Pushing to the GitHub Pages branch would publish it, so do that only after the developer approves.
+**Not deployed or pushed.** The integration branch contains local scoped checkpoints only. Pushing to the GitHub Pages branch would publish it, so do that only after the developer approves.
 
 ## Instructions for the next AI platform
 - Read this file, then `IMAP_DECISION_LOG.md` and `IMAP_DEVELOPMENT_CHECKLIST.md`. You don't need to re-inspect the whole repository.
