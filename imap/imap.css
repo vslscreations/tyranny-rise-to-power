@@ -29,7 +29,10 @@
    --imap-dark: 0 (day) → 1 (night), --imap-warm: sunrise/sunset glow. Set from the game clock. */
 .imap-overlay { --imap-dark: 0; --imap-warm: 0; }
 .imap-svg .layer-lighting, .imap-svg .layer-glow, .imap-svg .layer-labels, .imap-svg .layer-avatars,
-.imap-svg .layer-shadows, .imap-svg .layer-traffic { pointer-events: none; }
+.imap-svg .layer-shadows, .imap-svg .layer-traffic, .imap-svg .layer-ambientNpcs,
+.imap-svg .ambient-npc { pointer-events: none; }
+.imap-svg .ambient-npc-shadow { fill: #000; opacity: .28; }
+.imap-svg .ambient-npc-fallback { stroke-linejoin: round; }
 .imap-svg .night-tint { fill: #081230; opacity: calc(var(--imap-dark) * .64); transition: opacity 1.2s; }
 .imap-svg .warm-tint { fill: #ff8a3d; opacity: calc(var(--imap-warm) * .2); mix-blend-mode: soft-light; transition: opacity 1.2s; }
 .imap-svg .cast { fill: #0b0d12; opacity: calc(.32 * (1 - var(--imap-dark))); }
@@ -82,6 +85,7 @@
 .imap-svg .beacon { animation: imap-blink 1.6s steps(2) infinite; }
 @keyframes imap-blink { 50% { opacity: .2; } }
 @media (prefers-reduced-motion: reduce) { .imap-svg .drive, .imap-svg .beacon { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .imap-svg .ambient-npc { transition: none; } }
 
 /* Hotspots */
 .imap-svg .hotspot { cursor: pointer; outline: none; }

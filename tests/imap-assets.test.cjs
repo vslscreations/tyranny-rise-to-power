@@ -14,12 +14,14 @@ test('shipped manifest is valid and lists every landmark, texture and prop', () 
   assert.deepEqual(Object.keys(manifest.props).sort(), Object.keys(ASSETS.PROPS).sort());
   assert.deepEqual(Object.keys(manifest.ordinary).sort(), [...ASSETS.ARCH_KEYS].sort());
   assert.deepEqual(Object.keys(manifest.decorations).sort(), ['homelessEncampment']);
+  assert.deepEqual(Object.keys(manifest.ambientNpcs).sort(), ASSETS.AMBIENT_NPC_KEYS.slice().sort());
   assert.deepEqual(ASSETS.validate(manifest), []);
 });
 
 test('shipped manifest has no artwork yet, so everything uses vector fallback', () => {
   Object.values(manifest.landmarks).forEach((e) => assert.equal(e.src, null));
   Object.values(manifest.ordinary).forEach((list) => assert.equal(list.length, 0));
+  Object.values(manifest.ambientNpcs).forEach((entry) => assert.equal(entry.src, null));
 });
 
 test('landmark placement defaults to its city block, hotspot and label unchanged from Phase 1', () => {

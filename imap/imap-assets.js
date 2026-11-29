@@ -78,4 +78,11 @@ window.TyrannyIMapAssets = {
   decorations: {
     homelessEncampment: { src: null, x: 632, y: 222, width: 136, height: 133, layer: 'props' },
   },
+
+  ambientNpcs: {
+    homelessSeatedIdle: { src: null }, // ambient-npcs/homeless-seated-idle.png (4 × 1 frames)
+    homelessCartPush: { src: null }, // ambient-npcs/homeless-cart-push.png (8 × 4 frames)
+    homelessStandingIdle: { src: null }, // ambient-npcs/homeless-standing-idle.png (4 × 1 frames)
+    homelessShelterWalk: { src: null }, // ambient-npcs/homeless-shelter-walk.png (8 × 4 frames)
+  },
 };

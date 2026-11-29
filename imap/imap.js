@@ -10,7 +10,7 @@
  * from Supabase (balance, level, XP). Anything without a live source yet shows "—".
  *
  * SVG layers (bottom → top), all inside one transformed stage so they stay in sync:
- *   ground · shadows · buildings(asset slots) · props · path · traffic
+ *   ground · shadows · buildings(asset slots) · props · ambient NPCs · path · traffic
  *   · lighting(tint) · glow · billboards · labels · avatars · hotspots
  *   — then the HTML HUD / sheets.
  */
@@ -132,6 +132,7 @@
     const LANDMARK_KEYS = Object.keys(GEO.LOCATIONS);
     const ARCH_KEYS = ['brownstone', 'office', 'glass', 'shophouse', 'modern'];
     const DECORATION_KEYS = Object.keys(GEO.DECORATION_PARCELS);
+    const AMBIENT_NPC_KEYS = ['homelessSeatedIdle', 'homelessCartPush', 'homelessStandingIdle', 'homelessShelterWalk'];
     const TEXTURES = { asphalt: 'imAsphalt', sidewalk: 'imSidewalk', pavers: 'imPavers', plaza: 'imPlaza', lawn: 'imLawn' };
     const PROPS = { treeA: 'imTreeA', treeB: 'imTreeB', treeC: 'imTreeC', carH: 'imCarH', carV: 'imCarV', lamp: 'imLamp', bench: 'imBench', hvac: 'imHvac', tank: 'imTank', dish: 'imDish' };
     const BILLBOARDS = ['presboard', 'commboard'];
@@ -204,6 +205,10 @@
           }
         }
       });
+      Object.entries(m.ambientNpcs || {}).forEach(([k, e]) => {
+        if (!AMBIENT_NPC_KEYS.includes(k)) problems.push(`ambientNpcs.${k}: unknown sprite sheet.`);
+        else checkSrc(`ambientNpcs.${k}.src`, e?.src);
+      });
       if (m.ground) checkSrc('ground.src', m.ground.src);
       return problems;
     }
@@ -213,10 +218,76 @@
       return /^(https?:|data:|\/|\.\/|\.\.\/)/.test(src) ? src : `${manifest?.basePath || ''}${src}`;
     }
 
-    return { LANDMARK_KEYS, ARCH_KEYS, TEXTURES, PROPS, BILLBOARDS, DECORATION_KEYS, resolveLandmark, pickSprite, validate, url };
+    return { LANDMARK_KEYS, ARCH_KEYS, TEXTURES, PROPS, BILLBOARDS, DECORATION_KEYS, AMBIENT_NPC_KEYS, resolveLandmark, pickSprite, validate, url };
   })();
 
-  if (typeof module === 'object' && module.exports) module.exports = { GEO, CLOCK, ASSETS };
+  /* ------------------------------------------------------------------ */
+  /* Ambient NPC presentation data and deterministic animation helpers  */
+  /* ------------------------------------------------------------------ */
+  const AMBIENT_NPCS = (() => {
+    const FRAME = { width: 128, height: 160, worldWidth: 32, worldHeight: 40 };
+    const SHEETS = {
+      homelessSeatedIdle: { src: 'ambient-npcs/homeless-seated-idle.png', columns: 4, rows: 1, mode: 'idle' },
+      homelessCartPush: { src: 'ambient-npcs/homeless-cart-push.png', columns: 8, rows: 4, mode: 'walk' },
+      homelessStandingIdle: { src: 'ambient-npcs/homeless-standing-idle.png', columns: 4, rows: 1, mode: 'idle' },
+      homelessShelterWalk: { src: 'ambient-npcs/homeless-shelter-walk.png', columns: 8, rows: 4, mode: 'walk' },
+    };
+    const ACTORS = [
+      { id: 'homeless-seated', sheet: 'homelessSeatedIdle', anchor: { x: 650, y: 343 }, mode: 'idle', idleDuration: 2, idlePauseMin: 5, idlePauseMax: 9 },
+      { id: 'homeless-cart', sheet: 'homelessCartPush', route: { from: { x: 684, y: 270 }, to: { x: 716, y: 270 }, speed: 8, pause: .7 }, mode: 'walk' },
+      { id: 'homeless-standing', sheet: 'homelessStandingIdle', anchor: { x: 747, y: 343 }, mode: 'idle', idleDuration: 2, idlePauseMin: 5, idlePauseMax: 9 },
+      { id: 'homeless-shelter-walk', sheet: 'homelessShelterWalk', route: { from: { x: 682, y: 320 }, to: { x: 715, y: 320 }, speed: 12, pause: .7 }, mode: 'walk' },
+    ];
+
+    function maxActors(isMobile) { return isMobile ? 8 : 16; }
+    function viewportWorldBounds({ tx, ty, scale, width, height }) {
+      const safeScale = scale > 0 ? scale : 1;
+      return { left: -tx / safeScale, top: -ty / safeScale, right: (width - tx) / safeScale, bottom: (height - ty) / safeScale };
+    }
+    function routePose(actor, elapsedSeconds) {
+      if (!actor.route) return { ...actor.anchor, row: 0, moving: false };
+      const { from, to, speed, pause } = actor.route;
+      const distance = Math.hypot(to.x - from.x, to.y - from.y);
+      const travel = distance / speed;
+      const cycle = 2 * (travel + pause);
+      const phase = ((elapsedSeconds % cycle) + cycle) % cycle;
+      let progress, moving;
+      if (phase < travel) { progress = phase / travel; moving = true; }
+      else if (phase < travel + pause) { progress = 1; moving = false; }
+      else if (phase < 2 * travel + pause) { progress = 1 - (phase - travel - pause) / travel; moving = true; }
+      else { progress = 0; moving = false; }
+      const dx = (to.x - from.x) * (moving && phase >= travel + pause ? -1 : 1);
+      const dy = (to.y - from.y) * (moving && phase >= travel + pause ? -1 : 1);
+      const row = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 3 : 1) : (dy >= 0 ? 0 : 2);
+      return { x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress, row, moving };
+    }
+    function frameAt(actor, elapsedSeconds, reducedMotion = false) {
+      if (reducedMotion) return { column: 0, row: 0 };
+      if (actor.mode === 'idle') {
+        const pause = actor.idlePauseSeconds ?? (actor.idlePauseMin + actor.idlePauseMax) / 2;
+        const period = actor.idleDuration + pause;
+        const phase = ((elapsedSeconds + (actor.phaseOffset || 0)) % period + period) % period;
+        return { column: phase < actor.idleDuration ? Math.floor(phase * 2) % 4 : 0, row: 0 };
+      }
+      const pose = routePose(actor, elapsedSeconds);
+      return { column: pose.moving ? Math.floor(elapsedSeconds * 8) % 8 : 0, row: pose.row };
+    }
+    function actorIntersectsViewport(actor, pose, viewportBounds, margin = FRAME.worldHeight) {
+      const x = pose.x ?? actor.anchor.x, y = pose.y ?? actor.anchor.y;
+      const left = x - FRAME.worldWidth / 2 - margin;
+      const right = x + FRAME.worldWidth / 2 + margin;
+      const top = y - FRAME.worldHeight - margin;
+      const bottom = y + margin;
+      return left <= viewportBounds.right && right >= viewportBounds.left
+        && top <= viewportBounds.bottom && bottom >= viewportBounds.top;
+    }
+    function shouldSchedule({ open, documentVisible, reducedMotion, visibleCount }) {
+      return open && documentVisible && !reducedMotion && visibleCount > 0;
+    }
+    return { FRAME, SHEETS, ACTORS, maxActors, viewportWorldBounds, routePose, frameAt, actorIntersectsViewport, shouldSchedule };
+  })();
+
+  if (typeof module === 'object' && module.exports) module.exports = { GEO, CLOCK, ASSETS, AMBIENT_NPCS };
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
   /* ------------------------------------------------------------------ */
@@ -678,9 +749,6 @@
     el('rect', { x: x + 98, y: y + 87, width: 18, height: 5, rx: 2, fill: '#958976' }, encampmentFallback);
     el('path', { d: `M${x + 40} ${y + 120}h35l-4 8H${x + 44}z`, fill: '#a58a69' }, encampmentFallback);
     el('path', { d: `M${x + 84} ${y + 121}h31l-5 7H${x + 87}z`, fill: '#786452' }, encampmentFallback);
-    el('rect', { x: x + 122, y: y + 96, width: 7, height: 19, rx: 2, fill: '#555b5a' }, encampmentFallback);
-    el('circle', { cx: x + 123, cy: y + 116, r: 4, fill: 'none', stroke: '#343a3b', 'stroke-width': 2 }, encampmentFallback);
-    el('circle', { cx: x + 130, cy: y + 116, r: 4, fill: 'none', stroke: '#343a3b', 'stroke-width': 2 }, encampmentFallback);
   }
 
   /* ---- Landmarks ---- */
@@ -995,6 +1063,168 @@
   };
   let root, viewport, stage, svg, avatarG, encampmentFallback;
   const layers = {};
+  let ambientActors = [];
+  let ambientManifest = null;
+  let ambientTimer = null;
+  let ambientLastTime = null;
+  let ambientReducedMotion = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  function drawAmbientFallback(actor, parent) {
+    const figure = el('g', { class: 'ambient-npc-figure' }, parent);
+    const skin = '#bd9478';
+    const jacket = actor.mode === 'idle' ? '#54616a' : '#596d73';
+    if (actor.id === 'homeless-seated') {
+      el('circle', { cx: -1, cy: -28, r: 4, fill: skin }, figure);
+      el('path', { d: 'M-4 -23Q-8 -19 -5 -12L5 -12Q7 -18 3 -23Z', fill: jacket }, figure);
+      el('path', { d: 'M-4 -13L-8 -8L-1 -6L2 -12M2 -12L6 -8L10 -9L6 -13', fill: '#343b40' }, figure);
+      el('path', { d: 'M-5 -20L-9 -14M4 -20L8 -14', fill: 'none', stroke: jacket, 'stroke-width': 3, 'stroke-linecap': 'round' }, figure);
+      el('path', { d: 'M-9 -7h18', fill: 'none', stroke: '#665546', 'stroke-width': 2 }, figure);
+    } else {
+      el('circle', { cx: 0, cy: -31, r: 4, fill: skin }, figure);
+      el('path', { d: 'M-4 -26Q-6 -19 -4 -13H4Q6 -20 4 -26Z', fill: jacket }, figure);
+      el('path', { d: 'M-3 -13L-4 -2M3 -13L5 -2', fill: 'none', stroke: '#353b40', 'stroke-width': 2.5, 'stroke-linecap': 'round' }, figure);
+      el('path', { d: 'M-4 -24L-7 -16M4 -24L7 -17', fill: 'none', stroke: jacket, 'stroke-width': 2.5, 'stroke-linecap': 'round' }, figure);
+      if (actor.id === 'homeless-cart') {
+        el('path', { d: 'M7 -18L12 -14H22L20 -6H13L11 -14M12 -6v2M20 -6v2', fill: 'none', stroke: '#555b5a', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, figure);
+        el('circle', { cx: 13, cy: -3, r: 1.5, fill: '#343a3b' }, figure);
+        el('circle', { cx: 20, cy: -3, r: 1.5, fill: '#343a3b' }, figure);
+      }
+    }
+    return figure;
+  }
+
+  function buildAmbientNpcs(manifest) {
+    ambientManifest = manifest;
+    ambientActors = AMBIENT_NPCS.ACTORS.slice(0, AMBIENT_NPCS.maxActors(false)).map((definition) => {
+      const actor = {
+        ...definition,
+        elapsed: 0,
+        idlePauseSeconds: definition.idlePauseMin
+          ? definition.idlePauseMin + Math.random() * (definition.idlePauseMax - definition.idlePauseMin)
+          : 0,
+        phaseOffset: Math.random() * 5,
+        sheetPromise: null,
+        hasSheet: false,
+      };
+      actor.node = el('g', { class: 'ambient-npc', 'data-ambient-npc': actor.id, 'aria-hidden': 'true', 'pointer-events': 'none' }, layers.ambientNpcs);
+      actor.node.style.display = 'none';
+      el('ellipse', { cx: 0, cy: -1, rx: 7, ry: 2, class: 'ambient-npc-shadow' }, actor.node);
+      actor.frameView = el('svg', {
+        x: -AMBIENT_NPCS.FRAME.worldWidth / 2,
+        y: -AMBIENT_NPCS.FRAME.worldHeight,
+        width: AMBIENT_NPCS.FRAME.worldWidth,
+        height: AMBIENT_NPCS.FRAME.worldHeight,
+        viewBox: `0 0 ${AMBIENT_NPCS.FRAME.width} ${AMBIENT_NPCS.FRAME.height}`,
+        preserveAspectRatio: 'none', overflow: 'hidden',
+      }, actor.node);
+      actor.fallback = el('g', { class: 'ambient-npc-fallback' }, actor.node);
+      actor.figure = drawAmbientFallback(actor, actor.fallback);
+      return actor;
+    });
+  }
+
+  function ambientPose(actor) { return AMBIENT_NPCS.routePose(actor, actor.elapsed); }
+
+  function renderAmbientActor(actor) {
+    const pose = ambientPose(actor);
+    const frame = AMBIENT_NPCS.frameAt(actor, actor.elapsed, ambientReducedMotion);
+    actor.node.setAttribute('transform', `translate(${pose.x} ${pose.y})`);
+    actor.frameView.setAttribute('viewBox', `${frame.column * AMBIENT_NPCS.FRAME.width} ${frame.row * AMBIENT_NPCS.FRAME.height} ${AMBIENT_NPCS.FRAME.width} ${AMBIENT_NPCS.FRAME.height}`);
+    const facingLeft = pose.row === 1;
+    const idleNudge = actor.mode === 'idle' && !ambientReducedMotion ? (frame.column % 2 ? -.35 : 0) : 0;
+    actor.figure.setAttribute('transform', `translate(0 ${idleNudge})${facingLeft ? ' scale(-1 1)' : ''}`);
+  }
+
+  function ensureAmbientSheet(actor) {
+    const entry = ambientManifest?.ambientNpcs?.[actor.sheet];
+    if (!entry?.src || actor.sheetPromise) return;
+    const sheet = AMBIENT_NPCS.SHEETS[actor.sheet];
+    const src = ASSETS.url(ambientManifest, entry.src);
+    const statusKey = `ambient:${actor.sheet}`;
+    actor.sheetPromise = loadImage(src).then((image) => {
+      const expectedWidth = sheet.columns * AMBIENT_NPCS.FRAME.width;
+      const expectedHeight = sheet.rows * AMBIENT_NPCS.FRAME.height;
+      if (image.naturalWidth !== expectedWidth || image.naturalHeight !== expectedHeight) {
+        throw new Error(`expected ${expectedWidth}x${expectedHeight}px sprite sheet`);
+      }
+      el('image', { href: src, x: 0, y: 0, width: expectedWidth, height: expectedHeight, preserveAspectRatio: 'none' }, actor.frameView);
+      actor.hasSheet = true;
+      actor.fallback.style.display = 'none';
+      assetStatus[statusKey] = 'loaded';
+      renderAmbientActor(actor);
+    }).catch((err) => {
+      assetStatus[statusKey] = 'fallback';
+      console.warn(`[iMap] using vector fallback for ${statusKey}: ${err.message}`);
+    });
+    assetStatus[statusKey] = 'loading';
+  }
+
+  function visibleAmbientActors() {
+    const canRender = state.open && !document.hidden;
+    if (!canRender) {
+      ambientActors.forEach((actor) => { actor.node.style.display = 'none'; });
+      return [];
+    }
+    const isMobile = !!window.matchMedia?.('(max-width: 700px), (pointer: coarse)').matches;
+    const actorLimit = AMBIENT_NPCS.maxActors(isMobile);
+    ambientActors.slice(actorLimit).forEach((actor) => { actor.node.style.display = 'none'; });
+    const bounds = AMBIENT_NPCS.viewportWorldBounds({
+      tx: state.tx, ty: state.ty, scale: state.scale,
+      width: viewport.clientWidth || 390, height: viewport.clientHeight || 844,
+    });
+    return ambientActors.slice(0, actorLimit).filter((actor) => {
+      const pose = ambientPose(actor);
+      const visible = AMBIENT_NPCS.actorIntersectsViewport(actor, pose, bounds);
+      actor.node.style.display = visible ? '' : 'none';
+      if (visible) {
+        ensureAmbientSheet(actor);
+        renderAmbientActor(actor);
+      }
+      return visible;
+    });
+  }
+
+  function stopAmbientScheduler() {
+    if (ambientTimer !== null) window.clearTimeout(ambientTimer);
+    ambientTimer = null;
+    ambientLastTime = null;
+  }
+
+  function scheduleAmbientTick() {
+    if (ambientTimer !== null) return;
+    if (ambientLastTime === null) ambientLastTime = performance.now();
+    ambientTimer = window.setTimeout(tickAmbientNpcs, 125);
+  }
+
+  function tickAmbientNpcs() {
+    ambientTimer = null;
+    const active = visibleAmbientActors();
+    if (!AMBIENT_NPCS.shouldSchedule({ open: state.open, documentVisible: !document.hidden, reducedMotion: ambientReducedMotion, visibleCount: active.length })) {
+      stopAmbientScheduler();
+      return;
+    }
+    const now = performance.now();
+    const delta = Math.min(.25, Math.max(0, (now - (ambientLastTime ?? now)) / 1000));
+    ambientLastTime = now;
+    active.forEach((actor) => { actor.elapsed += delta; renderAmbientActor(actor); });
+    if (visibleAmbientActors().length) scheduleAmbientTick();
+    else stopAmbientScheduler();
+  }
+
+  function syncAmbientNpcs() {
+    const active = visibleAmbientActors();
+    if (!AMBIENT_NPCS.shouldSchedule({ open: state.open, documentVisible: !document.hidden, reducedMotion: ambientReducedMotion, visibleCount: active.length })) stopAmbientScheduler();
+    else scheduleAmbientTick();
+  }
+
+  const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const onReducedMotionChange = (event) => {
+    ambientReducedMotion = event.matches;
+    syncAmbientNpcs();
+  };
+  if (reducedMotionQuery?.addEventListener) reducedMotionQuery.addEventListener('change', onReducedMotionChange);
+  else reducedMotionQuery?.addListener?.(onReducedMotionChange);
+  window.addEventListener('resize', syncAmbientNpcs);
 
   const hudHTML = `
     <div class="imap-viewport" data-imap-viewport></div>
@@ -1061,7 +1291,7 @@
     svg = el('svg', { width: GEO.W, height: GEO.H, viewBox: `0 0 ${GEO.W} ${GEO.H}`, class: 'imap-svg', role: 'img', 'aria-label': 'City map' });
     stage.appendChild(svg);
     buildDefs(svg);
-    ['ground', 'shadows', 'buildings', 'props', 'path', 'traffic', 'lighting', 'glow', 'billboards', 'labels', 'avatars', 'hotspots'].forEach((name) => {
+    ['ground', 'shadows', 'buildings', 'props', 'ambientNpcs', 'path', 'traffic', 'lighting', 'glow', 'billboards', 'labels', 'avatars', 'hotspots'].forEach((name) => {
       layers[name] = el('g', { class: `layer layer-${name}` }, svg);
     });
     const manifest = activeManifest();
@@ -1069,6 +1299,7 @@
     drawGround(layers.ground);
     drawOuterCity(layers.ground, layers.props, layers.glow);
     drawInner(layers.ground, layers.props, layers.glow, manifest);
+    buildAmbientNpcs(manifest);
     sortSlots();
     drawPath(layers.path);
     drawPathLamps(layers.path, layers.glow);
@@ -1218,7 +1449,7 @@
     state.tx = sw <= vw ? (vw - sw) / 2 : Math.min(0, Math.max(vw - sw, state.tx));
     state.ty = sh <= vh ? (vh - sh) / 2 : Math.min(0, Math.max(vh - sh, state.ty));
   }
-  function apply() { clamp(); stage.style.transform = `translate3d(${state.tx}px, ${state.ty}px, 0) scale(${state.scale})`; }
+  function apply() { clamp(); stage.style.transform = `translate3d(${state.tx}px, ${state.ty}px, 0) scale(${state.scale})`; syncAmbientNpcs(); }
   function zoomAt(factor, px, py) {
     const ns = Math.min(state.maxScale, Math.max(state.minScale, state.scale * factor));
     const k = ns / state.scale;
@@ -1626,13 +1857,14 @@
     if (fh) fh.style.display = 'none';
     try { window.TyrannyIMapReturn?.clear(); } catch { /* navigation helper not loaded */ }
     document.getElementById('home-screen')?.classList.add('hidden');
-    if (!state.positioned) { requestAnimationFrame(() => { fitNeighborhood(); state.positioned = true; }); }
+    if (!state.positioned) { requestAnimationFrame(() => { fitNeighborhood(); state.positioned = true; syncAmbientNpcs(); }); }
     else { computeMinScale(); apply(); }
     refreshHud();
     clearInterval(state.clockTimer);
     // One game minute = 10 real seconds.
     state.clockTimer = setInterval(() => { if (!document.hidden) refreshHud(); }, 10000);
     renderWalk();
+    syncAmbientNpcs();
     void startWalk();
     try { window.TyrannyBillboards?.start(root); } catch { /* billboards are optional; placeholders stay */ }
   }
@@ -1641,6 +1873,7 @@
     closeSheet();
     root.classList.remove('open');
     state.open = false;
+    syncAmbientNpcs();
     clearInterval(state.clockTimer);
     if (state.walkTicker) { clearInterval(state.walkTicker); state.walkTicker = null; }
     // Progress lives on the server; stop listening while iMap is closed.
@@ -1649,7 +1882,10 @@
     try { window.TyrannyBillboards?.stop(); } catch { /* not loaded */ }
   }
   // Resync when the tab returns or the connection comes back.
-  document.addEventListener('visibilitychange', () => { if (state.open && !document.hidden && walk) void walk.retryNow(); });
+  document.addEventListener('visibilitychange', () => {
+    syncAmbientNpcs();
+    if (state.open && !document.hidden && walk) void walk.retryNow();
+  });
   window.addEventListener('online', () => { if (state.open && walk) void walk.retryNow(); });
 
   return (window.TyrannyIMap = {
