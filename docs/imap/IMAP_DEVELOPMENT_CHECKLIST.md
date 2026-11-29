@@ -4,6 +4,16 @@ Legend: `[x]` done · `[ ]` not started · `[~]` partly done / needs review
 
 The phase split below is a proposal from the first session. The developer can re-order or merge phases.
 
+## Phase 6–11 integration continuation (local; 2026-12-02)
+- [x] Server-backed world clock, presence and social encounters; building occupancy/chat; internal catalog-backed billboard destinations.
+- [x] D22 owner-only, read-only citizen inspection with a 1–90 UTC-day range and reasoned audit.
+- [x] D19 versioned owner proposal/apply for encounter, economy and walking settings; open encounters keep settlement snapshots, and walking changes activate the following UTC day.
+- [x] Register approved Batch 2B props and textures only. Billboard concepts and ordinary-building art remain unregistered.
+- [ ] D16 external HTTPS destinations: implement owner-managed stable allowlist keys. Do not accept arbitrary URLs.
+- [ ] Relocate billboards only after separate owner approval. Current concept art does not fit the community billboard's existing block/screen geometry; current vector fallback and geometry remain unchanged.
+- [x] Full local regression: 388/388 Node tests pass with configured existing dependencies.
+- [ ] Owner-controlled gameplay acceptance, consolidated artwork review and capacity verification. No manual acceptance, remote migration, deployment or capacity result is claimed.
+
 ## Phase 0 — Project continuity
 - [x] Create `docs/imap/` with master spec, checklist, handoff, decision log, test results.
 - [x] Missing approved requirements recorded in master spec Section 12 (supplied by developer 2026-11-24).
@@ -46,7 +56,7 @@ The phase split below is a proposal from the first session. The developer can re
 - [x] Reusable props (trees, cars, streetlight, bench, rooftop items) and tileable ground textures (asphalt, sidewalk, pavers, plaza, lawn) are replaceable from the manifest; optional single base-terrain image.
 - [x] Billboard screens are independent content groups that refit into the artwork's screen rectangle.
 - [x] Walking squares, avatars, labels, hotspots, HUD and navigation untouched by artwork.
-- [x] `imap/imap-assets.js` manifest (all empty, so vector art stays) + `imap/assets/` folder + `docs/imap/IMAP_ASSET_MANIFEST.md` art spec.
+- [x] `imap/imap-assets.js` manifest + `imap/assets/` folder + `docs/imap/IMAP_ASSET_MANIFEST.md` art spec. Approved landmark, prop and texture art is registered incrementally; unavailable/withheld assets retain vector fallbacks.
 - [x] Debug tools: `?imapAssets=off`, `TyrannyIMap.assets.status() / slots() / validate()`, `TyrannyIMap.setLabel()`.
 - [x] Tests: 10 manifest tests (24 iMap tests total); browser test with placeholder images and a deliberately missing file.
 - [ ] Commission / create artwork per the asset manifest, then add it piece by piece.

@@ -505,12 +505,16 @@ These requirements come from the part of the master specification that was missi
 ### Billboards and locked features
 - The Presidential Billboard displays actual presidential information.
 - The Community Advertising Billboard is independently controlled by administrators.
+- Billboard advertisements may target an available internal catalog destination or an owner-approved external HTTPS destination. External support must use stable allowlisted destination keys; arbitrary advertiser-supplied URLs are not permitted. Internal destinations are implemented; external allowlist management remains pending.
+- Current billboard blocks remain at `(620,849)` and `(620,1347)`, each `160 × 193` world units. Relocation is not approved: changing these slots affects city layout, labels, hotspots and live-screen placement. Preserve current geometry until separately approved.
 - Driving remains locked.
 - Stock Exchange remains locked.
 - Multiplayer minigame challenges and rare collectibles are deferred.
 
 ### Administration
 - Future moderation controls must support: encounter creation, probabilities, rewards, crime rates, walking settings, chat moderation and advertisements.
+- **D19 owner game-rule controls:** versioned proposal/apply for encounter frequency, category weights/availability/cooldowns, night crime share, cash and XP rewards, moral losses, investment eligibility/stakes/outcomes, Petty Crime loss limits/outcomes, and daily walking allowance. Every proposal/apply is owner-only, reasoned, idempotent and audited. Open encounters retain their settlement snapshots; walking-limit changes take effect the next UTC day and remain capped at four 40-square laps.
+- **D22 citizen inspection:** owner-only, read-only inspection by public citizen ID for a selected 1–90 UTC-day range. The audit records scope and reason, not the inspected activity details. No citizen state may be changed through this view.
 
 ### Development rules confirmed in the Phase 1 review
 - Preserve the existing map architecture, walking geometry, interaction hotspots, navigation, zoom and pan.

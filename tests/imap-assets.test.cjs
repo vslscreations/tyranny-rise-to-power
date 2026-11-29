@@ -99,6 +99,25 @@ test('approved Batch 2B landmarks are registered without changing geometry or fu
   }
 });
 
+test('approved Batch 2B props and textures are registered while concept landmarks and ordinary sprites stay unregistered', () => {
+  for (const [key, file] of Object.entries({
+    treeA: 'props/tree-round.webp', treeB: 'props/tree-oak.webp', treeC: 'props/tree-small.webp',
+    carH: 'props/car-horizontal.webp', carV: 'props/car-vertical.webp', lamp: 'props/streetlight.webp',
+    bench: 'props/bench.webp', hvac: 'props/rooftop-hvac.webp', tank: 'props/rooftop-water-tank.webp', dish: 'props/satellite-dish.webp',
+  })) {
+    assert.equal(manifest.props[key].src, file);
+    assert.ok(fs.existsSync(path.resolve(__dirname, '../imap/assets', file)));
+  }
+  for (const key of ['asphalt', 'sidewalk', 'pavers', 'plaza', 'lawn']) {
+    const file = `textures/${key}.webp`;
+    assert.equal(manifest.textures[key].src, file);
+    assert.ok(fs.existsSync(path.resolve(__dirname, '../imap/assets', file)));
+  }
+  assert.equal(manifest.landmarks.presboard.src, null);
+  assert.equal(manifest.landmarks.commboard.src, null);
+  Object.values(manifest.ordinary).forEach((list) => assert.equal(list.length, 0));
+});
+
 test('unavailable optional artwork keeps vector fallbacks active', () => {
   for (const key of ['presboard', 'commboard']) {
     assert.equal(manifest.landmarks[key].src, null, `${key} remains on its vector fallback`);

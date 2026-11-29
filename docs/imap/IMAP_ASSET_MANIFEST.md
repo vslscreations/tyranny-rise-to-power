@@ -117,6 +117,10 @@ Each prop image replaces **every copy** of that prop on the map. Canvas = the wo
 
 Suggested files: `props/tree-round.webp`, `props/tree-oak.webp`, `props/tree-small.webp`, `props/car-horizontal.webp`, `props/car-vertical.webp`, `props/streetlight.webp`, `props/bench.webp`, `props/rooftop-hvac.webp`, `props/rooftop-water-tank.webp`, `props/satellite-dish.webp`.
 
+**Batch 2B registration (2026-12-02):** all ten listed props and all five textures are registered in `imap/imap-assets.js`; supplied dimensions match this manifest. The presidential and community billboard artwork remains intentionally unregistered pending placement review. Ordinary-building sprites also remain unregistered.
+
+**Billboard placement review (investigation only, 2026-12-02):** the existing presidential and community blocks are `(620,849)` and `(620,1347)`, each `160 × 193` world units; no map geometry, hotspots, labels, or screen rectangles were changed. The unregistered presidential concept is `620 × 849` (about `0.73` aspect) and nearly fits the current block, though its screen still needs a measured override. The community concept is `620 × 1347` (about `0.46` aspect); fitting it inside the current block yields only about `89` world units of artwork width, far narrower than the default `144`-unit screen. Enlarging it to the default screen width would exceed the block height and intrude into neighboring geometry. No spare same-size functional landmark slot exists in the fixed 3×4 grid. Recommendation: retain both vector fallbacks and existing locations until the owner approves either revised community artwork/screen dimensions or a map-layout change. This is not a placement approval.
+
 ---
 
 ## 5. Ground textures (roads and sidewalks)

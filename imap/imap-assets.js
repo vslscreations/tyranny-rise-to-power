@@ -21,25 +21,25 @@ window.TyrannyIMapAssets = {
 
   /* Tileable textures. `tile` = size of one repeat in world units. */
   textures: {
-    asphalt:  { src: null, tile: [64, 64] },   // textures/asphalt.webp
-    sidewalk: { src: null, tile: [32, 32] },   // textures/sidewalk.webp
-    pavers:   { src: null, tile: [48, 48] },   // textures/pavers.webp   (walking band)
-    plaza:    { src: null, tile: [40, 40] },   // textures/plaza.webp
-    lawn:     { src: null, tile: [48, 48] },   // textures/lawn.webp
+    asphalt:  { src: 'textures/asphalt.webp', tile: [64, 64] },
+    sidewalk: { src: 'textures/sidewalk.webp', tile: [32, 32] },
+    pavers:   { src: 'textures/pavers.webp', tile: [48, 48] },
+    plaza:    { src: 'textures/plaza.webp', tile: [40, 40] },
+    lawn:     { src: 'textures/lawn.webp', tile: [48, 48] },
   },
 
   /* Reusable props. Each replaces every copy of that prop on the map. */
   props: {
-    treeA: { src: null }, // props/tree-round.webp
-    treeB: { src: null }, // props/tree-oak.webp
-    treeC: { src: null }, // props/tree-small.webp
-    carH:  { src: null }, // props/car-horizontal.webp (front of car faces right)
-    carV:  { src: null }, // props/car-vertical.webp   (front of car faces up)
-    lamp:  { src: null }, // props/streetlight.webp
-    bench: { src: null }, // props/bench.webp
-    hvac:  { src: null }, // props/rooftop-hvac.webp
-    tank:  { src: null }, // props/rooftop-water-tank.webp
-    dish:  { src: null }, // props/satellite-dish.webp
+    treeA: { src: 'props/tree-round.webp' },
+    treeB: { src: 'props/tree-oak.webp' },
+    treeC: { src: 'props/tree-small.webp' },
+    carH:  { src: 'props/car-horizontal.webp' },
+    carV:  { src: 'props/car-vertical.webp' },
+    lamp:  { src: 'props/streetlight.webp' },
+    bench: { src: 'props/bench.webp' },
+    hvac:  { src: 'props/rooftop-hvac.webp' },
+    tank:  { src: 'props/rooftop-water-tank.webp' },
+    dish:  { src: 'props/satellite-dish.webp' },
   },
 
   /* Functional buildings. Optional per entry:

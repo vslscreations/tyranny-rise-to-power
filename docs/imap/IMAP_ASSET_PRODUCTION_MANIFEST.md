@@ -8,7 +8,7 @@ The iMap remains fully functional with its current SVG/vector fallbacks. “Mand
 
 The mandatory art batch is 52 new map image files (5 terrain tiles, 12 landmarks, 20 ordinary-building sprites, 10 reusable props, 1 fixed encampment decoration, and 4 ambient-NPC sprite sheets), plus the existing `images/icons/imap.svg`. Current map artwork slots and encounter-category art slots are empty, so the vector/category fallbacks remain active; the launcher icon already exists.
 
-Phase 7 presence placement/privacy, Phase 8 building occupancy/chat, social encounters, and billboard destinations remain decision- or implementation-blocked. This manifest does not authorize or specify those features. Do not create citizen portraits, named characters, external-link artwork, election results, or content-specific encounter scenes without the corresponding approved data/specification.
+Phase 7 presence, Phase 8 building occupancy/chat, social encounters, and internal billboard destinations are implemented locally in the integration branch; manual acceptance and remote rollout remain pending. D16 external HTTPS destinations still need owner-managed stable allowlist support. This art manifest does not specify those features. Do not create citizen portraits, named characters, external-link artwork, election results, or content-specific encounter scenes without the corresponding approved data/specification.
 
 ## Shared delivery rules
 
@@ -160,7 +160,7 @@ All encounter art is cropped with `object-fit: cover` inside a portrait-first 4:
 
 | Filename and destination | Dimensions / format | Perspective / transparency | Purpose and technical restrictions |
 |---|---|---|---|
-| No repository file; Storage object `imap-billboards/ads/<uuid>.webp` | 144:98 aspect ratio; client output WebP, max 512 KiB | Flat/front-facing screen artwork; full-bleed, opaque output | Uploaded by an authorized owner for a day or optional night variant. The client center-crops and downscales to the screen ratio. No embedded navigation, links, or claims outside the ad text contract; external destinations remain disallowed pending D16. Do not produce example ads as static assets. |
+| No repository file; Storage object `imap-billboards/ads/<uuid>.webp` | 144:98 aspect ratio; client output WebP, max 512 KiB | Flat/front-facing screen artwork; full-bleed, opaque output | Uploaded by an authorized owner for a day or optional night variant. The client center-crops and downscales to the screen ratio. Internal stable-key destinations are implemented. Owner-approved external HTTPS destinations are allowed in principle but are not available until the stable allowlist is implemented; arbitrary URLs are not accepted. Do not produce example ads as static assets. |
 
 ## Code-rendered visuals: no art production requested
 

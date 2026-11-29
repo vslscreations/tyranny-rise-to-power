@@ -60,6 +60,10 @@
 .imap-admin-toggle input { width: 18px; height: 18px; margin: 0; accent-color: #e3b94f; }
 .imap-admin-field { display: grid; gap: 4px; margin: 8px 0; font-size: .76rem; }
 .imap-admin-field input { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, .18); background: #0d1119; color: #f5ecd6; font: inherit; }
+.imap-admin-rule-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 2px 12px; margin: 10px 0; padding: 8px 10px 10px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 6px; }
+.imap-admin-rule-set legend { grid-column: 1 / -1; padding: 0 5px; color: #c9c3b4; font-size: .76rem; }
+.imap-admin-rule-set .imap-admin-field { align-content: start; }
+.imap-admin-rule-set .imap-admin-field input[type="checkbox"] { width: 18px; height: 18px; padding: 0; accent-color: #e3b94f; }
 .imap-admin-preview-box { margin: 6px 0; }
 .imap-admin-preview { width: 216px; max-width: 100%; border-radius: 6px; border: 4px solid #1a1d22; }
 .imap-admin-audit pre { white-space: pre-wrap; font-size: .66rem; color: #c9c3b4; }
