@@ -90,7 +90,7 @@
 
     const LOCATIONS = {
       fakebook:   { name: 'Fakebook',        col: 0, row: 0, appId: 'social',    icon: 'f',  purpose: 'Social media — share posts, follow citizens and chat.' },
-      townhall:   { name: 'Town Hall',       col: 1, row: 0, appId: 'voting',    icon: '⚖',  purpose: 'Voting Booth and political activity. Public chat is planned.' },
+      townhall:   { name: 'Presidential Tower', col: 1, row: 0, appId: 'voting', icon: '⚖', purpose: 'Voting Booth and political activity. Public chat is planned.' },
       lucky7:     { name: 'Lucky 7',         col: 2, row: 0, appId: 'lucky7',    icon: '7',  purpose: 'The city casino.' },
       localnews:  { name: 'Local News',      col: 0, row: 1, appId: 'localnews', icon: '▤',  purpose: 'Read the latest stories from around the city.' },
       presboard:  { name: 'Presidential Billboard', col: 1, row: 1, appId: null, icon: '★', purpose: 'Shows the current president once live results are connected.' },
@@ -113,7 +113,14 @@
       OUTER_BLOCKS.push({ x: 10, y, w: 150, h: 160 }, { x: 1240, y, w: 150, h: 160 });
     }
 
-    return { W, H, L, R, T, B, SQ, BAND, SQUARE_COUNT, squares, corners, nextSquare, COLS, COL_W, ROWS, ROW_H, LOCATIONS, OUTER_BLOCKS };
+    const DECORATION_PARCELS = {
+      homelessEncampment: {
+        lot: { x: 625, y: 215, w: 150, h: 150 },
+        art: { x: 632, y: 222, width: 136, height: 133 },
+      },
+    };
+
+    return { W, H, L, R, T, B, SQ, BAND, SQUARE_COUNT, squares, corners, nextSquare, COLS, COL_W, ROWS, ROW_H, LOCATIONS, OUTER_BLOCKS, DECORATION_PARCELS };
   })();
 
   /* ------------------------------------------------------------------ */
@@ -124,6 +131,7 @@
   const ASSETS = (() => {
     const LANDMARK_KEYS = Object.keys(GEO.LOCATIONS);
     const ARCH_KEYS = ['brownstone', 'office', 'glass', 'shophouse', 'modern'];
+    const DECORATION_KEYS = Object.keys(GEO.DECORATION_PARCELS);
     const TEXTURES = { asphalt: 'imAsphalt', sidewalk: 'imSidewalk', pavers: 'imPavers', plaza: 'imPlaza', lawn: 'imLawn' };
     const PROPS = { treeA: 'imTreeA', treeB: 'imTreeB', treeC: 'imTreeC', carH: 'imCarH', carV: 'imCarV', lamp: 'imLamp', bench: 'imBench', hvac: 'imHvac', tank: 'imTank', dish: 'imDish' };
     const BILLBOARDS = ['presboard', 'commboard'];
@@ -185,6 +193,17 @@
         if (!PROPS[k]) problems.push(`props.${k}: unknown prop.`);
         else checkSrc(`props.${k}.src`, m.props[k]?.src);
       });
+      Object.entries(m.decorations || {}).forEach(([k, e]) => {
+        const site = GEO.DECORATION_PARCELS[k];
+        if (!site) problems.push(`decorations.${k}: unknown decoration.`);
+        else {
+          checkSrc(`decorations.${k}.src`, e?.src);
+          if (e?.layer !== 'props') problems.push(`decorations.${k}: layer must be props.`);
+          for (const field of ['x', 'y', 'width', 'height']) {
+            if (e?.[field] !== site.art[field]) problems.push(`decorations.${k}.${field}: must match the reserved parcel.`);
+          }
+        }
+      });
       if (m.ground) checkSrc('ground.src', m.ground.src);
       return problems;
     }
@@ -194,7 +213,7 @@
       return /^(https?:|data:|\/|\.\/|\.\.\/)/.test(src) ? src : `${manifest?.basePath || ''}${src}`;
     }
 
-    return { LANDMARK_KEYS, ARCH_KEYS, TEXTURES, PROPS, BILLBOARDS, resolveLandmark, pickSprite, validate, url };
+    return { LANDMARK_KEYS, ARCH_KEYS, TEXTURES, PROPS, BILLBOARDS, DECORATION_KEYS, resolveLandmark, pickSprite, validate, url };
   })();
 
   if (typeof module === 'object' && module.exports) module.exports = { GEO, CLOCK, ASSETS };
@@ -634,9 +653,34 @@
   }
 
   function drawOuterCity(groundG, propsG, glowG) {
-    GEO.OUTER_BLOCKS.forEach((b) => drawFillerBlock(groundG, propsG, glowG, b));
+    GEO.OUTER_BLOCKS.forEach((b) => {
+      const reserved = Object.values(GEO.DECORATION_PARCELS).some((site) => site.lot.x === b.x && site.lot.y === b.y);
+      if (reserved) sidewalkLot(groundG, b);
+      else drawFillerBlock(groundG, propsG, glowG, b);
+    });
     for (let i = 0; i < 20; i++) car(propsG, between(20, 1360), pick([170, 206, 372, 403, 1724, 1758, 1928, 1950]), false);
     for (let i = 0; i < 14; i++) car(propsG, pick([166, 199, 1182, 1217]), between(420, 1700), true);
+    drawEncampmentFallback(propsG);
+  }
+
+  function drawEncampmentFallback(g) {
+    const { x, y } = GEO.DECORATION_PARCELS.homelessEncampment.art;
+    encampmentFallback = el('g', { class: 'imap-encampment-fallback', 'data-decoration': 'homeless-encampment', 'pointer-events': 'none' }, g);
+    el('ellipse', { cx: x + 70, cy: y + 110, rx: 55, ry: 12, fill: '#000', opacity: .24 }, encampmentFallback);
+    el('polygon', { points: `${x + 9},${y + 60} ${x + 30},${y + 30} ${x + 56},${y + 60} ${x + 53},${y + 89} ${x + 12},${y + 89}`, fill: '#59634f', stroke: '#30362d', 'stroke-width': 2 }, encampmentFallback);
+    el('polygon', { points: `${x + 30},${y + 30} ${x + 56},${y + 60} ${x + 53},${y + 89} ${x + 31},${y + 83}`, fill: '#46503f', stroke: '#30362d', 'stroke-width': 1.5 }, encampmentFallback);
+    el('path', { d: `M${x + 17} ${y + 62}h12v27H${x + 17}z`, fill: '#20251e', opacity: .9 }, encampmentFallback);
+    el('polygon', { points: `${x + 69},${y + 57} ${x + 91},${y + 35} ${x + 119},${y + 48} ${x + 117},${y + 77} ${x + 71},${y + 78}`, fill: '#596d73', stroke: '#334145', 'stroke-width': 2 }, encampmentFallback);
+    el('path', { d: `M${x + 69} ${y + 57}l22 -22 5 5 -19 20zM${x + 95} ${y + 43}l24 5 -2 8 -23 -5z`, fill: '#839398', opacity: .65 }, encampmentFallback);
+    el('rect', { x: x + 5, y: y + 99, width: 30, height: 11, rx: 3, fill: '#8a6c58', transform: `rotate(-7 ${x + 20} ${y + 104})` }, encampmentFallback);
+    el('rect', { x: x + 44, y: y + 99, width: 25, height: 13, rx: 3, fill: '#536777', transform: `rotate(5 ${x + 56} ${y + 105})` }, encampmentFallback);
+    el('rect', { x: x + 95, y: y + 91, width: 24, height: 18, rx: 2, fill: '#746c5d' }, encampmentFallback);
+    el('rect', { x: x + 98, y: y + 87, width: 18, height: 5, rx: 2, fill: '#958976' }, encampmentFallback);
+    el('path', { d: `M${x + 40} ${y + 120}h35l-4 8H${x + 44}z`, fill: '#a58a69' }, encampmentFallback);
+    el('path', { d: `M${x + 84} ${y + 121}h31l-5 7H${x + 87}z`, fill: '#786452' }, encampmentFallback);
+    el('rect', { x: x + 122, y: y + 96, width: 7, height: 19, rx: 2, fill: '#555b5a' }, encampmentFallback);
+    el('circle', { cx: x + 123, cy: y + 116, r: 4, fill: 'none', stroke: '#343a3b', 'stroke-width': 2 }, encampmentFallback);
+    el('circle', { cx: x + 130, cy: y + 116, r: 4, fill: 'none', stroke: '#343a3b', 'stroke-width': 2 }, encampmentFallback);
   }
 
   /* ---- Landmarks ---- */
@@ -949,7 +993,7 @@
     walkMode: 'preview', liveSquare: null, walkTicker: null,
     lightingOverride: null, clockTimer: null, serverOffsetMs: 0,
   };
-  let root, viewport, stage, svg, avatarG;
+  let root, viewport, stage, svg, avatarG, encampmentFallback;
   const layers = {};
 
   const hudHTML = `
@@ -1120,6 +1164,17 @@
     Object.entries(ASSETS.PROPS).forEach(([name, symId]) => {
       const p = m.props?.[name];
       if (p?.src) { const src = u(p.src); track(`prop:${name}`, loadImage(src).then(() => replaceSymbol(symId, src))); }
+    });
+    Object.entries(m.decorations || {}).forEach(([key, entry]) => {
+      if (!entry?.src) return;
+      const site = GEO.DECORATION_PARCELS[key];
+      if (!site) return;
+      const src = u(entry.src);
+      track(`decoration:${key}`, loadImage(src).then(() => {
+        if (key === 'homelessEncampment' && encampmentFallback) encampmentFallback.style.display = 'none';
+        el('image', { href: src, x: site.art.x, y: site.art.y, width: site.art.width, height: site.art.height,
+          preserveAspectRatio: 'xMidYMid meet', 'pointer-events': 'none', 'aria-hidden': 'true' }, layers.props);
+      }));
     });
     SLOTS.forEach((s) => {
       if (s.kind === 'landmark') {

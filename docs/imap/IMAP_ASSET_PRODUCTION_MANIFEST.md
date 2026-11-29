@@ -6,13 +6,14 @@ Status: production brief for the current iMap implementation. Paths are relative
 
 The iMap remains fully functional with its current SVG/vector fallbacks. “Mandatory beta” below means the minimum commissioned art pack for a visually complete asset-backed beta; none of those image files are a runtime or gameplay prerequisite. Optional art can be omitted without changing gameplay.
 
-The mandatory art batch is 47 new map image files (5 terrain tiles, 12 landmarks, 20 ordinary-building sprites, and 10 props), plus the existing `images/icons/imap.svg`. Current map artwork slots and encounter-category art slots are empty, so the vector/category fallbacks remain active; the launcher icon already exists.
+The mandatory art batch is 48 new map image files (5 terrain tiles, 12 landmarks, 20 ordinary-building sprites, 10 reusable props, and 1 fixed encampment decoration), plus the existing `images/icons/imap.svg`. Current map artwork slots and encounter-category art slots are empty, so the vector/category fallbacks remain active; the launcher icon already exists.
 
 Phase 7 presence placement/privacy, Phase 8 building occupancy/chat, social encounters, and billboard destinations remain decision- or implementation-blocked. This manifest does not authorize or specify those features. Do not create citizen portraits, named characters, external-link artwork, election results, or content-specific encounter scenes without the corresponding approved data/specification.
 
 ## Shared delivery rules
 
 - Map art is rendered inside the existing SVG map, whose world is 1400 × 2100 units. Preserve the existing geometry; do not redraw or move streets, blocks, walking squares, labels, hotspots, billboards, HUD, or tap areas.
+- Official visual direction: stylized urban miniature realism combining realistic architecture, detailed miniature environments, gritty urban character, exaggerated landmark proportions, and rich nighttime lighting. Apply the finish and material detail without changing the existing camera, map geometry, street alignment, walking route, or movement mechanics.
 - Unless a row says otherwise, map raster art is sRGB WebP with alpha, at the pixel dimensions listed. Transparent pixels must be genuinely transparent, not a checkerboard or matte. No text, numbers, watermarks, borders, or baked UI. Keep subject framing inside the canvas.
 - Shared map camera: elevated near-top-down, looking north, orthographic/parallel, streets square to the image. Roofs are visible from above and the south/street-facing facade is visible. No isometric rotation, perspective convergence, fisheye, or camera changes between files. Use upper-left daylight; keep soft contact/cast shadows inside the canvas and toward lower-right.
 - Map-building and texture sizes below are 4× their world-unit dimensions; props are 8×. The renderer scales to existing world geometry. Do not stretch assets to force a fit.
@@ -48,7 +49,7 @@ Each file covers exactly one 160 × 193 world-unit block, delivered at 640 × 77
 | Filename under `imap/assets/landmarks/` | Dimensions / format | Purpose and per-file constraints |
 |---|---|---|
 | `fakebook.webp` | 640 × 772; WebP alpha | Blue-glass social-media office tower with a small front plaza. No readable brand copy. |
-| `town-hall.webp` | 640 × 772; WebP alpha | Neoclassical town hall; dome, south-facing columned portico, front steps, lawn and flagpole. No political claims or readable flags/seals. |
+| `presidential-tower.webp` | 640 × 772; WebP alpha | Presidential Tower on the existing Town Hall block: modern luxury skyscraper in black glass with bronze accents, a distinctively illuminated top-floor penthouse, prestigious presidential entrance and plaza. Produce a distinct, pixel-aligned optional `presidential-tower-night.webp`; night lighting emphasizes the penthouse and architectural lighting. Preserve the block footprint and `townhall`/Voting Booth functionality. |
 | `lucky7.webp` | 640 × 772; WebP alpha | Casino facade in the established magenta/gold treatment, marquee bulbs and entrance carpet. Keep any sign graphic nonverbal; no betting numbers or offers. |
 | `local-news.webp` | 640 × 772; WebP alpha | Broadcast office with roof dishes/antenna and a ticker band; no legible headlines. |
 | `presidential-billboard.webp` | 640 × 772; WebP alpha | Plaza and billboard structure. Leave a flat, plain, front-facing dark screen for live content; default screen rectangle is x=628, y=863, w=144, h=98 world units. Do not paint a president, results, ads, or text into the screen. |
@@ -59,6 +60,14 @@ Each file covers exactly one 160 × 193 world-unit block, delivered at 640 × 77
 | `stock-exchange.webp` | 640 × 772; WebP alpha | Classical stone exchange with columns and pediment. Do not paint a “Coming Soon” badge; the renderer supplies it. No market charts or financial claims. |
 | `community-billboard.webp` | 640 × 772; WebP alpha | Community billboard structure and lot treatment. Leave a flat, plain, front-facing screen; screen placement is a manifest override if it differs from default. No ad copy or embedded image content. |
 | `apartments.webp` | 640 × 772; WebP alpha | Brick apartment building, balconies, entrance canopy and rooftop water tank. No named residents or visible private interiors. |
+
+### Fixed decorative city feature
+
+| Filename and destination | Dimensions / format | Perspective / transparency | Purpose and technical restrictions |
+|---|---|---|---|
+| `imap/assets/decorations/homeless-encampment.webp` | 544 × 532 px; WebP alpha, 4× world scale | Shared elevated near-top-down orthographic miniature perspective; transparent beyond the objects and their compact contact shadows | One static, noninteractive encampment with weathered tents, makeshift shelters, shopping carts, folded blankets, and personal belongings. Keep the portrayal humane and lived-in, without people, readable signs, graphic debris, or gameplay/UI elements. It receives existing map lighting; no separate night overlay is required. |
+
+Placement and render contract: reserve the existing outer filler lot `(x=625, y=215, w=150, h=150)`; its ordinary filler building is not generated. Place the 544 × 532 image in world rectangle `(x=632, y=222, w=136, h=133)`, centered inside the lot. The lot center `(700, 290)` is about 187 world units from starting square 1 `(750, 470)`. The image ends at `y=355`, before the outer road lanes at `y=374` and `y=410`; it is north of and does not overlap square 1. Render in the existing `props` SVG layer, after outer-block scenery and before the `path`, `traffic`, `lighting`, `glow`, `billboards`, `labels`, `avatars`, and `hotspots` layers. It has no hotspot, tap target, state, or interaction.
 
 ### Ordinary city buildings
 
@@ -133,7 +142,7 @@ All encounter art is cropped with `object-fit: cover` inside a portrait-first 4:
 
 ## Code-rendered visuals: no art production requested
 
-- City geometry, road markings, walking squares and numbers, path lamps/glow, traffic motion, map labels, hotspots, POI circles/glyphs, lighting overlays, the self-avatar, zoom/recenter controls, HUD and panels are generated by existing SVG/HTML/CSS.
+- City geometry, road markings, walking squares and numbers, path lamps/glow, traffic motion, map labels, hotspots, POI circles/glyphs, lighting overlays, the self-avatar, zoom/recenter controls, HUD and panels are generated by existing SVG/HTML/CSS. The encampment has a simple SVG fallback at the same fixed decorative parcel until its commissioned raster loads.
 - Encounter glyphs, choices, results and MoneyTree response UI are generated from server data and code. Do not illustrate answers or outcomes.
 - President information and community billboard content are live data layered over blank landmark screens. No president portrait, election seal, screen texture, or sample ad is part of this package.
 - Phase 7 presence avatars/placement and Phase 8 building occupancy/chat artwork remain deferred with their owner decisions. Do not create named character art or building-chat interface assets in advance.

@@ -13,6 +13,8 @@ test('shipped manifest is valid and lists every landmark, texture and prop', () 
   assert.deepEqual(Object.keys(manifest.textures).sort(), Object.keys(ASSETS.TEXTURES).sort());
   assert.deepEqual(Object.keys(manifest.props).sort(), Object.keys(ASSETS.PROPS).sort());
   assert.deepEqual(Object.keys(manifest.ordinary).sort(), [...ASSETS.ARCH_KEYS].sort());
+  assert.deepEqual(Object.keys(manifest.decorations).sort(), ['homelessEncampment']);
+  assert.deepEqual(ASSETS.validate(manifest), []);
 });
 
 test('shipped manifest has no artwork yet, so everything uses vector fallback', () => {
@@ -28,6 +30,22 @@ test('landmark placement defaults to its city block, hotspot and label unchanged
   assert.deepEqual(r.hotspot, { x: loc.x - 4, y: loc.y - 4, width: loc.w + 8, height: loc.h + 8 });
   assert.deepEqual(r.label, { x: loc.x + loc.w / 2, y: loc.y + loc.h * 0.5 });
   assert.equal(r.screen, null);
+});
+
+test('encampment uses a reserved outer lot near square 1 without covering map geometry', () => {
+  const site = GEO.DECORATION_PARCELS.homelessEncampment;
+  const square = GEO.squares[0];
+  assert.deepEqual(site.lot, { x: 625, y: 215, w: 150, h: 150 });
+  assert.deepEqual(site.art, { x: 632, y: 222, width: 136, height: 133 });
+  assert.ok(GEO.OUTER_BLOCKS.some((b) => b.x === site.lot.x && b.y === site.lot.y));
+  assert.ok(site.art.x >= site.lot.x && site.art.y >= site.lot.y);
+  assert.ok(site.art.x + site.art.width <= site.lot.x + site.lot.w);
+  assert.ok(site.art.y + site.art.height <= site.lot.y + site.lot.h);
+  assert.ok(site.art.y + site.art.height < 374, 'art ends before the nearest outer-road traffic lane');
+  assert.ok(site.art.y + site.art.height < square.y - GEO.SQ / 2, 'art does not cover square 1');
+  assert.ok(!Object.values(GEO.LOCATIONS).some((loc) =>
+    site.lot.x < loc.x + loc.w && site.lot.x + site.lot.w > loc.x
+    && site.lot.y < loc.y + loc.h && site.lot.y + site.lot.h > loc.y));
 });
 
 test('landmark overrides: position, size, order, hotspot, label', () => {

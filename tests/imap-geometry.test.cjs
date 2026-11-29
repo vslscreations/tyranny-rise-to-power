@@ -37,7 +37,7 @@ test('all required city locations exist, with Stock Exchange locked', () => {
   const names = Object.values(GEO.LOCATIONS).map((l) => l.name).sort();
   assert.deepEqual(names, [
     'Apartment Building', 'Community Billboard', 'Community Park', 'Fakebook', 'Local News', 'Lucky 7',
-    'MoneyTree', 'Nightclub', 'Presidential Billboard', 'Stock Exchange', 'Store', 'Town Hall',
+    'MoneyTree', 'Nightclub', 'Presidential Billboard', 'Presidential Tower', 'Stock Exchange', 'Store',
   ]);
   assert.equal(GEO.LOCATIONS.stocks.locked, true);
   assert.equal(GEO.LOCATIONS.stocks.appId, null);
