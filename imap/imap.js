@@ -363,7 +363,7 @@
   /* Palette and building archetypes                                     */
   /* ------------------------------------------------------------------ */
   const C = {
-    asphalt: '#3a3d43', sidewalk: '#7f7d78', curb: '#a8a59e', lane: '#f1efe8', yellow: '#e3b23c',
+    asphalt: '#42454b', sidewalk: '#7f7d78', curb: '#a8a59e', lane: '#f1efe8', yellow: '#e3b23c',
     band: '#8a5a3c', grass: '#4e7d3a', grassDark: '#3f6a2f',
   };
   const CAR_COLORS = ['#b8322a', '#e9e9e6', '#2c3e50', '#d9a520', '#2d6fb0', '#8a9097', '#1f7a66', '#26282c', '#c0c4c9', '#6b2a3a'];
@@ -421,7 +421,7 @@
       <pattern id="imWinGlassBL" width="32" height="30" patternUnits="userSpaceOnUse">${glassW(GL_B, true)}</pattern>
       <pattern id="imWinClassicL" width="18" height="24" patternUnits="userSpaceOnUse"><path class="wl" d="M5.2 20V9.3a3.8 3.8 0 0 1 7.6 0V20z"/></pattern>
       <pattern id="imBalconyL" width="24" height="22" patternUnits="userSpaceOnUse"><rect class="wl" x="5" y="2" width="14" height="10"/></pattern>
-      <pattern id="imAsphalt" width="23" height="19" patternUnits="userSpaceOnUse"><rect width="23" height="19" fill="${C.asphalt}"/><circle cx="4" cy="5" r=".8" fill="#4a4d54"/><circle cx="15" cy="12" r=".7" fill="#2f3237"/><circle cx="19" cy="3" r=".6" fill="#4a4d54"/><circle cx="9" cy="16" r=".7" fill="#33363b"/></pattern>
+      <pattern id="imAsphalt" width="23" height="19" patternUnits="userSpaceOnUse"><rect width="23" height="19" fill="${C.asphalt}"/><circle cx="4" cy="5" r=".8" fill="#555960"/><circle cx="15" cy="12" r=".7" fill="#36393f"/><circle cx="19" cy="3" r=".6" fill="#555960"/><circle cx="9" cy="16" r=".7" fill="#3a3d43"/></pattern>
       <pattern id="imSidewalk" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="${C.sidewalk}"/><path d="M0 .5H14M.5 0V14" stroke="#6c6a65" stroke-width=".8"/></pattern>
       <pattern id="imPavers" width="16" height="10" patternUnits="userSpaceOnUse"><rect width="16" height="10" fill="#9c6a47"/><path d="M0 .5H16M0 5.5H16M.5 0V5M8.5 5V10" stroke="#6f4a31" stroke-width=".9"/></pattern>
       <pattern id="imPlaza" width="20" height="20" patternUnits="userSpaceOnUse"><rect width="20" height="20" fill="#b7b1a6"/><path d="M0 .5H20M.5 0V20" stroke="#9d978c" stroke-width=".8"/><rect x="10" y="10" width="10" height="10" fill="#c3bdb2"/></pattern>
@@ -966,7 +966,8 @@
 
   function drawInner(groundG, g, glowG, manifest) {
     Object.values(GEO.LOCATIONS).forEach((loc) => {
-      sidewalkLot(groundG, loc); // shared ground under every landmark, visible through transparent artwork
+      const mountedScreen = manifest?.landmarks?.[loc.key]?.mount === 'building';
+      if (!mountedScreen) sidewalkLot(groundG, loc); // mounted billboards use their host roof; leave no empty duplicate parcel
       const place = ASSETS.resolveLandmark(loc.key, manifest?.landmarks?.[loc.key]);
       slot(loc.key, { kind: 'landmark', key: loc.key, x: loc.x, y: loc.y, w: loc.w, h: loc.h, z: place.z },
         (fb, sh, glow) => { if (manifest?.landmarks?.[loc.key]?.mount !== 'building') LANDMARK[loc.key](fb, sh, glow, loc); });
@@ -1079,7 +1080,7 @@
     for (const [key, l] of Object.entries(labels)) {
       const compact = scale < .75;
       const text = compact && l.fullText === l.defaultText ? SHORT_LABELS[key] : l.fullText;
-      l.g.style.display = text && scale >= .33 && !l.mounted ? '' : 'none';
+      l.g.style.display = text && scale >= .28 && !l.mounted ? '' : 'none';
       const font = compact ? 10 : 12;
       const limit = Math.max(32, l.loc.w * scale - 4);
       const maxChars = Math.max(3, Math.floor((limit - 8) / (font * .55)));
