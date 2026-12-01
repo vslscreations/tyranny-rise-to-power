@@ -177,7 +177,7 @@
       store:      { name: 'Store',           col: 2, row: 1, appId: 'store',     icon: '🛒', purpose: 'Shopping and asset purchases.' },
       moneytree:  { name: 'MoneyTree',       col: 0, row: 2, appId: 'moneytree', icon: '♣',  purpose: 'Earn money by contributing to discussions.' },
       park:       { name: 'Community Park',  col: 1, row: 2, appId: null,        icon: '❀',  purpose: 'Public gathering and social interaction.', soon: true },
-      nightclub:  { name: 'Nightclub',       col: 2, row: 2, appId: null,        icon: '♫',  purpose: 'Social gatherings and public chat.', soon: true },
+      nightclub:  { name: 'Club Tyranny',    col: 2, row: 2, appId: null,        icon: '♫',  purpose: 'Social gatherings and public chat.', soon: true },
       stocks:     { name: 'Stock Exchange',  col: 0, row: 3, appId: null,        icon: '↗',  purpose: 'The stock market is not open yet.', locked: true },
       commboard:  { name: 'Community Billboard', col: 1, row: 3, appId: null,    icon: '✦',  purpose: 'Community advertising, managed by administrators.' },
       apartments: { name: 'Apartment Building', col: 2, row: 3, appId: null,     icon: '⌂',  purpose: 'Residential building. Functionality is still being designed.', soon: true },
@@ -1294,8 +1294,11 @@
     previewSquare: 1, previewSteps: 0, previewLaps: 0, moving: false,
     walkMode: 'preview', liveSquare: null, walkTicker: null,
     lightingOverride: null, clockTimer: null, serverOffsetMs: 0,
+    renderer: '2d', rendererReason: null, rendererStatus: null,
   };
   let root, viewport, stage, svg, avatarG, encampmentFallback;
+  // 3D city renderer (imap/imap-city-renderer.js): presentation only, fed from the state below.
+  let city3d = null, board3d = null, host3d = null, mode3d = false, pendingWalk3d = null;
   const layers = {};
   let peerAvatarLayer = null;
   let presence = null;
@@ -1403,7 +1406,7 @@
   }
 
   function visibleAmbientActors() {
-    const canRender = state.open && !document.hidden;
+    const canRender = state.open && !document.hidden && !mode3d;
     if (!canRender) {
       ambientActors.forEach((actor) => { actor.node.style.display = 'none'; });
       return [];
@@ -1499,6 +1502,7 @@
     <div class="imap-zoom">
       <button type="button" data-imap-action="zoomin" aria-label="Zoom in">+</button>
       <button type="button" data-imap-action="zoomout" aria-label="Zoom out">−</button>
+      <button type="button" data-imap-action="home" aria-label="Show the whole walking route">⌂</button>
       <button type="button" data-imap-action="recenter" aria-label="Center on my citizen">◎</button>
     </div>
     <div class="imap-hud-bottom">
@@ -1563,6 +1567,96 @@
     root.addEventListener('click', onAction);
     state.built = true;
     applyAssets(manifest);
+    init3D();
+  }
+
+  /* ---- 3D renderer (default on compatible devices; 2D SVG map stays as the fallback) ---- */
+  function renderer3dDisabled() {
+    try { return /(?:^|[?&])imap2d(?:[=&]|$)/.test(window.location?.search || '') || window.localStorage?.getItem('tyranny.imap.renderer') === '2d'; }
+    catch { return false; }
+  }
+  function currentLighting() {
+    const gt = CLOCK.gameTime(Date.now(), state.serverOffsetMs);
+    const preset = state.lightingOverride ? LIGHTING_PRESETS[state.lightingOverride] : null;
+    return { gt, dark: preset ? preset.dark : CLOCK.darkness(gt.minutes), warm: preset ? preset.warm : CLOCK.warmth(gt.minutes) };
+  }
+  function safeArea3d() {
+    // Keep the whole walking loop clear of the existing HUD (top bar + chips, bottom step bar).
+    const r = root?.getBoundingClientRect(), top = root?.querySelector('.imap-hud-top')?.getBoundingClientRect(), bottom = root?.querySelector('.imap-hud-bottom')?.getBoundingClientRect();
+    if (!r || !r.height || !top || !bottom) return { top: 150, bottom: 104, side: 10 };
+    return { top: Math.max(60, Math.round(top.bottom - r.top + 8)), bottom: Math.max(60, Math.round(r.bottom - bottom.top + 8)), side: 10 };
+  }
+  function billboardImageBase() {
+    try {
+      const B = window.TyrannyBillboards;
+      return window.TYRANNY_BILLBOARD_IMAGE_BASE || (typeof B?.publicImageBase === 'function' ? B.publicImageBase(window.TYRANNY_SUPABASE_CONFIG?.url || window.TYRANNY_SUPABASE?.supabaseUrl) : null);
+    } catch { return null; }
+  }
+  function landmarkNames3d() {
+    return Object.fromEntries(Object.entries(GEO.LOCATIONS).map(([key, loc]) => [key, loc.name]));
+  }
+  function init3D() {
+    const R = window.TyrannyCityRenderer;
+    if (!R || typeof R.create !== 'function') { state.rendererReason = 'not-loaded'; return false; }
+    if (renderer3dDisabled()) { state.rendererReason = 'disabled'; return false; }
+    let support;
+    try { support = R.isSupported(); } catch { support = { ok: false, reason: 'error' }; }
+    if (!support?.ok) { state.rendererReason = support?.reason || 'unsupported'; return false; }
+    host3d = document.createElement('div');
+    host3d.className = 'imap-3d';
+    viewport.appendChild(host3d);
+    try {
+      city3d = R.create({
+        container: host3d,
+        startSquare: currentSquare(),
+        darkness: currentLighting().dark,
+        safeArea: safeArea3d(),
+        controls: false,                      // the existing HUD buttons drive the camera
+        landmarkNames: landmarkNames3d(),
+        playerVisible: false,                 // shown once this citizen's authoritative square is known
+        on: {
+          landmarkTap: (key) => openLocation(key),
+          backgroundTap: () => { if (sheetOpen()) closeSheet(); },
+          walkComplete: (square) => finishWalk3d(square),
+          visibleSectors: () => syncVisiblePresenceSectors(),
+          status: (status) => { state.rendererStatus = status; },
+          fallback: (reason) => fallbackTo2D(reason),
+        },
+      });
+    } catch (error) {
+      console.warn('[iMap] 3D renderer unavailable; using the 2D map.', error);
+      host3d.remove(); host3d = null; city3d = null; state.rendererReason = 'create-failed';
+      return false;
+    }
+    mode3d = true; state.renderer = '3d'; state.rendererReason = null;
+    root.classList.add('imap-3d-mode');
+    try {
+      board3d = R.createBillboardAdapter({ renderer: city3d, billboards: window.TyrannyBillboards, screensRoot: layers.billboards, imageBase: billboardImageBase() });
+    } catch { board3d = null; }                 // billboards keep their placeholder state
+    return true;
+  }
+  // Automatic compatibility fallback (no WebGL2, unrecoverable context loss, build failure).
+  function fallbackTo2D(reason) {
+    if (!mode3d && !city3d) return;
+    mode3d = false; state.renderer = '2d'; state.rendererReason = reason || 'fallback';
+    root?.classList.remove('imap-3d-mode');
+    const finishing = pendingWalk3d; pendingWalk3d = null;
+    try { board3d?.destroy(); } catch { /* ignore */ }
+    try { city3d?.destroy(); } catch { /* ignore */ }
+    board3d = null; city3d = null; host3d?.remove(); host3d = null;
+    placeAvatar(currentSquare(), false);
+    if (finishing) { clearTimeout(finishing.timer); state.moving = false; finishing.done?.(); }
+    if (state.open) {
+      if (!state.positioned) { fitNeighborhood(); state.positioned = true; } else { computeMinScale(); apply(); }
+      renderedPresenceKey = null; renderPresence(presenceView); syncAmbientNpcs();
+    }
+    renderWalk();
+  }
+  function finishWalk3d(square) {
+    const p = pendingWalk3d;
+    if (!p || p.to !== square) return;
+    pendingWalk3d = null; clearTimeout(p.timer);
+    p.done?.();
   }
 
   /* ---- Artwork loading (progressive; vector art stays until an image loads) ---- */
@@ -1735,6 +1829,7 @@
   function placeAvatar(n, animate = true) {
     const s = GEO.squares[n - 1];
     moveAvatarTo(s.x, s.y + 10, animate);
+    if (mode3d && !animate) city3d?.setPlayerSquare(n, { animate: false });
   }
   function moveAvatarTo(x, y, animate) {
     avatarG.style.transition = animate ? 'transform .32s ease-in-out' : 'none';
@@ -1772,6 +1867,7 @@
   }
   function visiblePresenceSectors() {
     if (!state.open || document.hidden || !viewport) return [];
+    if (mode3d && city3d) return city3d.visibleSectors();   // same floor((n−1)/5) rule, from the 3D camera
     const { vw, vh } = viewSize();
     const sectors = new Set();
     GEO.squares.forEach((square) => {
@@ -1807,6 +1903,7 @@
     const local = (e) => { const r = viewport.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 
     viewport.addEventListener('pointerdown', (e) => {
+      if (mode3d) return;                    // the 3D canvas handles pan/zoom/taps itself
       pts.set(e.pointerId, local(e));
       if (pts.size === 1) { moved = 0; downTarget = e.target; }
       last = null;
@@ -1846,6 +1943,7 @@
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
     viewport.addEventListener('wheel', (e) => {
+      if (mode3d) return;
       e.preventDefault();
       const p = local(e);
       zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), p.x, p.y);
@@ -1854,7 +1952,7 @@
       const hs = e.target.closest?.('[data-imap-hotspot]');
       if (hs && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openLocation(hs.getAttribute('data-imap-hotspot')); }
     });
-    window.addEventListener('resize', () => { if (state.open) { computeMinScale(); apply(); } });
+    window.addEventListener('resize', () => { if (state.open && !mode3d) { computeMinScale(); apply(); } else if (state.open && city3d) city3d.setSafeArea(safeArea3d()); });
     document.addEventListener('keydown', (e) => { if (state.open && e.key === 'Escape' && sheetOpen()) closeSheet(); });
   }
 
@@ -1894,6 +1992,12 @@
     if (enter) enter.disabled = !buildingController || view.state !== 'live';
     q('online').textContent = view.onlineCount != null && Number.isFinite(Number(view.onlineCount))
       ? String(Number(view.onlineCount)) : '—';
+    if (mode3d && city3d) {
+      // One instanced crowd in 3D (≤ 6 per square, ≤ 300 shown — same limits as the 2D map).
+      city3d.setPresence(state.open && !document.hidden ? view.members : []);
+      peerAvatarLayer?.replaceChildren(); renderedPresenceKey = null;
+      return;
+    }
     if (!peerAvatarLayer) return;
     if (!state.open || document.hidden) { peerAvatarLayer.replaceChildren(); renderedPresenceKey = null; return; }
     const key = view.members.map(m => `${m.presence_id}:${m.square}:${m.sector}`).sort().join('|');
@@ -1934,11 +2038,9 @@
     });
   }
   function refreshClock() {
-    const gt = CLOCK.gameTime(Date.now(), state.serverOffsetMs);
+    const { gt, dark, warm } = currentLighting();
     q('time').textContent = CLOCK.format(gt);
-    const preset = state.lightingOverride ? LIGHTING_PRESETS[state.lightingOverride] : null;
-    const dark = preset ? preset.dark : CLOCK.darkness(gt.minutes);
-    const warm = preset ? preset.warm : CLOCK.warmth(gt.minutes);
+    city3d?.setDarkness(dark);
     root.style.setProperty('--imap-dark', dark.toFixed(3));
     root.style.setProperty('--imap-warm', warm.toFixed(3));
     root.classList.toggle('lights-on', dark > 0.3);
@@ -2091,9 +2193,16 @@
     if (!btn) return;
     const a = btn.getAttribute('data-imap-action');
     const { vw, vh } = viewSize();
-    if (a === 'zoomin') zoomAt(1.3, vw / 2, vh / 2);
+    if (mode3d && city3d && ['zoomin', 'zoomout', 'recenter', 'home'].includes(a)) {
+      if (a === 'zoomin') city3d.zoomBy(1.3);
+      else if (a === 'zoomout') city3d.zoomBy(1 / 1.3);
+      else if (a === 'recenter') city3d.recenter();
+      else city3d.home();
+    }
+    else if (a === 'zoomin') zoomAt(1.3, vw / 2, vh / 2);
     else if (a === 'zoomout') zoomAt(1 / 1.3, vw / 2, vh / 2);
     else if (a === 'recenter') { const s = GEO.squares[currentSquare() - 1]; centerOn(s.x, s.y, Math.max(state.scale, 0.8)); }
+    else if (a === 'home') fitNeighborhood();
     else if (a === 'phone') { close(); if (typeof returnHome === 'function') returnHome(); }
     else if (a === 'closesheet') closeSheet();
     else if (a === 'billboard-open') { void Promise.resolve(window.TyrannyBillboards?.activate(btn.dataset.adId)).then(ok => { if (!ok) toast('This advertisement changed or its destination is unavailable. Reopen the billboard.'); }); }
@@ -2202,6 +2311,19 @@
   // Animate one square forward (only ever called after the move is confirmed, or in preview).
   function animateStep(from, to, done) {
     state.moving = true;
+    if (mode3d && city3d) {
+      moveAvatarTo(GEO.squares[to - 1].x, GEO.squares[to - 1].y + 10, false);   // keep the hidden 2D marker in sync
+      const result = city3d.setPlayerSquare(to, { animate: to === GEO.nextSquare(from) });
+      // The step is already confirmed (or is a local preview); release the button after a short beat
+      // instead of the full walk so a newer confirmation can continue the walk seamlessly.
+      const release = () => { if (state.moving) { state.moving = false; done?.(); } };
+      if (result === 'walking') {
+        pendingWalk3d && clearTimeout(pendingWalk3d.timer);
+        pendingWalk3d = { to, done: null, timer: setTimeout(() => { pendingWalk3d = null; }, 8000) };
+        setTimeout(release, 450);
+      } else release();
+      return;
+    }
     const corner = to === GEO.nextSquare(from) ? GEO.corners[from] : null;
     const finish = () => {
       placeAvatar(to, true);
@@ -2287,7 +2409,9 @@
   }
   function renderWalk() {
     // Never show a position that isn't this citizen's: hide the avatar until their state has loaded.
-    if (avatarG) avatarG.style.visibility = (state.walkMode === 'preview' || walk?.view().state) ? '' : 'hidden';
+    const showAvatar = state.walkMode === 'preview' || !!walk?.view().state;
+    if (avatarG) avatarG.style.visibility = showAvatar ? '' : 'hidden';
+    city3d?.setPlayerVisible(showAvatar);
     if (!root) return;
     syncWalkMarker();
     const btn = q('stepbtn'), label = q('steplabel'), sub = q('stepsub');
@@ -2357,6 +2481,7 @@
     if (!state.open) return;
     if (!client || !uid) {
       // Signed out: isolated local preview.
+      if (city3d && state.walkMode !== 'preview') city3d.resetInputs();
       buildingController?.stop(); buildingController = null;
       presence?.stop();
       walk?.stop(); walk = null;
@@ -2386,6 +2511,7 @@
     if (!walk || walk.user !== uid) {
       walk?.stop();
       state.liveSquare = null;
+      city3d?.resetInputs();                // never show the previous account's square or crowd
       walk = window.TyrannyIMapWalk.createWalkController({
         rpc: (name, args) => client.rpc(name, args),
         subscribe: (onSignal) => {
@@ -2424,8 +2550,15 @@
     if (fh) fh.style.display = 'none';
     try { window.TyrannyIMapReturn?.clear(); } catch { /* navigation helper not loaded */ }
     document.getElementById('home-screen')?.classList.add('hidden');
-    if (!state.positioned) { requestAnimationFrame(() => { fitNeighborhood(); state.positioned = true; syncAmbientNpcs(); }); }
-    else { computeMinScale(); apply(); }
+    if (mode3d && city3d) {
+      city3d.setSafeArea(safeArea3d());
+      city3d.setPlayerSquare(currentSquare(), { animate: false });
+      if (!city3d.open()) fallbackTo2D(city3d.state());  // fallback() normally fires first
+    }
+    if (!mode3d) {
+      if (!state.positioned) { requestAnimationFrame(() => { fitNeighborhood(); state.positioned = true; syncAmbientNpcs(); }); }
+      else { computeMinScale(); apply(); }
+    }
     refreshHud();
     window.TyrannyWorldClock?.start();
     observePlayerHud();
@@ -2437,6 +2570,7 @@
     syncVisiblePresenceSectors();
     void startWalk();
     try { void Promise.resolve(window.TyrannyBillboards?.start(root)).catch(() => {}); } catch { /* billboards are optional; placeholders stay */ }
+    try { void board3d?.start(); } catch { /* placeholders stay */ }
   }
   function close() {
     if (!root) return;
@@ -2456,6 +2590,16 @@
     presence?.stop();
     stopEncounter();
     try { window.TyrannyBillboards?.stop(); } catch { /* not loaded */ }
+    try { board3d?.stop(); } catch { /* ignore */ }
+    if (pendingWalk3d) { clearTimeout(pendingWalk3d.timer); pendingWalk3d = null; }
+    city3d?.close();                          // stops rendering and decorative animation; keeps the session cache
+  }
+  // Sign-out / memory pressure: free the 3D renderer's GPU and CPU resources (rebuilt on next open).
+  function release3D(reason) {
+    if (!city3d) return null;
+    if (state.open) close();
+    city3d.resetInputs();
+    return city3d.release(reason || 'release');
   }
   // Resync when the tab returns or the connection comes back.
   document.addEventListener('visibilitychange', () => {
@@ -2470,7 +2614,10 @@
     walkView: () => ({ walkMode: state.walkMode, square: currentSquare(), ...(walk ? walk.view() : {}) }),
     encounterView: () => (encounter ? encounter.view() : null),
     // Building labels are dynamic and independent of the artwork.
-    setLabel: (key, text) => { if (state.built) setLabelText(key, text); },
+    setLabel: (key, text) => { if (state.built) setLabelText(key, text); city3d?.setLandmarkName(key, text); },
+    // 3D renderer status: { mode: '3d' | '2d', status, reason, stats } (diagnostics only).
+    renderer: () => ({ mode: state.renderer, status: city3d ? city3d.state() : null, reason: state.rendererReason, stats: city3d ? city3d.stats() : null }),
+    release: (reason) => release3D(reason),
     // Debugging: which artwork loaded and which slots are still on vector fallback.
     assets: {
       status: () => ({ ...assetStatus }),

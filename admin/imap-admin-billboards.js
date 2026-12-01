@@ -15,7 +15,7 @@
     ['app', 'MoneyTree', 'moneytree'], ['app', 'MyLife', 'mylife'], ['app', 'Store', 'store'],
     ['app', 'LUCKY 7', 'lucky7'], ['app', 'Local News', 'localnews'], ['app', 'Voting booth', 'voting'],
     ['app', 'Tutorial', 'tutorial'], ['building', 'Presidential Tower', 'townhall'],
-    ['building', 'Community Park', 'park'], ['building', 'Nightclub', 'nightclub'], ['building', 'Apartment Building', 'apartments'],
+    ['building', 'Community Park', 'park'], ['building', 'Club Tyranny', 'nightclub'], ['building', 'Apartment Building', 'apartments'],
   ];
 
   /* ---------- pure helpers (tested) ---------- */

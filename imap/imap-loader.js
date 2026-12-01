@@ -15,6 +15,9 @@
     'imap/imap.js',
     'imap/imap-world-clock.js',
   ];
+  // Optional: the 3D city renderer. Loaded before imap.js (async=false keeps execution order); if it
+  // cannot load, iMap still opens with its 2D map (compatibility fallback).
+  const OPTIONAL_SCRIPTS = ['imap/imap-city-renderer.js'];
 
   function createIMapLoader(options = {}) {
     const target = options.window || root;
@@ -53,7 +56,11 @@
     function load() {
       if (!doc?.head) return Promise.reject(new Error('iMap script loader is unavailable.'));
       if (!loadPromise) {
-        loadPromise = Promise.all(IMAP_SCRIPTS.map(loadScript)).then(() => {
+        const optional = OPTIONAL_SCRIPTS.map((src) => loadScript(src).catch((error) => {
+          try { target.console?.warn?.('iMap 3D renderer unavailable; the 2D map will be used.', error); } catch { /* ignore */ }
+          return null;
+        }));
+        loadPromise = Promise.all([...optional, ...IMAP_SCRIPTS.map(loadScript)]).then(() => {
           if (typeof target.TyrannyIMap?.open !== 'function' && !options.openIMap) {
             throw new Error('iMap did not initialize after its scripts loaded.');
           }
@@ -82,7 +89,7 @@
   }
 
   if (typeof module === 'object' && module.exports) {
-    module.exports = { createIMapLoader, IMAP_SCRIPTS };
+    module.exports = { createIMapLoader, IMAP_SCRIPTS, OPTIONAL_SCRIPTS };
   }
   if (typeof window !== 'undefined' && window.document) {
     window.TyrannyIMapLoader = createIMapLoader({ window, document: window.document });

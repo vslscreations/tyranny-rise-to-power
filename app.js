@@ -13080,6 +13080,7 @@ function initializeAuthUi() {
       if (event === 'SIGNED_OUT') {
         imapReturnNav()?.clear();
         window.TyrannyIMap?.close();
+        window.TyrannyIMap?.release?.('logout');   // free the 3D city's GPU/CPU resources
         window.TyrannyLeveling?.reset();
         window.TyrannyActivityCenter?.reset();
         window.TyrannyCreatorNotifications?.stop();

@@ -4,7 +4,7 @@
 
   const BUILDINGS = [
     ['townhall', 'Presidential Tower'],
-    ['nightclub', 'Nightclub'],
+    ['nightclub', 'Club Tyranny'],
     ['park', 'Community Park'],
   ];
 

@@ -263,3 +263,9 @@
 .imap-external-prompt::backdrop { background: #030710bb; }
 .imap-external-prompt a, .imap-external-prompt button { display: block; text-align: center; padding: 12px; margin-top: 10px; border-radius: 8px; border: 0; color: #15202d; background: #efc46b; cursor: pointer; text-decoration: none; font: inherit; }
 .imap-external-prompt button { background: #273b50; color: white; width: 100%; }
+
+/* ---- 3D city renderer (default on compatible devices; the 2D SVG map stays as the fallback) ---- */
+.imap-3d { position: absolute; inset: 0; z-index: 0; }
+.imap-overlay.imap-3d-mode .imap-stage { display: none; }
+.imap-overlay.imap-3d-mode .imap-viewport { touch-action: none; cursor: grab; }
+.imap-overlay .imap-3d .tcr-labels { font-family: inherit; }
