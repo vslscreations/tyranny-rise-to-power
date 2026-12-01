@@ -20,11 +20,11 @@ const record = (group, name, ok, detail = '') => { results.push({ group, name, o
 const HELPERS = `
 window.T = window.TyrannyCityRenderer;
 window.sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-window.until = async (fn, ms = 20000) => { const t = performance.now(); while (performance.now() - t < ms) { try { if (await fn()) return true; } catch {} await sleep(50); } return false; };
+window.until = async (fn, ms = 20000) => { const t = performance.now(); while (performance.now() - t < ms) { try { if (await fn()) return true; } catch {} await sleep(50); } try { return !!(await fn()); } catch { return false; } };
 window.events = [];
 window.mk = (opts = {}) => T.create({ container: document.getElementById('a'), releaseAfterHiddenMs: 300, on: {
   landmarkTap: (k, s) => events.push(['tap', k, s]), backgroundTap: () => events.push(['bg']), walkComplete: (n) => events.push(['walk', n]),
-  visibleSectors: (v) => events.push(['sectors', v.join(',')]), status: (s, d) => events.push(['status', s, d && d.reason]), fallback: (r) => events.push(['fallback', r]) }, ...opts });
+  visibleSectors: (v) => events.push(['sectors', v.join(',')]), status: (s, d) => events.push(['status', s, d && d.reason, performance.now()]), fallback: (r) => events.push(['fallback', r]) }, ...opts });
 window.rendered = () => (window.city && city.stats() ? city.stats().rendered : 0);
 window.lastStatus = () => events.filter((e) => e[0] === 'status').map((e) => e[1]);
 window.projectKey = (key) => { const c = city._core(); const lm = c.city; const THREEv = c.camera.position.constructor; const h = { townhall: [-12, 40, -79], fakebook: [62, 20, -30] }[key]; const v = new THREEv(...h).project(c.camera); const r = c.renderer.domElement.getBoundingClientRect(); return [r.left + (v.x * 0.5 + 0.5) * r.width, r.top + (-v.y * 0.5 + 0.5) * r.height]; };
@@ -113,9 +113,9 @@ try {
     const gl = document.createElement('canvas').getContext('webgl2'); const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
     const gpu = gl ? (ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : 'none';
     const f0 = rendered(), t0 = performance.now(); await sleep(3000);
-    return JSON.stringify({ gpu, fps: +((rendered() - f0) / ((performance.now() - t0) / 1000)).toFixed(1) });
+    return JSON.stringify({ gpu, fps: +((rendered() - f0) / ((performance.now() - t0) / 1000)).toFixed(1), buildMs: city._core()?.buildMs });
   })()`));
-  console.log(`INFO  [environment] GPU ${r.gpu} · ${r.fps} fps at this viewport — lifecycle/walk/presence checks below are frame-timed; below ~1 fps they cannot pass`);
+  console.log(`INFO  [environment] GPU ${r.gpu} · ${r.fps} fps at this viewport · build ${r.buildMs} ms — lifecycle/walk/presence checks below are frame-timed; below ~1 fps they cannot pass`);
   env = r;
 
   // walking: server-confirmed squares only
@@ -235,10 +235,13 @@ try {
     city.setPlayerSquare(20, { animate: false }); city.setPresence([{ presence_id: 'x', square: 21, sector: 4 }]); city.setDarkness(1, { immediate: true }); await sleep(300);
     const core0 = city._core(); const canvas0 = core0.renderer.domElement;
     let upd = 0; const ob = city.billboardUpdated; city.billboardUpdated = (k) => { upd++; ob(k); };
-    events.length = 0; core0.renderer.getContext().getExtension('WEBGL_lose_context').loseContext();
-    const ok = await until(() => city.state() === 'running' && city._core() && city._core() !== core0 && rendered() > 3, 30000);
+    events.length = 0; const tLost = performance.now(); core0.renderer.getContext().getExtension('WEBGL_lose_context').loseContext();
+    let tFrames = 0; const done = await until(() => { const r = city.state() === 'running' && city._core() && city._core() !== core0 && rendered() > 3; if (r && !tFrames) tFrames = performance.now(); return r; }, 120000);
+    const at = (name) => { const e = events.find((x) => x[0] === 'status' && x[1] === name); return e ? Math.round(e[3] - tLost) : null; };
+    const timing = { buildingMs: at('building'), runningMs: at('running'), fourFramesMs: tFrames ? Math.round(tFrames - tLost) : null, buildMs: city._core()?.buildMs };
+    const ok = done && timing.fourFramesMs !== null && timing.fourFramesMs <= 30000;   // recovery budget unchanged: 30 s
     const core1 = city._core();
-    const res = { ok, statuses: lastStatus(), newCanvas: core1 && core1.renderer.domElement !== canvas0 && !canvas0.isConnected, square: city.playerSquare(), presence: core1 && core1.life.others.length, night: core1 && core1.scene.background.r < 0.1, billboardsRepainted: upd >= 2, canvases: document.querySelectorAll('canvas.tcr-canvas').length };
+    const res = { ok, timing, statuses: lastStatus(), newCanvas: core1 && core1.renderer.domElement !== canvas0 && !canvas0.isConnected, square: city.playerSquare(), presence: core1 && core1.life.others.length, night: core1 && core1.scene.background.r < 0.1, billboardsRepainted: upd >= 2, canvases: document.querySelectorAll('canvas.tcr-canvas').length };
     city.billboardUpdated = ob; return JSON.stringify(res);
   })()`));
   record('resilience', 'context loss → automatic rebuild on a fresh canvas', r.ok && r.newCanvas && r.canvases === 1, r);

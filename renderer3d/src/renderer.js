@@ -280,9 +280,9 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
     st.camera = { x: controls.target.x, z: controls.target.z, zoom: camera.zoom };
     // visible-sector cadence is wall-clock so the presence subscription does not lag on slow frames
     sectorT += realDt; if (sectorT > 0.25) { sectorT = 0; const sv = visibleSectors(), key = sv.join(','); if (key !== lastSectors) { lastSectors = key; emit('visibleSectors', sv); } }
-    frameMs = frameMs * 0.9 + dt * 1000 * 0.1;
-    if (cfg.adaptiveResolution !== false) { adaptT += dt; adaptAcc += frameMs; adaptN++; if (adaptT > 2) { const avg = adaptAcc / adaptN; if (avg > 24 && dpr > 1) { dpr = Math.max(1, dpr - 0.25); renderer.setPixelRatio(dpr); } else if (avg < 13 && dpr < Math.min(window.devicePixelRatio || 1, DPR_CAP)) { dpr = Math.min(DPR_CAP, dpr + 0.25); renderer.setPixelRatio(dpr); } adaptT = adaptAcc = adaptN = 0; } }
-    frames++; fpsT += dt; if (fpsT > 0.5) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }
+    frameMs = frameMs * 0.9 + realDt * 1000 * 0.1;
+    if (cfg.adaptiveResolution !== false) { adaptT += realDt; adaptAcc += frameMs; adaptN++; if (adaptT > 2) { const avg = adaptAcc / adaptN; if (avg > 24 && dpr > 1) { dpr = Math.max(1, dpr - 0.25); renderer.setPixelRatio(dpr); } else if (avg < 13 && dpr < Math.min(window.devicePixelRatio || 1, DPR_CAP)) { dpr = Math.min(DPR_CAP, dpr + 0.25); renderer.setPixelRatio(dpr); } adaptT = adaptAcc = adaptN = 0; } }
+    frames++; fpsT += realDt; if (fpsT > 0.5) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }
   }
 
   function setPlayerSquare(n, animate) {
