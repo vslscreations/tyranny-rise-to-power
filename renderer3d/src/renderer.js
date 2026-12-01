@@ -71,7 +71,8 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
   const quality = cfg.quality || (Math.min(screen.width, screen.height) < 500 ? 'mobile' : 'high');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!cfg.preserveDrawingBuffer });
   const DPR_CAP = cfg.maxPixelRatio || (quality === 'mobile' ? 2 : 2.5);
-  let dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+  // Optional starting resolution (adaptive resolution then raises or lowers it).
+  let dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP, cfg.initialPixelRatio || Infinity);
   renderer.setPixelRatio(dpr);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -112,7 +113,7 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
   /* ---- lighting ---- */
   const sunDir = new THREE.Vector3(-0.62, 0.78, 0.42).normalize();
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.5); sun.castShadow = true;
-  const SM = quality === 'mobile' ? 2048 : 4096; sun.shadow.mapSize.set(SM, SM);
+  const SM = cfg.shadowMapSize || (quality === 'mobile' ? 2048 : 4096); sun.shadow.mapSize.set(SM, SM);
   const sc = sun.shadow.camera; sc.near = 10; sc.far = 1200; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.6;
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xcfdcec, 0x4f473c, 0.62); scene.add(hemi);
@@ -130,6 +131,14 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
     const p = new THREE.Mesh(mergeGeometries(geos), m); p.renderOrder = 2; world.add(p); for (const g of geos) g.dispose();
   }
   const buildMs = Math.round(performance.now() - t0);
+  // Optional: compile every material's program before the first frame. With
+  // KHR_parallel_shader_compile the driver compiles off the main thread; frames are skipped (not
+  // drawn) until it finishes instead of stalling on the first draws.
+  let compiling = false;
+  if (cfg.precompile && typeof renderer.compileAsync === 'function') {
+    compiling = true;
+    renderer.compileAsync(scene, camera).catch(() => {}).finally(() => { compiling = false; });
+  }
   const nightList = [...city.night, ...dressing.night, ...life.night];
   const updaters = [...city.landmarks.update, ...dressing.update, ...life.update];
   const proxyGeo = [], proxies = [];
@@ -221,7 +230,7 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
 
   /* ---- per-frame ---- */
   const lastShadow = { x: 1e9, z: 1e9, zoom: 0 };
-  let elapsed = 6, frameMs = 16, cpuMs = 0, adaptT = 0, adaptAcc = 0, adaptN = 0, lastFrame = 0, frames = 0, fps = 0, fpsT = 0, sectorT = 1, rendered = 0, shadowRenders = 0;
+  let treeLo = false, elapsed = 6, frameMs = 16, cpuMs = 0, adaptT = 0, adaptAcc = 0, adaptN = 0, lastFrame = 0, frames = 0, fps = 0, fpsT = 0, sectorT = 1, rendered = 0, shadowRenders = 0;
   let homing = false;
   let lastSectors = '';
   const pxPerM = () => (size.h / VIEW_H) * camera.zoom;
@@ -240,6 +249,7 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
     return [...out].sort((a, b) => a - b);
   }
   function tick(now) {
+    if (compiling) return;
     // dt (≤ 50 ms) drives decorative simulation; realDt (≤ 1 s) is wall-clock time for anything
     // tied to gameplay presentation (player walk, camera follow, lighting) so a slow device shows
     // the same durations instead of stretching them frame by frame.
@@ -274,6 +284,7 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
     cpuMs = cpuMs * 0.9 + (performance.now() - cpu0) * 0.1;
     renderer.render(scene, camera); rendered++;
     const compact = camera.zoom < home.zoom * 1.6;
+    if (cfg.treeLod && compact !== treeLo) { treeLo = compact; for (const t of dressing.treeLods) t.mesh.geometry = compact ? t.lo : t.hi; }
     for (const L of labels) { const c = compact || !!L.lm.billboard; L.el.classList.toggle('compact', c); const p = L.lm.label; project(compact && !L.lm.billboard ? [p[0], p[1] + 16, p[2]] : p, L.el, true); }
     { const s = Math.max(1, 1.6 / camera.zoom * 0.5); life.ring.scale.setScalar(s); }
     if (youLabel) project([pp.x, 2.7, pp.z], youLabel, st.playerVisible);
@@ -281,7 +292,7 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
     // visible-sector cadence is wall-clock so the presence subscription does not lag on slow frames
     sectorT += realDt; if (sectorT > 0.25) { sectorT = 0; const sv = visibleSectors(), key = sv.join(','); if (key !== lastSectors) { lastSectors = key; emit('visibleSectors', sv); } }
     frameMs = frameMs * 0.9 + realDt * 1000 * 0.1;
-    if (cfg.adaptiveResolution !== false) { adaptT += realDt; adaptAcc += frameMs; adaptN++; if (adaptT > 2) { const avg = adaptAcc / adaptN; if (avg > 24 && dpr > 1) { dpr = Math.max(1, dpr - 0.25); renderer.setPixelRatio(dpr); } else if (avg < 13 && dpr < Math.min(window.devicePixelRatio || 1, DPR_CAP)) { dpr = Math.min(DPR_CAP, dpr + 0.25); renderer.setPixelRatio(dpr); } adaptT = adaptAcc = adaptN = 0; } }
+    if (cfg.adaptiveResolution !== false) { adaptT += realDt; adaptAcc += frameMs; adaptN++; if (adaptT > (cfg.adaptiveMode === 'fast' ? 1 : 2)) { const avg = adaptAcc / adaptN; if (avg > 24 && dpr > 1) { dpr = cfg.adaptiveMode === 'fast' ? Math.max(1, Math.round(dpr * Math.sqrt(22 / avg) * 4) / 4) : Math.max(1, dpr - 0.25); renderer.setPixelRatio(dpr); } else if (avg < 13 && dpr < Math.min(window.devicePixelRatio || 1, DPR_CAP)) { dpr = Math.min(DPR_CAP, dpr + 0.25); renderer.setPixelRatio(dpr); } adaptT = adaptAcc = adaptN = 0; } }
     frames++; fpsT += realDt; if (fpsT > 0.5) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }
   }
 
@@ -305,6 +316,7 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
     controls.removeEventListener('change', onChange); controls.dispose();
     for (const el of labelEls) el.remove();
     const geos = new Set(proxyGeo), mats = new Set([proxyMat]), texs = new Set();
+    for (const t of dressing.treeLods) geos.add(t.hi).add(t.lo);   // the inactive LOD is not in the scene
     scene.traverse((o) => {
       if (o.geometry) geos.add(o.geometry);
       if (o.material) for (const m of [].concat(o.material)) { mats.add(m); for (const val of Object.values(m)) if (val && val.isTexture) texs.add(val); }

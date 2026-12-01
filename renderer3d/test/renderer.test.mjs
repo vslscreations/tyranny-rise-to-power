@@ -301,6 +301,18 @@ try {
   record('isolation', 'renderer made no network requests (fetch/XHR/WebSocket)', r.net === 0, r);
   const errs = b.logs.filter((l) => /^error|EXC/.test(l) && !/WebGL: CONTEXT_LOST_WEBGL|context lost|getContext/i.test(l));
   record('isolation', 'no uncaught errors in the page', errs.length === 0, errs.slice(0, 3).join(' | ') || 'none');
+  // optional performance settings (off by default): tree LOD, shadow map size, precompile, adaptive
+  r = JSON.parse(await b.ev(`(async () => {
+    city.destroy(); window.city = mk({ treeLod: true, shadowMapSize: 1024, precompile: true, adaptiveMode: 'fast', initialPixelRatio: 1.25 }); city.open();
+    const drew = await until(() => rendered() > 3, 60000);
+    city.home(); await sleep(1500); const triHome = city.stats().triangles;
+    city.zoomBy(3); await sleep(1500); const triZoom = city.stats().triangles;
+    const c = city._core(); const lods = c.renderer.info.memory.geometries;
+    city.home(); await sleep(800);
+    return JSON.stringify({ drew, triHome, triZoom, dpr: city.stats().dpr, shadow: c.scene.children.length >= 0 && c.renderer.shadowMap.enabled, state: city.state() });
+  })()`));
+  record('performance', 'optional perf settings: draws, zoomed-out tree LOD lowers triangles, zooming restores detail', r.drew && r.triHome < r.triZoom && r.dpr <= 1.25 && r.state === 'running', r);
+
 } catch (e) {
   record('harness', 'test run completed', false, String(e.stack || e));
 } finally { b.close(); }

@@ -13,7 +13,7 @@ const NEAR = (t) => Math.abs(t.x) < 135 && t.z > -185 && t.z < 215;
 
 export function buildDressing(root, city) {
   const T = textures();
-  const out = { night: [], update: [], instanced: [] };
+  const out = { night: [], update: [], instanced: [], treeLods: [] };
   const nightOf = (mat, prop, day, nightV) => out.night.push({ mat, prop, day, night: nightV });
   const r = mulberry32(99);
 
@@ -37,16 +37,22 @@ export function buildDressing(root, city) {
     const list = trees.filter((t) => t.kind === ki && NEAR(t) === near);
     if (!list.length) return;
     const k = near ? { ...k0, blobs: k0.blobs.slice(0, 4) } : { ...k0, blobs: k0.blobs.slice(0, 2) };
-    const trunk = new THREE.CylinderGeometry(0.16, 0.26, k.trunkH + 1, near ? 6 : 4); trunk.translate(0, (k.trunkH + 1) / 2, 0);
+    const treeGeo = (detail) => {
+    const trunk = new THREE.CylinderGeometry(0.16, 0.26, k.trunkH + 1, detail ? 6 : 4); trunk.translate(0, (k.trunkH + 1) / 2, 0);
     const parts = k.blobs.map(([x, y, z, rad], i) => {
-      let g = new THREE.IcosahedronGeometry(rad, near ? 1 : 0); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g);
+      let g = new THREE.IcosahedronGeometry(rad, detail); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g);
       const p = g.attributes.position;
       for (let v = 0; v < p.count; v++) { const n = 1 + Math.sin(p.getX(v) * 3.1 + p.getZ(v) * 2.3 + i) * 0.07; p.setXYZ(v, p.getX(v) * n, p.getY(v) * n * 0.9, p.getZ(v) * n); }
       g.computeVertexNormals(); g.translate(x, y, z);
       return clean(colorize(g, k.col[i % k.col.length]));
     });
-    const tree = mergeGeometries([flag(clean(colorize(trunk, '#4a3b2e')), 0), ...parts.map((g) => flag(g, 1))]);
+    return mergeGeometries([flag(clean(colorize(trunk, '#4a3b2e')), 0), ...parts.map((g) => flag(g, 1))]);
+    };
+    const tree = treeGeo(near ? 1 : 0);
     const cm = new THREE.InstancedMesh(tree, leafMat, list.length);
+    // Zoom LOD (optional): the same blobs at icosahedron detail 0 for the zoomed-out view, where a
+    // near tree is only ~10–20 px across. Same silhouette, colours and shadow casting.
+    if (near) out.treeLods.push({ mesh: cm, hi: tree, lo: treeGeo(0) });
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
     list.forEach((t, i) => {
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * Math.PI * 2);
