@@ -217,7 +217,7 @@ export function buildLife(root, city, opts = {}) {
   out.setPlayerVisible = (v) => { player.group.visible = ring.visible = pShadow.visible = !!v; if (!v) target.material.opacity = 0; };
 
   /* ---------------- per-frame update (view-limited) ---------------- */
-  out.update.push((t, dt, view) => {
+  out.update.push((t, dt, view, realDt = dt) => {
     const inView = (x, z, m = 20) => !view || (x > view.x0 - m && x < view.x1 + m && z > view.z0 - m && z < view.z1 + m);
     const ph0 = phaseOf(t);
     const pk = ph0.ew + ph0.ns; if (pk !== lastPhase) { lastPhase = pk; for (const s of signals) for (const { idx, c } of s.lamps) sigHeads.setColorAt(idx, c === ph0[s.axis] ? SIG[c] : SIG.off); sigHeads.instanceColor.needsUpdate = true; }
@@ -258,7 +258,7 @@ export function buildLife(root, city, opts = {}) {
     // player walk (eased, along the promenade)
     const w = state.walking;
     if (w) {
-      w.t += dt; const k = Math.min(1, w.t / w.dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      w.t += realDt; const k = Math.min(1, w.t / w.dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
       player.group.position.set(w.a[0] + (w.b[0] - w.a[0]) * e, Y + Math.abs(Math.sin(w.t * 11)) * 0.05, w.a[1] + (w.b[1] - w.a[1]) * e);
       player.group.rotation.y = Math.atan2(w.b[0] - w.a[0], w.b[1] - w.a[1]);
       const swing = Math.sin(w.t * 11) * 0.6 * Math.min(1, k * 6, (1 - k) * 6);

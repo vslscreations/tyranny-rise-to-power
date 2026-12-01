@@ -127,6 +127,22 @@ try {
   record('walking', 'overlapping confirmations finish in order (11 then 12)', r.order.endsWith('11,12') && r.final === 12, r);
   record('walking', 'animate:false snaps', r.noAnimate === 'snapped');
 
+  // walk duration is wall-clock based: a page held at ~5 fps must not stretch the walk
+  r = JSON.parse(await b.ev(`(async () => {
+    const timeAt = async (fps) => {
+      let hog = true; const burn = () => { if (!hog) return; const t = performance.now(); while (performance.now() - t < 1000 / fps) {} requestAnimationFrame(burn); };
+      if (fps) requestAnimationFrame(burn);
+      const from = city.playerSquare(), to = from % 40 + 1; events.length = 0;
+      const t0 = performance.now(); city.setPlayerSquare(to);
+      await until(() => events.some((e) => e[0] === 'walk' && e[1] === to), 60000);
+      hog = false; return (performance.now() - t0) / 1000;
+    };
+    city.setPlayerSquare(14, { animate: false }); await sleep(200);
+    const normal = await timeAt(0); const slow = await timeAt(5);
+    return JSON.stringify({ normal: +normal.toFixed(2), slow: +slow.toFixed(2) });
+  })()`));
+  record('walking', 'walk duration uses elapsed time (5 fps ≈ same duration as full speed)', r.slow < 7 && r.slow - r.normal < 1.5, r);
+
   // camera: home framing, zoom clamps, home reset
   r = JSON.parse(await b.ev(`(async () => {
     const c = city._core(); c.homeNow(); await sleep(200); const hz = c.homeInfo().zoom;

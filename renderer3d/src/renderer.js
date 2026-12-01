@@ -240,17 +240,21 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
     return [...out].sort((a, b) => a - b);
   }
   function tick(now) {
-    const dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1000) : 1 / 60; lastFrame = now;
+    // dt (≤ 50 ms) drives decorative simulation; realDt (≤ 1 s) is wall-clock time for anything
+    // tied to gameplay presentation (player walk, camera follow, lighting) so a slow device shows
+    // the same durations instead of stretching them frame by frame.
+    const realDt = lastFrame ? Math.min(1, Math.max(0, (now - lastFrame) / 1000)) : 1 / 60;
+    const dt = Math.min(0.05, realDt); lastFrame = now;
     const cpu0 = performance.now(); elapsed += dt;
     // darkness eases towards the authoritative target (CLOCK.darkness is already smooth)
     const cur = appliedDark < 0 ? st.darkness : appliedDark;
-    if (Math.abs(st.darkness - cur) > 0.0005) applyDarkness(st.snapDarkness ? st.darkness : cur + Math.sign(st.darkness - cur) * Math.min(Math.abs(st.darkness - cur), dt / 1.4));
+    if (Math.abs(st.darkness - cur) > 0.0005) applyDarkness(st.snapDarkness ? st.darkness : cur + Math.sign(st.darkness - cur) * Math.min(Math.abs(st.darkness - cur), realDt / 1.4));
     st.snapDarkness = false;
     const view = viewRect();
-    for (const u of updaters) u(elapsed, dt, view);   // view-limited; nothing runs while closed or hidden
-    if (st.follow) { const p = life.player.group.position; const tgt = new THREE.Vector3(p.x, 0, p.z - 30); const d = tgt.sub(controls.target).multiplyScalar(Math.min(1, dt * 2.2)); controls.target.add(d); camera.position.add(d); if (d.length() < 0.01 && !life.state.walking) st.follow = false; }
+    for (const u of updaters) u(elapsed, dt, view, realDt);   // view-limited; nothing runs while closed or hidden
+    if (st.follow) { const p = life.player.group.position; const tgt = new THREE.Vector3(p.x, 0, p.z - 30); const d = tgt.sub(controls.target).multiplyScalar(Math.min(1, realDt * 2.2)); controls.target.add(d); camera.position.add(d); if (d.length() < 0.01 && !life.state.walking) st.follow = false; }
     if (homing) {
-      const k = Math.min(1, dt * 4); const d = home.target.clone().sub(controls.target).multiplyScalar(k);
+      const k = Math.min(1, realDt * 4); const d = home.target.clone().sub(controls.target).multiplyScalar(k);
       controls.target.add(d); camera.position.add(d); camera.zoom += (home.zoom - camera.zoom) * k; camera.updateProjectionMatrix();
       if (d.length() < 0.05 && Math.abs(camera.zoom - home.zoom) < 0.002) { homing = false; camera.zoom = home.zoom; camera.updateProjectionMatrix(); }
     } else if (!st.follow && camera.zoom <= home.zoom * 1.015) {
