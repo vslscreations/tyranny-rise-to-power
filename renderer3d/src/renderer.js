@@ -16,6 +16,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildCity, CUT } from './city.js';
 import { buildDressing } from './dressing.js';
+import { createAdaptive } from './adaptive.js';
 import { buildLife } from './life.js';
 import { setAnisotropy, textures, resetTextures } from './textures.js';
 import { LANDMARKS, PAN_BOUNDS, SQUARES, ENCAMPMENT, nextSquare, SIDEWALK_Y, CAMERA, PROMENADE } from './layout.js';
@@ -67,8 +68,11 @@ function injectCSS(doc) { if (cssInjected || doc.getElementById('tcr-css')) { cs
 /* ===================================== core ===================================== */
 // Builds the GPU world on `canvas`. Throws if WebGL cannot be created. Everything it registers is
 // on its own canvas / label elements, so dispose() leaves no listeners behind.
-function buildCore(canvas, labelLayer, cfg, st, emit) {
+function buildCore(canvas, labelLayer, cfg0, st, emit) {
+  let cfg = cfg0;
   const quality = cfg.quality || (Math.min(screen.width, screen.height) < 500 ? 'mobile' : 'high');
+  // Final performance configuration (measured; see IMAP_3D_INTEGRATION.md). Explicit options win.
+  cfg = { adaptiveMode: 'fast', treeLod: true, ...(quality === 'mobile' ? { initialPixelRatio: 1.25, shadowMapSize: 1024 } : {}), ...cfg };
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!cfg.preserveDrawingBuffer });
   const DPR_CAP = cfg.maxPixelRatio || (quality === 'mobile' ? 2 : 2.5);
   // Optional starting resolution (adaptive resolution then raises or lowers it).
@@ -113,7 +117,7 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
   /* ---- lighting ---- */
   const sunDir = new THREE.Vector3(-0.62, 0.78, 0.42).normalize();
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.5); sun.castShadow = true;
-  const SM = cfg.shadowMapSize || (quality === 'mobile' ? 2048 : 4096); sun.shadow.mapSize.set(SM, SM);
+  let SM = cfg.shadowMapSize || (quality === 'mobile' ? 2048 : 4096); sun.shadow.mapSize.set(SM, SM);
   const sc = sun.shadow.camera; sc.near = 10; sc.far = 1200; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.6;
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xcfdcec, 0x4f473c, 0.62); scene.add(hemi);
@@ -230,7 +234,7 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
 
   /* ---- per-frame ---- */
   const lastShadow = { x: 1e9, z: 1e9, zoom: 0 };
-  let treeLo = false, elapsed = 6, frameMs = 16, cpuMs = 0, adaptT = 0, adaptAcc = 0, adaptN = 0, lastFrame = 0, frames = 0, fps = 0, fpsT = 0, sectorT = 1, rendered = 0, shadowRenders = 0;
+  let treeLo = false, elapsed = 6, frameMs = 16, cpuMs = 0, lastFrame = 0, frames = 0, fps = 0, fpsT = 0, sectorT = 1, rendered = 0, shadowRenders = 0;
   let homing = false;
   let lastSectors = '';
   const pxPerM = () => (size.h / VIEW_H) * camera.zoom;
@@ -247,6 +251,13 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
     const out = new Set();
     for (const [n, s] of Object.entries(SQUARES)) { v.set(s.p[0], SIDEWALK_Y, s.p[1]).project(camera); const x = (v.x * 0.5 + 0.5) * size.w, y = (-v.y * 0.5 + 0.5) * size.h; if (x >= 0 && x <= size.w && y >= 0 && y <= size.h) out.add(Math.floor((Number(n) - 1) / 5)); }
     return [...out].sort((a, b) => a - b);
+  }
+  const adaptive = createAdaptive({ mode: cfg.adaptiveMode, dpr, maxDpr: Math.min(window.devicePixelRatio || 1, DPR_CAP), shadowMapSize: SM });
+  function adapt(realDt) {
+    const a = adaptive.step(realDt, frameMs, performance.now());
+    if (!a) return;
+    if (a.dpr) { dpr = a.dpr; renderer.setPixelRatio(dpr); }
+    if (a.shadowMapSize) { SM = a.shadowMapSize; sun.shadow.mapSize.set(SM, SM); sun.shadow.map?.dispose(); sun.shadow.map = null; renderer.shadowMap.needsUpdate = true; shadowDirty = true; }
   }
   function tick(now) {
     if (compiling) return;
@@ -292,7 +303,7 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
     // visible-sector cadence is wall-clock so the presence subscription does not lag on slow frames
     sectorT += realDt; if (sectorT > 0.25) { sectorT = 0; const sv = visibleSectors(), key = sv.join(','); if (key !== lastSectors) { lastSectors = key; emit('visibleSectors', sv); } }
     frameMs = frameMs * 0.9 + realDt * 1000 * 0.1;
-    if (cfg.adaptiveResolution !== false) { adaptT += realDt; adaptAcc += frameMs; adaptN++; if (adaptT > (cfg.adaptiveMode === 'fast' ? 1 : 2)) { const avg = adaptAcc / adaptN; if (avg > 24 && dpr > 1) { dpr = cfg.adaptiveMode === 'fast' ? Math.max(1, Math.round(dpr * Math.sqrt(22 / avg) * 4) / 4) : Math.max(1, dpr - 0.25); renderer.setPixelRatio(dpr); } else if (avg < 13 && dpr < Math.min(window.devicePixelRatio || 1, DPR_CAP)) { dpr = Math.min(DPR_CAP, dpr + 0.25); renderer.setPixelRatio(dpr); } adaptT = adaptAcc = adaptN = 0; } }
+    if (cfg.adaptiveResolution !== false) adapt(realDt);
     frames++; fpsT += realDt; if (fpsT > 0.5) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }
   }
 
@@ -309,7 +320,7 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
     life.teleport(n); return 'snapped';
   }
   function stats() {
-    return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, programs: renderer.info.programs?.length, fps, frameMs: +frameMs.toFixed(1), cpuMs: +cpuMs.toFixed(2), dpr, quality, shadowRenders, rendered, buildMs, phases: city.phases, ...life.stats(), ...dressing.counts, buildings: city.buildingsInfo.length };
+    return { resizes: adaptive.resizes, shadowMapSize: SM, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, programs: renderer.info.programs?.length, fps, frameMs: +frameMs.toFixed(1), cpuMs: +cpuMs.toFixed(2), dpr, quality, shadowRenders, rendered, buildMs, phases: city.phases, ...life.stats(), ...dressing.counts, buildings: city.buildingsInfo.length };
   }
   function dispose(contextLost) {
     canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointerup', onUp);

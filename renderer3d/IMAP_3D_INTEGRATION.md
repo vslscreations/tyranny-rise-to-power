@@ -56,3 +56,20 @@ stacked above the canvas.
 
 `TyrannyIMap.renderer()` → `{ mode: '3d'|'2d', status, reason, stats }` (stats include draw calls,
 triangles, fps, frame ms, player square, visible citizens).
+
+## Performance configuration (patch 0009, final — renderer frozen)
+
+Defaults (explicit `create()` options still override):
+
+| Setting | Phone (min screen side < 500 px) | Desktop / tablet |
+|---|---|---|
+| Starting pixel ratio | 1.25 | device ratio (cap 2.5) |
+| Adaptive resolution | fast: proportional step-down each 1 s; step-up +0.25 only after 3 fast windows (< 13 ms), ≥ 8 s apart, never back to a level that was too slow | same |
+| Shadow map | 1024 | 4096; one-way drop to 1024 if still slow (> 24 ms) at pixel ratio 1 for 4 s |
+| Tree LOD | on (zoomed-out view only) | on |
+| Shader precompile | off (no measured benefit) | off |
+
+The controller lives in `renderer3d/src/adaptive.js` and is unit-tested (`tests/imap-3d-adaptive.test.cjs`).
+Measured on an Intel Mac (Iris Plus 640, headless Chrome) — not a phone figure: combined
+configuration 34.5 fps vs 15.5 fps for the pre-optimisation baseline at fixed pixel ratio 2.
+Physical device acceptance: `MOBILE_DEVICE_ACCEPTANCE.md`.

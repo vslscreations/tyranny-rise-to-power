@@ -34,7 +34,7 @@ async function measure(label, opts, { view = PHONE, seconds = 6, adaptive = fals
     await sleep(2000);
     const s0 = city.stats(), w1 = performance.now(); await sleep(${seconds * 1000});
     const s = city.stats();
-    Object.assign(out, { fps: +((s.rendered - s0.rendered) / ((performance.now() - w1) / 1000)).toFixed(1), dpr: s.dpr, calls: s.calls, triangles: s.triangles, cpuMs: s.cpuMs, programs: s.programs });
+    Object.assign(out, { resizes: s.resizes, shadowMapSize: s.shadowMapSize, fps: +((s.rendered - s0.rendered) / ((performance.now() - w1) / 1000)).toFixed(1), dpr: s.dpr, calls: s.calls, triangles: s.triangles, cpuMs: s.cpuMs, programs: s.programs });
     return JSON.stringify(out);
   })()`));
   if (shot) await b.screenshot(path.join('perf-shots', shot));
@@ -43,24 +43,16 @@ async function measure(label, opts, { view = PHONE, seconds = 6, adaptive = fals
   b.close();
 }
 
-const LOD = { treeLod: true }, SM1K = { shadowMapSize: 1024 }, PRE = { precompile: true };
-console.log('— steady state, fixed resolution (each change alone) —');
-await measure('A  baseline, fixed dpr 2', FIXED(2), { shot: 'A-baseline-dpr2.png' });
-await measure('B  baseline, fixed dpr 1.5', FIXED(1.5));
-await measure('C  baseline, fixed dpr 1', FIXED(1), { shot: 'C-baseline-dpr1.png' });
-await measure('D  tree LOD, fixed dpr 2', { ...FIXED(2), ...LOD }, { shot: 'D-treelod-dpr2.png' });
-await measure('E  shadow map 1024, fixed dpr 2', { ...FIXED(2), ...SM1K }, { shot: 'E-shadow1024-dpr2.png' });
-console.log('— first frames (each alone) —');
-await measure('F  precompile, fixed dpr 2', { ...FIXED(2), ...PRE });
-console.log('— adaptive resolution (15 s after first frames) —');
-await measure('G  adaptive (current: −0.25 every 2 s from 2)', {}, { adaptive: true });
-await measure('H  adaptive fast (proportional, every 1 s)', { adaptiveMode: 'fast' }, { adaptive: true });
-await measure('I  adaptive, start at 1.25', { initialPixelRatio: 1.25 }, { adaptive: true });
-await measure('J  adaptive fast, start at 1.25', { adaptiveMode: 'fast', initialPixelRatio: 1.25 }, { adaptive: true });
-console.log('— combined —');
-await measure('K  all: LOD + 1024 + precompile + fast + 1.25', { ...LOD, ...SM1K, ...PRE, adaptiveMode: 'fast', initialPixelRatio: 1.25 }, { adaptive: true, shot: 'K-combined.png' });
-await measure('L  all, desktop 1280×800', { ...LOD, ...SM1K, ...PRE, adaptiveMode: 'fast' }, { adaptive: true, view: { width: 1280, height: 800, dpr: 1, mobile: false } });
-console.log('— drift control —');
-await measure('A2 baseline again, fixed dpr 2 (thermal drift check)', FIXED(2));
+const LEGACY = { adaptiveMode: 'step', treeLod: false, shadowMapSize: 2048, initialPixelRatio: 2 };
+const mode = process.argv[2] || 'final';
+if (mode === 'final') {
+  console.log('— final configuration (defaults) vs the pre-optimisation baseline —');
+  await measure('A  baseline: legacy settings, fixed dpr 2', { ...LEGACY, ...FIXED(2) }, { shot: 'A-baseline.png' });
+  await measure('F  FINAL defaults (no precompile)', {}, { adaptive: true, shot: 'F-final.png' });
+  await measure('P  FINAL + precompile', { precompile: true }, { adaptive: true });
+  await measure('D0 desktop 1280×800, legacy (adaptive step, 4096 shadows)', { adaptiveMode: 'step', treeLod: false }, { adaptive: true, view: { width: 1280, height: 800, dpr: 1, mobile: false } });
+  await measure('D1 desktop 1280×800, FINAL defaults', {}, { adaptive: true, view: { width: 1280, height: 800, dpr: 1, mobile: false }, shot: 'D1-desktop-final.png' });
+  await measure('A2 baseline again (thermal drift check)', { ...LEGACY, ...FIXED(2) });
+}
 fs.writeFileSync('perf-probe.json', JSON.stringify({ date: new Date().toISOString(), rows }, null, 2));
-console.log('\nScreenshots for visual comparison: renderer3d/perf-shots/ (A vs D = tree LOD, A vs E = shadow map)');
+console.log('\nScreenshots: renderer3d/perf-shots/ (A-baseline vs F-final)');
