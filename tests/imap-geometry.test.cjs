@@ -1,10 +1,19 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const { GEO } = require('../imap/imap.js');
 
-test('walking path has exactly 40 numbered squares', () => {
+test('walking route retains exactly 40 indexed movement stops', () => {
   assert.equal(GEO.squares.length, 40);
   assert.deepEqual(GEO.squares.map((s) => s.n), Array.from({ length: 40 }, (_, i) => i + 1));
+});
+
+test('walking route is rendered as sidewalk zones without visible step numbers', () => {
+  const source = fs.readFileSync(require.resolve('../imap/imap.js'), 'utf8');
+  const draw = source.slice(source.indexOf('function drawPath(g)'), source.indexOf('function drawPathLamps'));
+  assert.match(draw, /class: 'walk-zone'/);
+  assert.match(draw, /imWalkConcrete/);
+  assert.doesNotMatch(draw, /String\(s\.n\)|class: 'sq-face'/);
 });
 
 test('every square has a unique position', () => {
@@ -55,11 +64,32 @@ test('city blocks sit inside the walking loop without touching the path band', (
   }
 });
 
- test('decorative outer parcels stay within the existing world canvas', () => {
+test('decorative outer parcels stay within the existing world canvas', () => {
   assert.equal(GEO.W, 1400); assert.equal(GEO.H, 2100);
   assert.equal(GEO.OUTER_BLOCKS.length, 42);
   for (const lot of GEO.OUTER_BLOCKS) {
     assert.ok(lot.x >= 0 && lot.y >= 0 && lot.x + lot.w <= GEO.W && lot.y + lot.h <= GEO.H);
   }
   assert.ok(GEO.OUTER_BLOCKS.filter(l => l.y === 1965).every(l => l.h === 135));
+});
+
+test('all ten physical landmarks share mixed-use frontages with decorative neighbours', () => {
+  const keys = new Set();
+  const styles = new Set(GEO.support.map(site => site.arch));
+  for (const street of GEO.streets) {
+    assert.ok(street.tenants.some(([key]) => styles.has(key)));
+    for (const [key] of street.tenants) {
+      if (styles.has(key)) continue;
+      assert.ok(!keys.has(key));
+      keys.add(key);
+      const loc = GEO.LOCATIONS[key];
+      const x = loc.x + loc.w / 2;
+      assert.ok(Math.abs(GEO.streetY(street.level, x) - loc.y - loc.h) <= 9);
+    }
+  }
+  assert.deepEqual([...keys].sort(), Object.keys(GEO.landmarkCrops).sort());
+  assert.equal(new Set(GEO.support.map(site => site.id)).size, GEO.support.length);
+  assert.ok(GEO.support.every(site => site.x > GEO.L && site.x + site.w < GEO.R && site.w > 0 && site.h > 0));
+  assert.ok(GEO.streets.filter(s => s.side === 'west').every(w =>
+    GEO.streets.filter(s => s.side === 'east').every(e => Math.abs(w.level - e.level) > 30)));
 });

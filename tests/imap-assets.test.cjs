@@ -28,9 +28,12 @@ test('supplied Presidential Tower and encampment artwork is registered at approv
   assert.ok(fs.existsSync(path.resolve(__dirname, '../imap/assets', tower.src)));
   assert.equal(GEO.LOCATIONS.townhall.appId, 'voting');
   const resolvedTower = ASSETS.resolveLandmark('townhall', tower);
-  assert.deepEqual([resolvedTower.x, resolvedTower.y, resolvedTower.width, resolvedTower.height], [620, 600, 160, 193]);
-  assert.deepEqual(resolvedTower.hotspot, { x: 616, y: 596, width: 168, height: 201 });
-  assert.deepEqual(resolvedTower.label, { x: 700, y: 696.5 });
+  const towerSite = GEO.LOCATIONS.townhall;
+  assert.deepEqual([resolvedTower.x, resolvedTower.y, resolvedTower.width, resolvedTower.height],
+    [towerSite.x, towerSite.y, towerSite.w, towerSite.h]);
+  assert.equal(resolvedTower.hotspot.x, towerSite.x - 4);
+  assert.equal(resolvedTower.hotspot.height, towerSite.h + 8);
+  assert.equal(resolvedTower.label.x, towerSite.x + towerSite.w / 2);
 
   const camp = manifest.decorations.homelessEncampment;
   assert.equal(camp.src, 'decorations/homeless-encampment.webp');
@@ -129,7 +132,7 @@ test('unavailable optional artwork keeps vector fallbacks active', () => {
   Object.entries(manifest.ambientNpcs).forEach(([key, entry]) => assert.equal(entry.src, AMBIENT_NPCS.SHEETS[key].src));
 });
 
-test('landmark placement defaults to its city block, hotspot and label unchanged from Phase 1', () => {
+test('landmark placement defaults to its city block, associated hotspot and label', () => {
   const r = ASSETS.resolveLandmark('store', null);
   const loc = GEO.LOCATIONS.store;
   assert.deepEqual([r.x, r.y, r.width, r.height], [loc.x, loc.y, loc.w, loc.h]);
@@ -160,7 +163,7 @@ test('landmark overrides: position, size, order, hotspot, label', () => {
   assert.deepEqual([r.x, r.y, r.width, r.height, r.z], [610, 590, 180, 210, 5]);
   assert.equal(r.hotspot.x, 615); assert.equal(r.hotspot.width, 170);
   assert.equal(r.hotspot.y, GEO.LOCATIONS.townhall.y - 4); // unspecified fields keep defaults
-  assert.equal(r.label.y, 700); assert.equal(r.label.x, GEO.LOCATIONS.townhall.x + 80);
+  assert.equal(r.label.y, 700); assert.equal(r.label.x, GEO.LOCATIONS.townhall.x + GEO.LOCATIONS.townhall.w / 2);
 });
 
 test('bad override values are ignored', () => {
@@ -171,7 +174,8 @@ test('bad override values are ignored', () => {
 
 test('billboards have an independent screen rectangle', () => {
   const d = ASSETS.resolveLandmark('presboard', {});
-  assert.deepEqual(d.screen, { x: 628, y: 863, width: 144, height: 98 });
+  const site = GEO.LOCATIONS.presboard;
+  assert.deepEqual(d.screen, { x: site.x + 8, y: site.y + 14, width: site.w - 16, height: 98 });
   const o = ASSETS.resolveLandmark('commboard', { screen: { x: 630, y: 1360, width: 140, height: 90 } });
   assert.deepEqual(o.screen, { x: 630, y: 1360, width: 140, height: 90 });
 });

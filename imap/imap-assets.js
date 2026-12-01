@@ -52,13 +52,13 @@ window.TyrannyIMapAssets = {
     townhall:   { src: 'landmarks/presidential-tower.webp', nightSrc: 'landmarks/presidential-tower-night.webp' },
     lucky7:     { src: 'landmarks/lucky7.webp', nightSrc: 'landmarks/lucky7-night.webp' },
     localnews:  { src: 'landmarks/local-news.webp', nightSrc: 'landmarks/local-news-night.webp' },
-    presboard:  { src: null, nightSrc: null, mount: 'building', host: 'townhall', screen: { x: 660, y: 695, width: 80, height: 80 * 98 / 144 }, hotspot: { x: 658, y: 693, width: 84, height: 80 * 98 / 144 + 4 } }, // landmarks/presidential-billboard.webp (+ screen rect)
+    presboard:  { src: null, nightSrc: null, mount: 'building', host: 'townhall', mountPoint: { top: .49, width: .50 } }, // landmarks/presidential-billboard.webp (+ screen rect)
     store:      { src: 'landmarks/store.webp', nightSrc: 'landmarks/store-night.webp' },
     moneytree:  { src: 'landmarks/moneytree.webp', nightSrc: 'landmarks/moneytree-night.webp' },
     park:       { src: 'landmarks/community-park.webp', nightSrc: 'landmarks/community-park-night.webp' },
     nightclub:  { src: 'landmarks/nightclub.webp', nightSrc: 'landmarks/nightclub-night.webp' },
     stocks:     { src: 'landmarks/stock-exchange.webp', nightSrc: 'landmarks/stock-exchange-night.webp' },
-    commboard:  { src: null, nightSrc: null, mount: 'building', host: 'store', screen: { x: 888, y: 869, width: 64, height: 64 * 98 / 144 }, hotspot: { x: 886, y: 867, width: 68, height: 64 * 98 / 144 + 4 } }, // landmarks/community-billboard.webp (+ screen rect)
+    commboard:  { src: null, nightSrc: null, mount: 'building', host: 'store', mountPoint: { top: .04, width: .40 } }, // landmarks/community-billboard.webp (+ screen rect)
     apartments: { src: 'landmarks/apartments.webp', nightSrc: 'landmarks/apartments-night.webp' },
   },
 

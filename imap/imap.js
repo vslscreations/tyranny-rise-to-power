@@ -59,13 +59,14 @@
   })();
 
   /* ------------------------------------------------------------------ */
-  /* Geometry (unchanged from Phase 1)                                   */
+  /* Walking geometry and visual street layout                                   */
   /* ------------------------------------------------------------------ */
+  function facadeMatrix(grade, centerX) { return `matrix(1 ${grade} 0 1 0 ${-grade * centerX})`; }
   const GEO = (() => {
     const W = 1400, H = 2100;
     const L = 270, R = 1130, T = 470, B = 1670; // walking loop centre line
     const SQ = 78;
-    const BAND = 96;
+    const BAND = 34;
     const SQUARE_COUNT = 40;
 
     const topX = Array.from({ length: 8 }, (_, i) => L + 80 + i * 100);
@@ -84,10 +85,89 @@
     const corners = { 4: [R - 22, T + 22], 16: [R - 22, B - 22], 24: [L + 22, B - 22], 36: [L + 22, T + 22] };
     const nextSquare = (n) => (n % SQUARE_COUNT) + 1;
 
-    const COLS = [400, 620, 840], COL_W = 160;
-    const ROWS = [600, 849, 1098, 1347], ROW_H = 193;
-    const block = (c, r) => ({ x: COLS[c], y: ROWS[r], w: COL_W, h: ROW_H });
+    // Local street levels run across a gently bending boulevard. East and west
+    // intersections are staggered, so small blocks meet the avenue at T-junctions.
+    const grade = .30;
+    const spine = level => 812 - (level - 800) * .26 + Math.max(0, level - 1100) * .12;
+    const streetY = (level, x) => level + grade * (x - 700);
+    const facade = site => facadeMatrix(grade, site.x + site.w / 2);
+    // Widths are shares of a whole street frontage. Neighbours meet at their party wall.
+    const streets = [
+      { side: 'west', level: 835, tenants: [['office',73], ['fakebook',126], ['shophouse',57], ['townhall',184], ['modern',59]] },
+      { side: 'east', level: 778, tenants: [['glass',65], ['lucky7',142], ['office',68]] },
+      { side: 'west', level: 1065, tenants: [['brownstone',78], ['localnews',139], ['office',65], ['moneytree',121]] },
+      { side: 'east', level: 1030, tenants: [['modern',74], ['store',141], ['shophouse',79], ['glass',63]] },
+      { side: 'west', level: 1302, tenants: [['shophouse',65], ['stocks',131], ['brownstone',72], ['office',63]] },
+      { side: 'east', level: 1217, tenants: [['park',158], ['brownstone',67], ['modern',84], ['shophouse',71]] },
+      { side: 'west', level: 1536, tenants: [['modern',64], ['apartments',121], ['brownstone',69], ['shophouse',59]] },
+      { side: 'east', level: 1476, tenants: [['glass',79], ['shophouse',64], ['nightclub',137], ['modern',72], ['office',70]] },
+    ];
+    const support = [], byKey = {};
+    // Visible bounds of the approved landmark masters, in their 640 × 772 cells.
+    const landmarkCrops = { fakebook: [52,16,536,756], townhall: [0,0,640,763], lucky7: [8,47,624,725],
+      localnews: [19,16,602,756], store: [8,161,624,611], moneytree: [45,16,549,756], stocks: [8,34,624,738],
+      park: [8,20,624,752], apartments: [80,16,480,756], nightclub: [24,16,591,756] };
+    function addSupport(id, arch, x, level, w, h) {
+      const bottom = streetY(level, x + w / 2);
+      support.push({ id, arch, x, y: bottom - h, w, h });
+    }
+    streets.forEach((street, index) => {
+      const west = street.side === 'west';
+      const junction = spine(street.level);
+      const left = west ? 298 : junction + 37, right = west ? junction - 38 : 1102;
+      Object.assign(street, { left, right });
+      const total = street.tenants.reduce((n, t) => n + t[1], 0);
+      let x = left;
+      street.tenants.forEach(([key, share], i) => {
+        const w = share * (right - left) / total;
+        const setback = key === 'park' ? 8 : (i + index) % 3 * 1.5;
+        const level = street.level - setback;
+        const bottom = streetY(level, x + w / 2);
+        if (landmarkCrops[key]) {
+          const [, , width, height] = landmarkCrops[key];
+          const h = w * height / width;
+          byKey[key] = { x, y: bottom - h, w, h };
+        } else {
+          const h = w * [1.6, 1.98, 1.34, 2.14][(index + i) % 4];
+          addSupport(`front-${index}-${i}`, key, x - 2, level, w + 4, h);
+        }
+        x += w;
+      });
+      // Back-street workshops and walk-ups rise behind the main street wall.
+      // Their roofs break the skyline while shops still open on the front pavement.
+      const rear = west ? left + 9 : left + 29;
+      const depth = [76,54,64,87,66,56,76,69][index];
+      const styles = ['brownstone', 'modern', 'office', 'shophouse', 'glass'];
+      const count = index % 3 === 1 ? 2 : 3;
+      let rearX = rear;
+      for (let i = 0; i < count; i++) {
+        const w = (right - left - 58) / (count + .35);
+        addSupport(`rear-${index}-${i}`, styles[(index * 2 + i) % styles.length],
+          rearX, street.level - depth, w + 3, Math.min(142, w * (1.08 + .21 * ((i + index) % 3))));
+        rearX += w;
+      }
+      // Mid-block infill fronts the avenue between cross streets. Its narrower
+      // return faces the boulevard, closing the open end of each terrace.
+      const infillLevel = street.level - depth - 17;
+      const infillX = spine(infillLevel) + (west ? -100 : 31);
+      addSupport(`corner-${index}`, styles[(index + 2) % styles.length],
+        infillX, infillLevel, west ? 63 : 56, [99, 118, 91, 106][index % 4]);
 
+    });
+    // The boulevard opens into two existing perimeter streets. Short terraces
+    // follow the ends of the walk and close the long view down either approach.
+    for (const [i, x] of [301, 384, 466, 546, 629, 707, 786, 878, 962, 1036].entries()) {
+      const w = [83,82,80,83,78,79,92,84,74,66][i];
+      const styles = ['shophouse','brownstone','office','modern','glass'];
+      for (const [end, baseline] of [['north', 593], ['south', 1643]]) {
+        const level = baseline - grade * (x + w / 2 - 700) - (i % 3) * 5;
+        const j = spine(level);
+        if (x < j + 31 && x + w > j - 31) continue;
+        addSupport(`terrace-${end}-${i}`, styles[(i + (end === 'north' ? 2 : 0)) % 5],
+          x, level, w + 2, end === 'north' ? 84 : 103);
+      }
+    }
+    // These row/column identifiers belong to the server catalog. Visual addresses use the streets above.
     const LOCATIONS = {
       fakebook:   { name: 'Fakebook',        col: 0, row: 0, appId: 'social',    icon: 'f',  purpose: 'Social media — share posts, follow citizens and chat.' },
       townhall:   { name: 'Presidential Tower', col: 1, row: 0, appId: 'voting', icon: '⚖', purpose: 'Voting Booth and political activity. Public chat is planned.' },
@@ -102,7 +182,7 @@
       commboard:  { name: 'Community Billboard', col: 1, row: 3, appId: null,    icon: '✦',  purpose: 'Community advertising, managed by administrators.' },
       apartments: { name: 'Apartment Building', col: 2, row: 3, appId: null,     icon: '⌂',  purpose: 'Residential building. Functionality is still being designed.', soon: true },
     };
-    Object.entries(LOCATIONS).forEach(([key, loc]) => { loc.key = key; Object.assign(loc, block(loc.col, loc.row)); });
+    Object.entries(LOCATIONS).forEach(([key, loc]) => { loc.key = key; Object.assign(loc, byKey[key] || byKey[key === 'presboard' ? 'townhall' : 'store']); });
 
     // Outer filler blocks (ordinary city surrounding the neighbourhood).
     const OUTER_COLS = [10, 215, 420, 625, 830, 1035, 1240];
@@ -120,7 +200,7 @@
       },
     };
 
-    return { W, H, L, R, T, B, SQ, BAND, SQUARE_COUNT, squares, corners, nextSquare, COLS, COL_W, ROWS, ROW_H, LOCATIONS, OUTER_BLOCKS, DECORATION_PARCELS };
+    return { W, H, L, R, T, B, SQ, BAND, SQUARE_COUNT, squares, corners, nextSquare, streets, support, grade, spine, streetY, facade, landmarkCrops, LOCATIONS, OUTER_BLOCKS, DECORATION_PARCELS };
   })();
 
   /* ------------------------------------------------------------------ */
@@ -148,13 +228,24 @@
       const e = entry && typeof entry === 'object' ? entry : {};
       const box = rect(e, { x: loc.x, y: loc.y, width: loc.w, height: loc.h });
       const billboard = BILLBOARDS.includes(key);
+      const host = e.mount === 'building' && GEO.LOCATIONS[e.host];
+      let defaultScreen = { x: loc.x + 8, y: loc.y + 14, width: loc.w - 16, height: 98 };
+      if (host && e.mountPoint) {
+        const width = host.w * e.mountPoint.width;
+        defaultScreen = { x: host.x + (host.w - width) / 2, y: host.y + host.h * e.mountPoint.top,
+          width, height: width * 98 / 144 };
+      }
+      const screen = billboard ? rect(e.screen, defaultScreen) : null;
+      const target = host && screen
+        ? { x: screen.x - 2, y: screen.y - 2, width: screen.width + 4, height: screen.height + 4 }
+        : { x: loc.x - 4, y: loc.y - 4, width: loc.w + 8, height: loc.h + 8 };
       const labelY = billboard ? loc.y + loc.h - 52 : loc.y + loc.h * 0.5;
       return {
         ...box,
         z: num(e.z, box.y + box.height),
-        hotspot: rect(e.hotspot, { x: loc.x - 4, y: loc.y - 4, width: loc.w + 8, height: loc.h + 8 }),
+        hotspot: rect(e.hotspot, target),
         label: { x: num(e.label?.x, loc.x + loc.w / 2), y: num(e.label?.y, labelY) },
-        screen: billboard ? rect(e.screen, { x: loc.x + 8, y: loc.y + 14, width: loc.w - 16, height: 98 }) : null,
+        screen,
       };
     }
 
@@ -423,6 +514,7 @@
       <pattern id="imBalconyL" width="24" height="22" patternUnits="userSpaceOnUse"><rect class="wl" x="5" y="2" width="14" height="10"/></pattern>
       <pattern id="imAsphalt" width="23" height="19" patternUnits="userSpaceOnUse"><rect width="23" height="19" fill="${C.asphalt}"/><circle cx="4" cy="5" r=".8" fill="#555960"/><circle cx="15" cy="12" r=".7" fill="#36393f"/><circle cx="19" cy="3" r=".6" fill="#555960"/><circle cx="9" cy="16" r=".7" fill="#3a3d43"/></pattern>
       <pattern id="imSidewalk" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="${C.sidewalk}"/><path d="M0 .5H14M.5 0V14" stroke="#6c6a65" stroke-width=".8"/></pattern>
+      <pattern id="imWalkConcrete" width="48" height="48" patternUnits="userSpaceOnUse"><rect width="48" height="48" fill="#a5a39c"/><path d="M0 .7H48M.7 0V48" stroke="#7d7b75" stroke-width="1"/><path d="M2 2H46V46H2Z" fill="none" stroke="#c4c1b8" stroke-width=".7" opacity=".55"/></pattern>
       <pattern id="imPavers" width="16" height="10" patternUnits="userSpaceOnUse"><rect width="16" height="10" fill="#9c6a47"/><path d="M0 .5H16M0 5.5H16M.5 0V5M8.5 5V10" stroke="#6f4a31" stroke-width=".9"/></pattern>
       <pattern id="imPlaza" width="20" height="20" patternUnits="userSpaceOnUse"><rect width="20" height="20" fill="#b7b1a6"/><path d="M0 .5H20M.5 0V20" stroke="#9d978c" stroke-width=".8"/><rect x="10" y="10" width="10" height="10" fill="#c3bdb2"/></pattern>
       <pattern id="imGravel" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".7" fill="#000" opacity=".18"/><circle cx="5.5" cy="5" r=".6" fill="#fff" opacity=".12"/></pattern>
@@ -493,7 +585,13 @@
   /* ------------------------------------------------------------------ */
   /* Ground: asphalt, sidewalks, curbs, markings                         */
   /* ------------------------------------------------------------------ */
+  function isMainDistrictSite(b) {
+    return Object.values(GEO.LOCATIONS).some((loc) => loc.x === b.x && loc.y === b.y);
+  }
   function sidewalkLot(g, b, inner) {
+    // Main-district lots share continuous block paving drawn by drawInner. This
+    // avoids the isolated, outlined pads that made the district read like a board.
+    if (isMainDistrictSite(b)) return;
     el('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: 6, fill: 'url(#imSidewalk)', stroke: C.curb, 'stroke-width': 1.6 }, g);
     if (inner) el('rect', { x: b.x + 9, y: b.y + 9, width: b.w - 18, height: b.h - 18, rx: 2, fill: inner }, g);
   }
@@ -508,31 +606,10 @@
   }
   function drawGround(g) {
     el('rect', { x: 0, y: 0, width: GEO.W, height: GEO.H, fill: 'url(#imAsphalt)' }, g);
-
-    // Centre lines: yellow on inner streets, double yellow on the inner ring road, white dashes on the outer road.
-    const dashY = { stroke: C.yellow, 'stroke-width': 1.8, 'stroke-dasharray': '12 10' };
-    GEO.ROWS.forEach((ry) => [590, 810].forEach((x) => el('line', { x1: x, y1: ry + 6, x2: x, y2: ry + GEO.ROW_H - 6, ...dashY }, g)));
-    [821, 1070, 1319].forEach((y) => GEO.COLS.forEach((cx) => el('line', { x1: cx + 6, y1: y, x2: cx + GEO.COL_W - 6, y2: y, ...dashY }, g)));
-    [-2, 2].forEach((o) => el('rect', { x: 359 + o, y: 559 + o, width: 682 - 2 * o, height: 1022 - 2 * o, rx: 26, fill: 'none', stroke: C.yellow, 'stroke-width': 1.4, opacity: .9 }, g));
-    el('rect', { x: 191, y: 393, width: 1018, height: 1353, rx: 44, fill: 'none', stroke: C.lane, 'stroke-width': 2, 'stroke-dasharray': '16 14', opacity: .7 }, g);
-    [195, 1945].forEach((y) => el('line', { x1: 0, y1: y, x2: GEO.W, y2: y, stroke: C.lane, 'stroke-width': 1.6, 'stroke-dasharray': '14 14', opacity: .55 }, g));
-
-    // Crosswalks + stop lines at every inner intersection and where inner streets meet the ring road.
-    const vStreets = [[560, 620], [780, 840]];
-    const hStreets = [[793, 849], [1042, 1098], [1291, 1347]];
-    vStreets.forEach(([x1, x2]) => {
-      hStreets.forEach(([y1, y2]) => { zebra(g, x1, y1 - 14, x2 - x1, 11, true); zebra(g, x1, y2 + 3, x2 - x1, 11, true); });
-      zebra(g, x1, 600 - 14, x2 - x1, 11, true); zebra(g, x1, 1540 + 3, x2 - x1, 11, true);
-      hStreets.forEach(([y1]) => el('rect', { x: x1 + 2, y: y1 - 19, width: (x2 - x1) / 2 - 3, height: 2.5, fill: C.lane, opacity: .8 }, g));
-    });
-    hStreets.forEach(([y1, y2]) => {
-      GEO.COLS.forEach((cx) => { zebra(g, cx - 14, y1, 11, y2 - y1, false); zebra(g, cx + GEO.COL_W + 3, y1, 11, y2 - y1, false); });
-    });
-    // Manholes and storm drains for texture.
-    for (let i = 0; i < 14; i++) {
-      const x = pick([590, 810, 359, 1041]) + between(-12, 12), y = between(620, 1520);
-      el('circle', { cx: x, cy: y, r: 4.5, fill: '#2c2f34', stroke: '#55585e', 'stroke-width': 1 }, g);
-    }
+    [195, 393, 1745, 1945].forEach(y => el('path', { d: `M0 ${y}H${GEO.W}`, fill: 'none',
+      stroke: C.lane, 'stroke-width': 1.6, 'stroke-dasharray': '14 14', opacity: .56 }, g));
+    [191, 1209].forEach(x => el('path', { d: `M${x} 400V1740`, fill: 'none',
+      stroke: C.lane, 'stroke-width': 1.6, 'stroke-dasharray': '14 14', opacity: .56 }, g));
   }
 
   /* ------------------------------------------------------------------ */
@@ -549,10 +626,11 @@
     const fallback = el('g', { class: 'asset-fallback' }, g);
     const shadow = el('g', { 'data-asset-shadow': id }, layers.shadows);
     const glow = el('g', { 'data-asset-glow': id }, layers.glow);
+    if (info.transform) [g, shadow, glow].forEach(node => node.setAttribute('transform', info.transform));
     const prev = GLOW;
     GLOW = glow;
     try { draw(fallback, shadow, glow); } finally { GLOW = prev; }
-    const s = { id, ...info, g, fallback, shadow, glow, z: info.z ?? info.y + info.h };
+    const s = { ...info, id, g, fallback, shadow, glow, z: info.z ?? info.y + info.h };
     SLOTS.push(s);
     return s;
   }
@@ -727,8 +805,7 @@
   /* ---- Ordinary blocks ---- */
   let ordinaryCount = 0;
   function drawFillerBlock(groundG, propsG, glowG, b) {
-    sidewalkLot(groundG, b);
-    const ix = b.x + 7, iy = b.y + 7, iw = b.w - 14, ih = b.h - 17;
+    const ix = b.x + 2, iy = b.y + 6, iw = b.w - 4, ih = b.h - 17;
     const r = rand();
     if (r < .08) { // pocket park
       el('rect', { x: ix, y: iy, width: iw, height: ih, rx: 4, fill: 'url(#imLawn)' }, groundG);
@@ -748,16 +825,17 @@
       return;
     }
     // 1–3 buildings side by side, facades facing the street to the south. Each is its own asset slot.
-    const parts = iw > 120 ? 1 + Math.floor(rand() * 3) : 1 + Math.floor(rand() * 2);
+    const parts = iw > 165 ? 3 : 2;
     let cx = ix;
     for (let i = 0; i < parts; i++) {
       const remaining = ix + iw - cx;
       const wPart = i === parts - 1 ? remaining : Math.max(42, Math.round((remaining / (parts - i)) * between(.8, 1.2)));
       const depthCut = rand() < .3 ? between(0, 14) : 0;
       const arch = pick(ARCH_KEYS);
-      const box = { x: cx, y: iy + depthCut, w: wPart - 3, d: ih - depthCut };
+      const box = { x: cx, y: iy + depthCut + b.grade * (cx + wPart / 2 - b.x - b.w / 2), w: wPart + 1, d: ih - depthCut };
       const n = ordinaryCount++;
-      slot(`ordinary-${n}`, { kind: 'ordinary', arch, seed: n, x: box.x, y: box.y, w: box.w, h: box.d }, (fb, sh) => archBuilding(fb, sh, box, arch));
+      slot(`ordinary-${n}`, { kind: 'ordinary', arch, seed: n, x: box.x, y: box.y, w: box.w, h: box.d,
+        perimeter: true, transform: facadeMatrix(b.grade, box.x + box.w / 2) }, (fb, sh) => archBuilding(fb, sh, box, arch));
       cx += wPart;
     }
     if (rand() < .7) streetTree(propsG, b.x + 12 + rand() * 20, b.y + b.h - 6);
@@ -766,11 +844,24 @@
   }
 
   function drawOuterCity(groundG, propsG, glowG) {
-    GEO.OUTER_BLOCKS.forEach((b) => {
-      const reserved = Object.values(GEO.DECORATION_PARCELS).some((site) => site.lot.x === b.x && site.lot.y === b.y);
-      if (reserved) sidewalkLot(groundG, b);
-      else drawFillerBlock(groundG, propsG, glowG, b);
-    });
+    // Adjacent perimeter parcels share a pavement. Only actual side streets
+    // interrupt it; the encampment retains its dedicated lot and routes.
+    const horizontalRows = [20, 215, 1775, 1965];
+    for (const b of GEO.OUTER_BLOCKS) {
+      const horizontal = horizontalRows.includes(b.y);
+      const col = Math.round((b.x - 10) / 205);
+      const sideRow = Math.round((b.y - 405) / 196);
+      const joinsNext = horizontal
+        ? col < 6 && !((b.y === 215 && [2,3].includes(col)) || col === (b.y < 400 ? 4 : 2))
+        : sideRow < 6 && sideRow !== (b.x === 10 ? 2 : 4);
+      const w = b.w + (horizontal && joinsNext ? 55 : 0);
+      const h = b.h + (!horizontal && joinsNext ? 36 : 0);
+      const reserved = Object.values(GEO.DECORATION_PARCELS).some(s => s.lot.x === b.x && s.lot.y === b.y);
+      if (reserved) { sidewalkLot(groundG, b); continue; }
+      el('rect', { x: b.x, y: b.y, width: w, height: h, fill: 'url(#imSidewalk)' }, groundG);
+      const box = { ...b, w, h, grade: horizontal ? .13 : -.19 };
+      drawFillerBlock(groundG, propsG, glowG, box);
+    }
     for (let i = 0; i < 20; i++) car(propsG, between(20, 1360), pick([170, 206, 372, 403, 1724, 1758, 1928, 1950]), false);
     for (let i = 0; i < 14; i++) car(propsG, pick([166, 199, 1182, 1217]), between(420, 1700), true);
     drawEncampmentFallback(propsG);
@@ -964,22 +1055,77 @@
     },
   };
 
-  function drawInner(groundG, g, glowG, manifest) {
-    Object.values(GEO.LOCATIONS).forEach((loc) => {
-      const mountedScreen = manifest?.landmarks?.[loc.key]?.mount === 'building';
-      if (!mountedScreen) sidewalkLot(groundG, loc); // mounted billboards use their host roof; leave no empty duplicate parcel
-      const place = ASSETS.resolveLandmark(loc.key, manifest?.landmarks?.[loc.key]);
-      slot(loc.key, { kind: 'landmark', key: loc.key, x: loc.x, y: loc.y, w: loc.w, h: loc.h, z: place.z },
-        (fb, sh, glow) => { if (manifest?.landmarks?.[loc.key]?.mount !== 'building') LANDMARK[loc.key](fb, sh, glow, loc); });
+  function drawInner(groundG, props, glowG, manifest) {
+    const { L, R, T, B, grade, spine, streets, streetY } = GEO;
+    const clip = el('clipPath', { id: 'imDistrictBounds' }, svg.querySelector('defs'));
+    el('rect', { x: L - 17, y: T - 17, width: R - L + 34, height: B - T + 34, rx: 24 }, clip);
+    const base = el('g', { 'clip-path': 'url(#imDistrictBounds)' }, groundG);
+    el('rect', { x: L - 17, y: T - 17, width: R - L + 34, height: B - T + 34, fill: 'url(#imSidewalk)' }, base);
+    const plane = el('g', { transform: `matrix(1 ${grade} 0 1 0 ${-700 * grade})` }, base);
+    const lane = (parent, d, width, color) => el('path', {
+      d, fill: 'none', stroke: color, 'stroke-width': width, 'stroke-linejoin': 'round' }, parent);
+    const asphalt = (d, w) => {
+      lane(plane, d, w + 7, '#87857e');
+      lane(plane, d, w + 3, '#d6d1c8');
+      lane(plane, d, w, 'url(#imAsphalt)');
+    };
+    const roadD = s => `M${s.side === 'west' ? L - 42 : R + 42} ${s.level + 32} H${spine(s.level + 32)}`;
+    const levels = [340, 1100, 1840];
+    const boulevard = levels.map((v,i) => `${i ? 'L' : 'M'}${spine(v)} ${v}`).join(' ');
+    // Paved service courts sit behind each shop row. Narrow planting beds
+    // soften their edges and distinguish these interior spaces from public roads.
+    for (const [i, s] of streets.entries()) {
+      const width = s.right - s.left, back = s.level - 147;
+      el('rect', { x: s.left + 3, y: back - 42, width: width - 4, height: 104,
+        fill: i % 3 === 1 ? 'url(#imPlaza)' : 'url(#imPavers)' }, plane);
+      const vergeX = s.side === 'west' ? s.right - 19 : s.left + 5;
+      el('rect', { x: vergeX, y: back - 48, width: 14, height: 112, rx: 5, fill: 'url(#imLawn)' }, plane);
+      for (const offset of [-28, 15, 55]) tree(plane, vergeX + 7, back + offset, .80, 'imTreeB');
+    }
+    streets.forEach(s => asphalt(roadD(s), 39));
+    asphalt(boulevard, 46);
+    // Keep side roads open through the boulevard curb and stop the paint short of each junction.
+    streets.forEach(s => {
+      const level = s.level + 32, j = spine(level), west = s.side === 'west', sign = west ? -1 : 1;
+      lane(plane, `M${j} ${level} h${sign * 31}`, 39, 'url(#imAsphalt)');
+      const curbEnd = west ? L - 15 : R + 15;
+      el('path', { d: `M${curbEnd} ${level} H${j + sign * 48}`, fill: 'none',
+        stroke: '#dbc381', 'stroke-width': 1.35, 'stroke-dasharray': '11 11', opacity: .83 }, plane);
+      zebra(plane, j + sign * 38 - 5, level - 18, 10, 36, false);
+      const length = s.right - s.left;
+      [0.1,.36,.83].forEach((fraction,i) => {
+        const x = s.left + length * fraction, y = streetY(s.level + 6, x);
+        tree(props, x, y - 5, .7 + .12 * i, i === 1 ? 'imTreeB' : 'imTreeA');
+        if (i === 1) lamp(props, glowG, x + 18, y + 2);
+      });
+      const x = s.left + length * (west ? .23 : .60);
+      car(plane, x, level + 8, false);
+      if (length > 355) car(plane, s.left + length * .72, level - 16, false);
     });
-    // Lamps along inner streets and the ring road.
-    GEO.COLS.forEach((cx) => [cx - 8, cx + GEO.COL_W + 8].forEach((x) => GEO.ROWS.forEach((ry) => lamp(g, glowG, x, ry + 22))));
-    // Parked cars along the curbs.
-    GEO.ROWS.forEach((ry) => [566, 609, 786, 829].forEach((x) => { if (rand() < .8) car(g, x - 5.5, ry + between(40, 140), true); }));
-    [800, 1049, 1298].forEach((y) => GEO.COLS.forEach((cx) => { if (rand() < .6) car(g, cx + between(20, 110), y, false); }));
-    [1334, 1083, 834].forEach((y) => GEO.COLS.forEach((cx) => { if (rand() < .5) car(g, cx + between(20, 110), y - 2, false); }));
-    for (let i = 0; i < 6; i++) car(g, between(420, 960), pick([526, 1586]), false);
-    for (let i = 0; i < 6; i++) car(g, pick([330, 1059]), between(620, 1500), true);
+    // Parallel parking follows the bend on both sides. Leave the junction mouths clear.
+    for (const level of [633, 715, 918, 974, 1150, 1381, 1431, 1608]) {
+      const nearJunction = streets.some(s => Math.abs(s.level + 32 - level) < 34);
+      if (nearJunction) continue;
+      const dx = level < 1100 ? -.26 : -.14;
+      const x = spine(level) + (level % 2 ? 16 : -16);
+      const angle = Math.atan2(1 + grade * dx, dx) * 180 / Math.PI;
+      const parked = el('g', { transform: `translate(${x} ${streetY(level, x)}) rotate(${angle})` }, base);
+      car(parked, -12, -5.5, false);
+    }
+    const median = lane(plane, boulevard, 2.1, '#d3b677');
+    median.setAttribute('stroke-dasharray','15 12');
+
+    for (const loc of Object.values(GEO.LOCATIONS)) {
+      const entry = manifest?.landmarks?.[loc.key];
+      const place = ASSETS.resolveLandmark(loc.key, entry);
+      slot(loc.key, { kind: 'landmark', key: loc.key, ...loc, z: place.z, transform: GEO.facade(loc) },
+        (fb, sh, glow) => { if (entry?.mount !== 'building') LANDMARK[loc.key](fb, sh, glow, loc); });
+    }
+    GEO.support.forEach((site, seed) => {
+      const { x, y, w, h, arch } = site;
+      slot(`support-${site.id}`, { ...site, kind: 'ordinary', seed, transform: GEO.facade(site) },
+        (fb, sh) => archBuilding(fb, sh, { x, y, w, d: h }, arch));
+    });
   }
 
   /* ---- Moving traffic (CSS-animated, purely decorative) ---- */
@@ -987,7 +1133,6 @@
     const lanes = [
       { y: 374, dir: 1, dur: 38 }, { y: 410, dir: -1, dur: 44 },
       { y: 1729, dir: 1, dur: 41 }, { y: 1760, dir: -1, dur: 35 },
-      { y: 804, dir: 1, dur: 30, x0: 400, x1: 1000 }, { y: 1300, dir: -1, dur: 33, x0: 400, x1: 1000 },
     ];
     lanes.forEach((ln, i) => {
       const x0 = ln.x0 ?? -40, x1 = ln.x1 ?? GEO.W + 40;
@@ -1000,29 +1145,39 @@
 
   /* ---- Walking path ---- */
   function drawPath(g) {
-    const { L, R, T, B, BAND, SQ } = GEO;
+    const { L, R, T, B, BAND } = GEO;
     const ring = { x: L, y: T, width: R - L, height: B - T, rx: 70, fill: 'none' };
-    el('rect', { ...ring, stroke: C.curb, 'stroke-width': BAND + 14 }, g);               // curbs
-    el('rect', { ...ring, stroke: '#3b2a1f', 'stroke-width': BAND + 8 }, g);              // edging
-    el('rect', { ...ring, stroke: 'url(#imPavers)', 'stroke-width': BAND }, g);           // brick paving
-    el('rect', { ...ring, stroke: '#f0b54a', 'stroke-width': BAND + 8, class: 'path-glow', opacity: 0 }, g);
-    el('rect', { x: L - BAND / 2 - 4, y: T - BAND / 2 - 4, width: R - L + BAND + 8, height: B - T + BAND + 8, rx: 70 + BAND / 2 + 4, fill: 'none', stroke: '#f0b54a', 'stroke-width': 2, class: 'path-edge' }, g);
-    el('rect', { x: L + BAND / 2 + 4, y: T + BAND / 2 + 4, width: R - L - BAND - 8, height: B - T - BAND - 8, rx: Math.max(8, 70 - BAND / 2 - 4), fill: 'none', stroke: '#f0b54a', 'stroke-width': 2, class: 'path-edge' }, g);
-    GEO.squares.forEach((s) => {
-      const sg = el('g', { class: 'sq', 'data-square': s.n }, g);
-      const x = s.x - SQ / 2, y = s.y - SQ / 2;
-      el('rect', { x: x + 3, y: y + 5, width: SQ, height: SQ, rx: 11, fill: '#000', opacity: .45 }, sg);          // raised-tile shadow
-      el('rect', { x, y, width: SQ, height: SQ, rx: 11, fill: 'url(#imSquareFace)', stroke: '#f0b54a', 'stroke-width': 3, class: 'sq-face' }, sg);
-      el('path', { d: `M${x + 6} ${y + SQ - 8} V${y + 10} Q ${x + 6} ${y + 6} ${x + 10} ${y + 6} H${x + SQ - 8}`, fill: 'none', stroke: '#fff', 'stroke-opacity': .18, 'stroke-width': 2 }, sg); // bevel highlight
-      const number = txt(sg, s.x, s.y + 9, String(s.n), { 'text-anchor': 'middle', 'font-size': 26, 'font-weight': 800, fill: '#f6e7c1' });
-      const nightNumber = number.cloneNode(true); nightNumber.setAttribute('class', 'emit square-number-light'); layers.glow.appendChild(nightNumber);
-      el('rect', { x, y, width: SQ, height: SQ, rx: 11, fill: 'none', stroke: '#f0b54a', 'stroke-width': 1.5, 'stroke-opacity': .6, class: 'emit square-outline-light' }, layers.glow);
-    });
+    el('rect', { ...ring, stroke: 'url(#imWalkConcrete)', 'stroke-width': BAND }, g);
+    for (const s of GEO.squares) {
+      const sg = el('g', { class: 'walk-zone', 'data-square': s.n }, g);
+      const horizontal = s.side === 'top' || s.side === 'bottom';
+      const w = horizontal ? 48 : BAND - 5, h = horizontal ? BAND - 5 : 48;
+      el('rect', { x: s.x - w / 2, y: s.y - h / 2, width: w, height: h, rx: 5, class: 'walk-zone-panel' }, sg);
+    }
+    // Crossings carry the perimeter sidewalk across the ends of the side streets.
+    for (const street of GEO.streets) {
+      const x = street.side === 'west' ? L : R;
+      const crossing = el('g', { transform: `translate(${x},${GEO.streetY(street.level + 32, x)}) skewY(${Math.atan(GEO.grade) * 180 / Math.PI})` }, g);
+      el('rect', { x: -BAND/2, y: -19.5, width: BAND, height: 39, fill: 'url(#imAsphalt)' }, crossing);
+      zebra(crossing, -10, -19, 20, 38, false);
+    }
+    for (const y of [T, B]) {
+      // Invert the avenue projection at the north and south sidewalk crossings.
+      const slope = y < 1100 ? -.26 : -.14;
+      const level = (y - GEO.grade * (GEO.spine(1100) - slope * 1100 - 700)) / (1 + GEO.grade * slope);
+      const x = GEO.spine(level);
+      const crossing = el('g', { transform: `matrix(1 0 ${slope / (1 + slope * GEO.grade)} 1 ${x} ${y})` }, g);
+      el('rect', { x: -24, y: -BAND/2, width: 48, height: BAND, fill: 'url(#imAsphalt)' }, crossing);
+      zebra(crossing, -23, -10, 46, 20, true);
+    }
   }
   function drawPathLamps(g, glowG) {
-    const { L, R, T, B, BAND } = GEO;
-    for (let i = 0; i < 8; i++) { lamp(g, glowG, L + 80 + i * 100 + 50, T - BAND / 2 - 11); lamp(g, glowG, L + 80 + i * 100 + 50, B + BAND / 2 + 11); }
-    for (let i = 0; i < 11; i++) { const y = T + 127 + i * 94.5; lamp(g, glowG, L - BAND / 2 - 11, y); lamp(g, glowG, R + BAND / 2 + 11, y); }
+    for (const x of [385, 691, 1010]) {
+      lamp(g, glowG, x, GEO.T - 20); lamp(g, glowG, x, GEO.B + 20);
+    }
+    for (const y of [596, 924, 1240, 1542]) {
+      lamp(g, glowG, GEO.L - 20, y); lamp(g, glowG, GEO.R + 20, y);
+    }
   }
 
   /* ---- Billboards (independent, self-lit screens) ---- */
@@ -1040,9 +1195,10 @@
       const entry = manifest?.landmarks?.[b.key];
       const r = ASSETS.resolveLandmark(b.key, entry).screen;
       const mounted = entry?.mount === 'building';
+      const wall = el('g', { transform: GEO.facade(GEO.LOCATIONS[entry?.host] || b) }, g);
       const bx = 0, by = 0, bw = SCREEN_W, bh = SCREEN_H;
       const frame = el('g', { class: 'billboard-frame', 'data-asset-frame': b.key,
-        transform: `translate(${r.x},${r.y}) scale(${r.width / SCREEN_W},${r.height / SCREEN_H})` }, g);
+        transform: `translate(${r.x},${r.y}) scale(${r.width / SCREEN_W},${r.height / SCREEN_H})` }, wall);
       if (!mounted) {
         el('ellipse', { cx: bw / 2 + 10, cy: bh + 22, rx: bw / 2, ry: 8, fill: '#000', opacity: .25, class: 'board-shadow' }, frame);
         [28, bw - 34].forEach(lx => { el('rect', { x: lx, y: bh, width: 6, height: 22, fill: '#5a5f66' }, frame); });
@@ -1050,7 +1206,7 @@
       el('rect', { x: bx - 5, y: by - 5, width: bw + 10, height: bh + 10, rx: 5, fill: '#1a1d22', stroke: '#9aa2ad', 'stroke-width': 2 }, frame);
       if (!mounted) el('rect', { x: bx - 5, y: by + bh + 5, width: bw + 10, height: 6, fill: '#3b3f46' }, frame); // catwalk
       if (!mounted) for (let i = 0; i < 4; i++) el('rect', { x: bx + 10 + i * (bw - 20) / 3 - 3, y: by - 10, width: 6, height: 5, rx: 1, fill: '#c9ccd2' }, frame); // spot lamps
-      const scr = el('g', { id, class: 'billboard-screen', 'data-screen': b.key }, g);
+      const scr = el('g', { id, class: 'billboard-screen', 'data-screen': b.key }, wall);
       el('rect', { x: 0, y: 0, width: bw, height: bh, rx: 3, fill: `url(#${gradient})`, class: 'screen' }, scr);
       screens[b.key] = scr;
       placeScreen(b.key, r);
@@ -1114,8 +1270,13 @@
         class: 'hotspot', tabindex: 0, role: 'button', 'aria-label': `${loc.name}${loc.locked ? ' (coming soon)' : ''}`,
         'data-imap-hotspot': loc.key,
       }, hotG);
+      hs.setAttribute('transform', GEO.facade(loc));
       hs.style.fill = 'transparent';
     });
+    for (const key of ['presboard', 'commboard']) {
+      const screen = hotG.querySelector('[data-imap-hotspot="' + key + '"]');
+      if (screen) hotG.appendChild(screen);
+    }
     // Keep the visible host-name badges actionable above mounted-screen touch targets.
     for (const [key,l] of Object.entries(labels)) {
       l.hit = el('g', { 'data-imap-label-hotspot': key, 'aria-hidden': 'true' }, hotG);
@@ -1434,8 +1595,48 @@
       (err) => { assetStatus[id] = 'fallback'; console.warn(`[iMap] using vector fallback for ${id}: ${err.message}`); },
     );
   }
+  // Project the photographed roof and facade bays onto three adjoining faces.
+  // All faces, including their night lights, sample the same approved sprite.
+  const streetBuildingFaces = new Map();
+  function drawStreetBuilding(parent, site, sprite, href, night) {
+    const c = sprite.sourceRect;
+    const s = site.perimeter ? Math.min(site.w / c.width, site.h / c.height) : site.w / c.width;
+    const x = site.x + (site.w - c.width * s) / 2, y = site.y + site.h - c.height * s;
+    let id = streetBuildingFaces.get(href);
+    if (!id) {
+      id = 'imStreetFacade' + streetBuildingFaces.size;
+      streetBuildingFaces.set(href, id);
+      makeStreetBuildingFaces(svg.querySelector('defs'), id, site.arch, sprite, href, night);
+    }
+    el('use', { href: '#' + id, transform: `translate(${x} ${y}) scale(${s})`,
+      class: night ? 'asset-night emit' : 'asset-raster' }, parent);
+  }
+
+  function makeStreetBuildingFaces(defs, id, arch, sprite, href, night) {
+    const c = sprite.sourceRect, width = c.width, height = c.height;
+    const roofRatio = { office: .14, brownstone: .13, glass: .13, shophouse: .17, modern: .17 }[arch];
+    const roofSource = Math.round(c.height * roofRatio);
+    const roof = roofSource, face = height - roof;
+    const dx = width * .26, lift = dx * .58;
+    const group = el('g', { id }, defs);
+    const piece = (target, x, y, w, h, sx, sy, sw, sh) => {
+      const viewport = el('svg', { x, y, width: w, height: h, viewBox: [sx,sy,sw,sh].join(' '),
+        preserveAspectRatio: 'none', overflow: 'hidden' }, target);
+      el('image', { href, width: sprite.width, height: sprite.height }, viewport);
+    };
+    const side = el('g', { transform: `matrix(1 ${-(roof + lift) / dx} 0 1 ${width - .5} ${roof})` }, group);
+    piece(side, 0, 0, dx, face, c.x + c.width * .41, c.y + roofSource, c.width * .29, c.height - roofSource);
+    if (!night) el('rect', { width: dx, height: face, fill: '#19202b', opacity: .34 }, side);
+    const top = el('g', { transform: `matrix(1 0 ${-dx / roof} ${1 + lift / roof} ${dx} ${-lift})` }, group);
+    piece(top, 0, 0, width, roof + .25, c.x, c.y, c.width, roofSource);
+    piece(group, 0, roof, width, face, c.x, c.y + roofSource, c.width, c.height - roofSource);
+  }
+
   function placeRaster(s, r, src, nightSrc, fit, sprite) {
     const addRaster = (parent, href, night) => {
+      if (s.kind === 'ordinary' && s.transform && sprite?.sourceRect) {
+        return drawStreetBuilding(parent, s, sprite, href, night);
+      }
       if (sprite?.sourceRect) {
         const c = sprite.sourceRect;
         const frame = el('svg', { x: r.x, y: r.y, width: r.width, height: r.height,
@@ -1453,7 +1654,8 @@
     s.glow.style.display = 'none';   // vector night lights belong to the fallback art
     if (nightSrc) {
       track(`${s.id}:night`, loadImage(nightSrc).then(() => {
-        const ng = el('g', { 'data-asset-night': s.id }, layers.glow);
+        // Keep each light pass on its own facade so nearer roofs correctly occlude it.
+        const ng = el('g', { 'data-asset-night': s.id }, s.g);
         addRaster(ng, nightSrc, true);
       }));
     }
@@ -1502,7 +1704,9 @@
           preserveAspectRatio: 'xMidYMid meet', 'pointer-events': 'none', 'aria-hidden': 'true' }, layers.props);
       }));
     });
-    const ordinarySprites = ASSETS.assignSprites(SLOTS, m.ordinary);
+    // Reserve complete variant coverage for the perimeter. Terraced neighbours
+    // always get the closest aspect ratio to their individual frontage.
+    const ordinarySprites = ASSETS.assignSprites(SLOTS.filter(s => !s.id.startsWith('support-')), m.ordinary);
     SLOTS.forEach((s) => {
       if (s.kind === 'landmark') {
         const e = m.landmarks?.[s.key];
@@ -1510,14 +1714,16 @@
         const r = ASSETS.resolveLandmark(s.key, e);
         const src = u(e.src);
         track(s.key, loadImage(src).then(() => {
-          placeRaster(s, r, src, u(e.nightSrc), 'xMidYMid meet');
+          const crop = GEO.landmarkCrops[s.key];
+          const sprite = crop && { width: 640, height: 772, sourceRect: { x: crop[0], y: crop[1], width: crop[2], height: crop[3] } };
+          placeRaster(s, r, src, u(e.nightSrc), 'xMidYMax meet', sprite);
           if (r.screen) { // billboard artwork includes its own frame; the live screen moves into it
             svg.querySelector(`[data-asset-frame="${s.key}"]`)?.style.setProperty('display', 'none');
             placeScreen(s.key, r.screen);
           }
         }));
       } else if (s.kind === 'ordinary') {
-        const sprite = ordinarySprites[s.id];
+        const sprite = ordinarySprites[s.id] || ASSETS.pickSprite(m.ordinary?.[s.arch], s.w, s.h, s.seed);
         if (!sprite) return;
         const src = u(sprite.src);
         // Bottom-aligned, never stretched: the facade always sits on the street edge of its lot.
@@ -1591,8 +1797,8 @@
   function fitNeighborhood() {
     computeMinScale();
     const { vw } = viewSize();
-    const s = Math.max(state.minScale, vw / (GEO.R - GEO.L + 120));
-    centerOn((GEO.L + GEO.R) / 2, (GEO.T + GEO.B) / 2 + 30, s);
+    const s = Math.max(state.minScale, vw / 548);
+    centerOn((GEO.L + GEO.R) / 2, (GEO.T + GEO.B) / 2 - 26, s);
   }
 
   function bindInput() {
@@ -2072,10 +2278,18 @@
     return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
   }
 
+  function syncWalkMarker() {
+    if (!svg) return;
+    const active = currentSquare();
+    svg.querySelectorAll('.walk-zone').forEach((zone) => {
+      zone.classList.toggle('active', Number(zone.getAttribute('data-square')) === active);
+    });
+  }
   function renderWalk() {
     // Never show a position that isn't this citizen's: hide the avatar until their state has loaded.
     if (avatarG) avatarG.style.visibility = (state.walkMode === 'preview' || walk?.view().state) ? '' : 'hidden';
     if (!root) return;
+    syncWalkMarker();
     const btn = q('stepbtn'), label = q('steplabel'), sub = q('stepsub');
     if (state.walkMode === 'preview') {
       q('laps').textContent = 'Preview';

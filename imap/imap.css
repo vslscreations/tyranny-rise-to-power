@@ -12,6 +12,10 @@
   user-select: none;
 }
 .imap-overlay.open { display: block; }
+@media (max-width: 600px) {
+  body:has(#tyranny-test-banner) .imap-overlay { top: 18px; }
+  body:has(.imap-overlay.open) #tyranny-test-banner { font-size: clamp(8px, 2.35vw, 11px) !important; white-space: nowrap; }
+}
 .imap-overlay, .imap-viewport { overscroll-behavior: none; }
 
 .imap-viewport {
@@ -54,8 +58,9 @@
 .imap-svg .neon { opacity: .5; }
 .imap-svg .neon-text { opacity: .8; }
 .imap-svg .path-glow { transition: opacity 1.2s; }
-.imap-svg .path-edge { opacity: .66; }
-.imap-svg .sq-face { stroke-opacity: .68; }
+.imap-svg .walk-zone { pointer-events: none; }
+.imap-svg .walk-zone-panel { fill: none; stroke: none; }
+.imap-svg .walk-zone.active .walk-zone-panel { fill: #f0c46c; fill-opacity: .16; stroke: #f0c46c; stroke-opacity: .9; stroke-width: 1.8; }
 
 /* Emissive copies (glow layer, above the night tint) */
 .imap-svg .emit { opacity: 0; transition: opacity 1.2s; }
@@ -77,8 +82,7 @@
 .imap-overlay.lights-on .lamp-pool { opacity: calc(var(--imap-dark) * .28); }
 .imap-overlay.lights-on .neon, .imap-overlay.lights-on .neon-text { opacity: 1; }
 .imap-overlay.lights-on .path-glow { opacity: calc(var(--imap-dark) * .1); }
-.imap-overlay.lights-on .path-edge { opacity: .52; }
-.imap-overlay.lights-on .sq-face { stroke-opacity: .52; }
+.imap-overlay.lights-on .walk-zone.active .walk-zone-panel { fill: #f0c46c; fill-opacity: .2; stroke: #ffe0a0; stroke-opacity: .95; }
 .imap-overlay.is-night .beam { opacity: .55; }
 .imap-overlay.is-night .w:not(.lit) { fill: #1d2635; }
 .imap-overlay.is-night .gl:not(.lit) { fill: #1f3350; }

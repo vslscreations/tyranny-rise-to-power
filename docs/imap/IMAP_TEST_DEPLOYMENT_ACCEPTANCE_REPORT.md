@@ -1,57 +1,47 @@
 # iMap TEST deployment and acceptance report
 
-Status: **partial TEST rollout; closed-beta acceptance blocked by missing authorization prerequisites and authenticated sessions.** No Production project was accessed or changed; GitHub Pages was not published.
+Status: **approved database rollout is complete on TEST; authenticated gameplay and full capacity acceptance remain pending.** No Production project or GitHub Pages deployment was accessed or performed.
 
-## Target and migration review
+## Target and preservation
 
-Supabase project `lbudrtbplhztjsazbito` is **Tyranny: Rise to Power - Store TEST**, `ACTIVE_HEALTHY`, Postgres17.12. The only other visible project was unrelated and inactive. The integration checkout's cached Supabase ref points to Production and was never used implicitly. Every remote CLI operation specified `--linked --project-ref lbudrtbplhztjsazbito`.
+Verified the exact Supabase project before remote changes: `lbudrtbplhztjsazbito`, **Tyranny: Rise to Power - Store TEST**, `ACTIVE_HEALTHY`, `us-west-2`, Postgres 17.12. The CLI session is restored. Every migration operation explicitly named this project. The integration checkout still has a cached Production ref; it was not used.
 
-Live history was re-read immediately before changes: TEST ended at `20261201000016`; all17 reviewed `202612020000xx` entries were pending. No repair-all, bulk push, reset, deletion or reapplication was used. The checked package was `final-4890b6e`; hashes are in `IMAP_TEST_ROLLOUT_MANIFEST.json`.
+Preserved checkpoint `b7ffe8f`, existing TEST data, and the unrelated uncommitted billboard concepts. No reset, bulk migration push, historical migration repair, deletion, Production access, or Pages publishing occurred.
 
-Applied and individually recorded only after SQL success:
+## TEST migrations
 
-| Migration | Result |
-|---|---|
-| `20261202000000` world clock | Applied |
-| `20261202000005` shared catalog | Applied |
-| `20261202000006` Tower display name | Applied |
-| `20261202000030` billboard foundation | Applied |
-| `20261202000050` presence engine | Applied |
-| `20261202000058` bounded presence fanout and supported cron intervals | Applied |
+Live migration history confirms these selected rollout versions are applied:
 
-The other11 migrations remain pending. `20261202000040` failed inside its transaction because TEST lacks `public.is_owner_for_authenticated_user(uuid)`. It rolled back and was not recorded. Read-only checks confirm `public.moneytree_owners`, `public.is_owner_for_authenticated_user(uuid)`, `public.is_newsroom_moderator_for_authenticated_user()`, and `public.emit_game_notification(...)` are absent. Migrations `20261130000018`/`19` that establish the owner registry/check are absent from TEST history. Importing the full voting/poll migration only to obtain the owner helper would expand this iMap rollout and could change unrelated TEST features; inventing or seeding another owner/moderator model is unsafe. Owner admin, social notification, room moderation and their dependent migrations are paused until the approved TEST baseline prerequisite is resolved.
+- `20261202000039`–`20261202000042`: approved authorization/notification prerequisites, admin core and analytics, billboard image support.
+- `20261202000050`–`20261202000059`: presence, social encounters, building chat/configuration, billboard destinations, audited citizen inspection, owner-controlled rules, and chat moderation.
 
-## Verified deployed pieces
+Versions `43`–`49` were not part of the local iMap package; no unrelated missing historical versions were applied. Migration `00040` safety checks ran unchanged and passed after its authoritative prerequisite definitions were restored.
 
-- Presence tables have RLS enabled. Authenticated execution is granted for join, heartbeat, leave and snapshot. Flush/sweep RPCs cannot be executed by `anon`, `authenticated` or `service_role`.
-- Private Realtime policy `imap_presence_receive_live_city` is present alongside existing wallet/walk policies.
-- Cron jobs exist as `imap-presence-flush` every `10 seconds` and `imap-presence-expiry` every `30 seconds`; `pg_cron` is1.6.4. Job rows are verified; sustained execution/backlog monitoring remains.
-- `pgcrypto`1.3 is installed; `pg_net` is absent and not required by this applied subset.
-- Read-only Edge Function inventory showed eight active functions: `create-citizen`v3, `get-citizen-profile`v3, `get-moneytree-dashboard`v2, `get-moneytree-discussions`v1, `get-moneytree-feed`v1, `get-moneytree-moderation-queue`v3, `store-checkout-quote`v3 and `store-checkout-status`v2. No Edge source changed and no function deployment was warranted. Source/CORS parity still needs acceptance.
+Preflight checks confirmed existing records satisfy the new constraints. Migration `00056` recorded a versioned snapshot that exactly matches live gameplay defaults; it did not change current rewards, XP, encounter weights, financial rules, or walking limits. No active presence sessions, ads, chat messages, reports, or external destinations were altered. The existing single moderator membership remains intact; no accounts or moderator memberships were created.
 
-## Frontend and acceptance
+## Database and access verification
 
-The guarded integration app is at `http://localhost:8791/` with TEST banner/ref and is at citizen sign-in. I did not enter or recover credentials and did not use the owner's account for reward tests. Authenticated results are **not run**: profile/wallet/XP, walking, MoneyTree settlement, financial/crime, multiplayer, occupancy/chat, social, moderation, destinations, owner tools, cross-device clock, NPC motion or in-session mobile navigation.
+- Owner authorization, newsroom-moderator checks, citizen scoping, and notification RPCs were restored from the repository's approved historical definitions. The verified matrix grants owner access only to the registered owner; the existing moderator receives only moderator access; an ordinary citizen receives neither; unauthenticated callers are denied.
+- iMap admin, chat, external destination, and notification tables have RLS enabled with direct table access revoked. Authenticated RPCs are used for approved reads and writes; anon execution is denied for protected functions. Security-definer functions inspected during rollout use an empty pinned `search_path`.
+- Private Realtime presence/chat policies and the billboard Storage bucket/policies were verified. Social encounters remain disabled by configuration. External destinations remain empty until an owner configures them.
+- Nine existing Edge Functions are active with JWT verification enabled: citizen creation/profile; MoneyTree dashboard, discussions, feed and moderation queue; and store quote/status. iMap flows use database RPCs, so no additional iMap Edge Function deployment was required. No function source was modified or redeployed.
 
-Prior local milestone evidence remains:408/408 regression tests; actual signed-out renderer;80 image hashes/dimensions;20 ordinary variants; local UI fixtures; synthetic1,000-member display. These do not establish remote gameplay acceptance or real connection capacity. No1,000-session load test was performed.
+## Regression and browser checks
 
-## Resume procedure
+Installed only the already-declared development dependencies without changing the package manifest or lockfile. `LC_ALL=C npm test` passed **412/412 tests**. The locale is required by this host for the temporary embedded Postgres concurrency test.
 
-1. Preserve the applied entries/schema. Do not roll back accepted TEST data or mark migration40 applied.
-2. Reconcile TEST's missing owner registry/check and moderator/notification baseline with its approved setup. Apply only approved, necessary prerequisites after reviewing their effects and retained data. Do not import all of voting/poll migration19 as a shortcut.
-3. Recheck project identity and history, then continue at migration40 in dependency order. Record each version only after SQL and verification. Validate grants, policies, cron and objects by branch.
-4. Use dedicated A/B TEST citizens and the existing moderator in isolated contexts. Exclude the owner from reward tests. Keep Social disabled unless its prior activation gate is satisfied.
-5. Complete authenticated gameplay, real phone checks and a separately authorized measured load ramp. Capacity is unverified.
-6. Production requires separate explicit authorization, backup, reviewed migration strategy and rollback rehearsal. None was performed.
+The guarded local app at `http://localhost:8791/` serves the TEST banner and exact TEST project ref. The current browser is at the signed-out Citizen Access screen. A 320-pixel-wide mobile viewport renders the sign-in UI without visible horizontal overflow. Gameplay navigation and mobile interaction after sign-in have not yet been verified.
 
-Evidence is in `/private/tmp/imap-test-*` and `/private/tmp/imap-apply-*`; no passwords or service-role credentials are in the report.
+## Authenticated acceptance still pending
 
-## Follow-up authorization recovery (2026-11-29)
+No TEST gameplay session was available to this execution. The existing Keychain entry is present, but macOS requires an interactive Keychain approval to read its stored password; the native prompt is not exposed in this execution. No credential was printed, copied into chat, or used to create/recover an account. I requested that the owner sign in directly on the open TEST page using dedicated account A (not the owner account), without sharing its password. After that session is available, remaining checks include profile/wallet/XP hydration, walk limits, MoneyTree and encounter settlement/replay integrity, social and multiplayer behavior, building occupancy/chat/moderation, destinations, owner tools, day/night sync, NPC animation, and in-session mobile navigation. A separate moderator session is still needed for the moderation boundary checks.
 
-The requested source reconciliation found the exact approved definitions in historical migrations `20261130000018` (private owner registry), `20261130000019` (owner authorization), `20261130000021` (newsroom moderator authorization), `20261130000035` (notification persistence and RPCs), and `20261201000016` (moderator app access). Existing `public.moneytree_moderators` contains one membership; `public.can_access_moderator_app()` already exists and is authenticated-only. The iMap security path reuses those structures. No TEST owner membership or additional moderator membership was added.
+## Capacity observations
 
-Prepared, but **not applied**, `20261202000039_authoritative_access_notification_prerequisites.sql`. It restores only the existing private registry, the owner and newsroom-mod checks, and notification tables/read/emit helpers required by iMap dependencies. It imports no polls, newsroom/social schemas or notification triggers, grants no broad access, and creates no account or membership. Its version sorts immediately before migration `20261202000040`; apply it explicitly before 00040 and record it only after database verification. Do not use `db push --include-all` because other historical TEST migrations are intentionally unreconciled.
+The TEST database reports `max_connections = 60` (3 reserved), 8 current connections at inspection, approximately 21.2 MB database size, and no `pg_stat_statements` view. A bounded read-only management-CLI smoke completed 24/24 queries at 8-way parallelism (p50 14.7 s, p95 19.5 s, max 20.3 s). This measures the management query path and its process overhead, not app/API latency or sustained player concurrency.
 
-Current-session remote access is unavailable: the Supabase dashboard redirects to Organizations with “You do not have access to this project” for the approved TEST ref, and `supabase migration list --linked --project-ref lbudrtbplhztjsazbito` reports that no CLI access token is present. A Keychain lookup for the stated service label returned no matching generic-password item. No credentials were entered, no recovery or account changes were attempted, and no remote state changed after checkpoint `0f29c0b`. The migration history and authenticated acceptance therefore remain unverified in this follow-up.
+No gameplay load ramp was attempted: the current project connection ceiling and lack of synthetic authenticated sessions make a 1,000-player claim unsupported. Capacity remains **unverified** and requires a dedicated synthetic load harness plus TEST resources sized for that exercise.
 
-Focused PGlite checks pass for owner/moderator/ordinary/unauthenticated boundaries, private-table access, notification recipient isolation, and read marking. The guarded local TEST-server check passes when loopback networking is available. The complete regression suite reported 406 passing and one environment failure (`imap-category-admin-concurrency.test.cjs`: embedded Postgres locale/shared-memory startup). That test then passed independently with a valid locale and the required local shared-memory permission (all five concurrency scenarios passed). No application assertion failed in the final focused runs.
+## Current state and next action
+
+The implementation checkpoint remains `b7ffe8f`; this report is the only tracked local file updated in this continuation. The two untracked billboard concepts remain untouched. TEST rollout is complete, but closed-beta acceptance is not: sign in on the open local TEST game with dedicated account A and tell me when ready, then I can continue the player checks. Do not share the password. A separate moderator login will be needed afterward.
