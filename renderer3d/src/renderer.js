@@ -278,7 +278,8 @@ function buildCore(canvas, labelLayer, cfg, st, emit) {
     { const s = Math.max(1, 1.6 / camera.zoom * 0.5); life.ring.scale.setScalar(s); }
     if (youLabel) project([pp.x, 2.7, pp.z], youLabel, st.playerVisible);
     st.camera = { x: controls.target.x, z: controls.target.z, zoom: camera.zoom };
-    sectorT += dt; if (sectorT > 0.25) { sectorT = 0; const sv = visibleSectors(), key = sv.join(','); if (key !== lastSectors) { lastSectors = key; emit('visibleSectors', sv); } }
+    // visible-sector cadence is wall-clock so the presence subscription does not lag on slow frames
+    sectorT += realDt; if (sectorT > 0.25) { sectorT = 0; const sv = visibleSectors(), key = sv.join(','); if (key !== lastSectors) { lastSectors = key; emit('visibleSectors', sv); } }
     frameMs = frameMs * 0.9 + dt * 1000 * 0.1;
     if (cfg.adaptiveResolution !== false) { adaptT += dt; adaptAcc += frameMs; adaptN++; if (adaptT > 2) { const avg = adaptAcc / adaptN; if (avg > 24 && dpr > 1) { dpr = Math.max(1, dpr - 0.25); renderer.setPixelRatio(dpr); } else if (avg < 13 && dpr < Math.min(window.devicePixelRatio || 1, DPR_CAP)) { dpr = Math.min(DPR_CAP, dpr + 0.25); renderer.setPixelRatio(dpr); } adaptT = adaptAcc = adaptN = 0; } }
     frames++; fpsT += dt; if (fpsT > 0.5) { fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }

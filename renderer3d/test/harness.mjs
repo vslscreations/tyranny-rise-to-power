@@ -8,7 +8,7 @@ export async function launch({ root = 'dist', width = 390, height = 844, dpr = 2
   await new Promise((r) => server.on('listening', r));
   const port = server.address().port;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'chr-'));
-  const chrome = spawn(chromePath(), ['--headless=new', '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--expose-gc', `--user-data-dir=${profile}`, '--remote-debugging-port=0', ...flags, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const chrome = spawn(chromePath(), ['--headless=new', '--no-sandbox', ...gpuFlags(), '--ignore-gpu-blocklist', '--js-flags=--expose-gc', `--user-data-dir=${profile}`, '--remote-debugging-port=0', ...flags, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise((res, rej) => { let b = ''; const t = setTimeout(() => rej(new Error('no chrome')), 20000); chrome.stderr.on('data', (d) => { b += d; const m = b.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(t); res(m[1]); } }); });
   const list = await (await fetch(wsUrl.replace('ws://', 'http://').replace(/\/devtools\/browser.*/, '/json/list'))).json();
   const ws = new WebSocket(list.find((x) => x.type === 'page').webSocketDebuggerUrl);
@@ -34,4 +34,13 @@ function chromePath() {
   const found = candidates.find((p) => existsSync(p));
   if (!found) throw new Error('Chrome not found. Install Google Chrome or set CHROME_PATH to its executable.');
   return found;
+}
+
+// GPU: Linux CI containers have no GPU, so they use SwiftShader. On macOS SwiftShader is a slow
+// software path (well under 1 fps for this scene on an Intel MacBook), which measures the
+// emulator rather than the renderer, so the real GPU (ANGLE/Metal) is used unless
+// IMAP_TEST_SWIFTSHADER=1 asks for software rendering.
+function gpuFlags() {
+  const software = process.platform !== 'darwin' || process.env.IMAP_TEST_SWIFTSHADER === '1';
+  return software ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [];
 }

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch } from './harness.mjs';
+let env = null;
 
 // Serve the game's committed bundle (imap/imap-city-renderer.js) with the test page from a scratch dir.
 process.chdir(path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
@@ -106,6 +107,16 @@ try {
     return JSON.stringify({ whileHidden: f1 - f0, resumed: f2 > f1 });
   })()`));
   record('lifecycle', 'backgrounded page renders nothing; resumes when visible', r.whileHidden === 0 && r.resumed, r);
+
+  // test environment: which GPU and what frame rate this run actually had
+  r = JSON.parse(await b.ev(`(async () => {
+    const gl = document.createElement('canvas').getContext('webgl2'); const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    const gpu = gl ? (ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : 'none';
+    const f0 = rendered(), t0 = performance.now(); await sleep(3000);
+    return JSON.stringify({ gpu, fps: +((rendered() - f0) / ((performance.now() - t0) / 1000)).toFixed(1) });
+  })()`));
+  console.log(`INFO  [environment] GPU ${r.gpu} · ${r.fps} fps at this viewport — lifecycle/walk/presence checks below are frame-timed; below ~1 fps they cannot pass`);
+  env = r;
 
   // walking: server-confirmed squares only
   r = JSON.parse(await b.ev(`(async () => {
@@ -301,6 +312,6 @@ try {
 }
 
 const failed = results.filter((x) => !x.ok);
-fs.writeFileSync('test-results.json', JSON.stringify({ date: new Date().toISOString(), passed: results.length - failed.length, failed: failed.length, results }, null, 2));
+fs.writeFileSync('test-results.json', JSON.stringify({ date: new Date().toISOString(), passed: results.length - failed.length, failed: failed.length, environment: env, results }, null, 2));
 console.log(`\n${results.length - failed.length}/${results.length} passed`);
 process.exit(failed.length ? 1 : 0);
