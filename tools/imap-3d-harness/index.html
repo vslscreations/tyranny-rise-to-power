@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- TEST-ONLY harness page for the integrated iMap. Not part of the Pages artifact. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>iMap integration harness (local)</title>
+  <link rel="stylesheet" href="/scipt.css" />
+  <link rel="stylesheet" href="/imap/imap.css" />
+  <link rel="stylesheet" href="/imap/imap-encounter.css" />
+  <style>html,body{margin:0;height:100%;background:#000}.phone-screen{position:fixed;inset:0;overflow:hidden}</style>
+</head>
+<body>
+  <div class="phone-screen"><div id="home-screen"></div></div>
+  <script>
+  // Local stand-in for the Supabase client: RPCs run against the harness's PGlite database
+  // (real iMap migrations). Realtime channels report SUBSCRIBED and otherwise stay silent.
+  (function () {
+    const params = new URLSearchParams(location.search);
+    let uid = params.get('user') || null;
+    const log = (window.rpcLog = []);
+    const channels = new Set();
+    window.TYRANNY_SUPABASE = {
+      auth: {
+        getSession: async () => ({ data: { session: uid ? { user: { id: uid } } : null } }),
+        getUser: async () => ({ data: { user: uid ? { id: uid } : null } }),
+        onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+      },
+      rpc: async (name, args) => {
+        const f = window.H?.failNext;
+        if (f && f.name === name) {   // injected failure (rejected / lost step tests)
+          window.H.failNext = f.times > 1 ? { ...f, times: f.times - 1 } : null;
+          log.push({ name, injected: f.code });
+          if (f.code === 'NETWORK') throw new TypeError('Failed to fetch');
+          return { data: null, error: { code: f.code, message: 'injected by harness' } };
+        }
+        const t0 = performance.now();
+        const body = JSON.stringify({ user: uid, name, args: args || {} });
+        const r = await (await fetch('/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).json();
+        log.push({ name, ms: Math.round(performance.now() - t0), bytesOut: body.length, bytesIn: JSON.stringify(r).length, error: r.error?.code || null });
+        return r;
+      },
+      channel: (topic) => {
+        const handlers = [];
+        const ch = { topic, handlers, on(type, filter, cb) { if (type === 'broadcast') handlers.push([filter?.event, cb]); return ch; }, subscribe(cb) { channels.add(ch); setTimeout(() => cb?.('SUBSCRIBED'), 0); return ch; }, send: async () => 'ok', unsubscribe: async () => { channels.delete(ch); return 'ok'; } };
+        return ch;
+      },
+      removeChannel: async (ch) => { channels.delete(ch); return 'ok'; },
+      from: () => ({ select: () => ({ data: [], error: null }) }),
+    };
+    // Realtime stand-in: relay broadcasts that the database wrote with realtime.send().
+    let after = null;
+    setInterval(async () => {
+      const topics = [...new Set([...channels].map((c) => c.topic))];
+      try {
+        const r = await (await fetch('/realtime', { method: 'POST', body: JSON.stringify({ after: after ?? 1e15, topics }) })).json();
+        if (after !== null) for (const row of r.rows) for (const c of channels) if (c.topic === row.topic) for (const [ev, cb] of c.handlers) if (!ev || ev === row.event) { try { cb({ type: 'broadcast', event: row.event, payload: row.payload }); } catch (e) { console.error(e); } }
+        after = r.rows.length ? r.rows[r.rows.length - 1].id : Math.max(after ?? 0, r.last);
+      } catch { /* harness server restarting */ }
+    }, 1000);
+    window.H = {
+      setUser(id) { uid = id || null; },
+      user: () => uid,
+      channels: () => [...channels].map((c) => c.topic),
+      admin: async (sql, params) => (await fetch('/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql, params }) })).json(),
+    };
+  })();
+  </script>
+  <script src="/imap/imap-loader.js"></script>
+  <script>window.harnessReady = window.TyrannyIMapLoader.open();</script>
+</body>
+</html>
