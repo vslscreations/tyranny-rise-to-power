@@ -1,0 +1,3 @@
+out/*
+!out/stall.json
+verify/out/

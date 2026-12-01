@@ -5390,11 +5390,14 @@ async function handleProfileEditSubmit(event) {
 }
 
 const FRONTEND_PRODUCT_CONFIG = Object.freeze({
+  // Basic Apartment (internal key stays 'basic_home' so existing ownership, prices and requirements carry over).
+  // Artwork is rendered from the iMap apartment building: tools/asset-art/render-basic-apartment.mjs.
   basic_home: {
     productKey: 'basic_home',
-    name: 'Basic Home',
-    description: 'Your first house. It ensures you and your family have a place to sleep. A necessary responsibility for a man of power.',
-    image: './assets/asset-map/house-background.webp',
+    name: 'Basic Apartment',
+    description: 'Your first apartment: a modest unit in the red-brick Apartment Building, with a reserved resident parking space out front. A place to sleep — and a starting point for a man of power.',
+    image: './assets/asset-map/apartment-background.webp',
+    storeImage: './assets/asset-map/apartment-store.webp',
     layer: 'house',
     backendProductKey: 'basic_home',
   },
@@ -5458,6 +5461,14 @@ function getAssetMapStoreProductKey(productKey) {
   return FRONTEND_PRODUCT_CONFIG[productKey]?.backendProductKey || productKey;
 }
 
+// Item names stored with past purchases and inventory rows are snapshots; show renamed products by
+// their current player-facing name (the stored records are not changed).
+const RENAMED_ITEM_NAMES = Object.freeze({ 'basic home': 'Basic Apartment' });
+function displayItemName(name) {
+  const value = String(name ?? '').trim();
+  return RENAMED_ITEM_NAMES[value.toLowerCase()] || value;
+}
+
 function getStoreProductDisplayMeta(product) {
   const productKey = product?.product_key || null;
   const config = FRONTEND_PRODUCT_CONFIG[productKey] || null;
@@ -5466,7 +5477,7 @@ function getStoreProductDisplayMeta(product) {
     return {
       name: config.name,
       description: config.description,
-      image: config.image,
+      image: config.storeImage || config.image,
       backendProductKey: config.backendProductKey || productKey,
     };
   }
@@ -5562,6 +5573,15 @@ function renderAssetMapPageMarkup() {
       return `
         <button type="button" class="asset-map-hotspot asset-map-hotspot--house ${owned ? 'is-owned' : 'is-unowned'}" data-asset-map-key="${item.productKey}" aria-label="${escapeHtml(item.name)}, ${escapeHtml(status.label)}">
           <img class="asset-map-layer asset-map-layer--house" src="${versionAssetUrl(item.image)}" alt="" />
+        </button>
+      `;
+    }
+
+    if (item.layer === 'vehicle') {
+      // The vehicle parks in the apartment's resident bay; without one the bay stays empty (still tappable).
+      return `
+        <button type="button" class="asset-map-hotspot asset-map-hotspot--vehicle ${owned ? 'is-owned' : 'is-unowned is-empty-bay'}" data-asset-map-key="${item.productKey}" aria-label="${escapeHtml(owned ? item.name : 'Resident parking space (empty)')}, ${escapeHtml(status.label)}">
+          ${owned ? `<img class="asset-map-layer asset-map-layer--vehicle" src="${versionAssetUrl(item.image)}" alt="" />` : '<span class="asset-map-bay-marker" aria-hidden="true"></span>'}
         </button>
       `;
     }
@@ -5837,7 +5857,7 @@ function getStoreReceiptRows(receipt) {
   }
 
   return [
-    { label: 'Item', value: receipt.item_name || receipt.item || 'Unknown item' },
+    { label: 'Item', value: displayItemName(receipt.item_name || receipt.item) || 'Unknown item' },
     { label: 'Quantity', value: Number(receipt.quantity ?? 1) },
     { label: 'Original price', value: receipt.original_item_price != null ? formatCurrency(Number(receipt.original_item_price)) : '—' },
     { label: 'Tax rate', value: receipt.sales_tax_rate != null ? `${Number(receipt.sales_tax_rate * 100).toFixed(2)}%` : '—' },
@@ -5890,7 +5910,7 @@ function renderStorePurchaseHistory() {
     return `
       <div class="store-history-item">
         <div>
-          <strong>${escapeHtml(purchase.item_name || 'Item')}</strong>
+          <strong>${escapeHtml(displayItemName(purchase.item_name) || 'Item')}</strong>
           <small>${escapeHtml(status)} • ${escapeHtml(purchase.quantity ?? 1)} item${Number(purchase.quantity ?? 1) === 1 ? '' : 's'}</small>
         </div>
         <div class="store-history-total">${escapeHtml(total)}</div>
@@ -7708,7 +7728,7 @@ function buildCareerPathTreeData(privateRecord = {}, inventoryItems = []) {
   const education = String(privateRecord.education || '').trim();
   const profession = String(privateRecord.profession || '').trim();
   const inventoryNames = inventoryItems
-    .map((item) => String(item?.item_name || item?.name || item?.product_name || '').trim())
+    .map((item) => displayItemName(item?.item_name || item?.name || item?.product_name || ''))
     .filter(Boolean)
     .map((name) => name.toLowerCase());
 

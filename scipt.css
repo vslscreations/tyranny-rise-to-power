@@ -7921,7 +7921,25 @@ button {
 .asset-map-hotspot:hover .asset-map-layer,
 .asset-map-hotspot:focus-visible .asset-map-layer { transform: scale(1.035); }
 
-.asset-map-hotspot--vehicle { left: 56%; top: 37%; width: 33%; height: 23%; z-index: 3; }
+/* Vehicle in the Basic Apartment's resident bay. Position and size come from the apartment render
+   (tools/asset-art/out/stall.json): the car is drawn at the same scale as the building. */
+.asset-map-hotspot--vehicle { left: 41.62%; top: 49.05%; width: 12.73%; height: 9.51%; z-index: 3; }
+.asset-map-hotspot--vehicle::before { content: ''; position: absolute; inset: -45% -35%; }   /* larger tap target than the car */
+.asset-map-hotspot--vehicle .asset-map-layer { object-fit: contain; object-position: center bottom; }
+.asset-map-hotspot.is-owned .asset-map-layer--vehicle { filter: brightness(.92) saturate(1.05) drop-shadow(0 3px 2px rgba(0, 0, 0, .55)) drop-shadow(0 0 10px rgba(241, 187, 87, .45)); }
+.asset-map-hotspot--vehicle:hover .asset-map-layer,
+.asset-map-hotspot--vehicle:focus-visible .asset-map-layer { transform: scale(1.06); transform-origin: center bottom; }
+.asset-map-bay-marker {
+  position: absolute; left: 6%; right: 6%; top: 32%; bottom: -8%;
+  border: 2px dashed rgba(244, 205, 118, .55); border-radius: 6px;
+  transform: skewX(-24deg); background: rgba(244, 205, 118, .06);
+  transition: border-color .25s ease, background .25s ease;
+}
+.asset-map-hotspot--vehicle:hover .asset-map-bay-marker,
+.asset-map-hotspot--vehicle:focus-visible .asset-map-bay-marker { border-color: rgba(244, 205, 118, .9); background: rgba(244, 205, 118, .14); }
+/* The apartment backdrop stays still (the car is anchored to it). */
+.asset-map-hotspot--house:hover .asset-map-layer,
+.asset-map-hotspot--house:focus-visible .asset-map-layer { transform: none; }
 .asset-map-hotspot--laptop { left: 10%; bottom: 5%; width: 27%; height: 25%; z-index: 5; }
 .asset-map-hotspot--diploma { left: 38%; bottom: 5%; width: 24%; height: 31%; z-index: 6; }
 .asset-map-hotspot--handbook { right: 8%; bottom: 7%; width: 27%; height: 22%; z-index: 5; }
