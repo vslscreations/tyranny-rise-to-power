@@ -1,4 +1,5 @@
 // Minimal headless-Chrome (CDP) harness shared by the test and measurement scripts.
+import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
 export async function launch({ root = 'dist', width = 390, height = 844, dpr = 2, mobile = true, flags = [] } = {}) {
@@ -7,7 +8,7 @@ export async function launch({ root = 'dist', width = 390, height = 844, dpr = 2
   await new Promise((r) => server.on('listening', r));
   const port = server.address().port;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'chr-'));
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--expose-gc', `--user-data-dir=${profile}`, '--remote-debugging-port=0', ...flags, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const chrome = spawn(chromePath(), ['--headless=new', '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--expose-gc', `--user-data-dir=${profile}`, '--remote-debugging-port=0', ...flags, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise((res, rej) => { let b = ''; const t = setTimeout(() => rej(new Error('no chrome')), 20000); chrome.stderr.on('data', (d) => { b += d; const m = b.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(t); res(m[1]); } }); });
   const list = await (await fetch(wsUrl.replace('ws://', 'http://').replace(/\/devtools\/browser.*/, '/json/list'))).json();
   const ws = new WebSocket(list.find((x) => x.type === 'page').webSocketDebuggerUrl);
@@ -24,4 +25,13 @@ export async function launch({ root = 'dist', width = 390, height = 844, dpr = 2
     async screenshot(file) { const s = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(file, Buffer.from(s.result.data, 'base64')); },
     close() { ws.close(); chrome.kill('SIGKILL'); server.close(); },
   };
+}
+
+// Chrome location: CHROME_PATH, else the standard macOS / Linux installs.
+function chromePath() {
+  const candidates = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].filter(Boolean);
+  const found = candidates.find((p) => existsSync(p));
+  if (!found) throw new Error('Chrome not found. Install Google Chrome or set CHROME_PATH to its executable.');
+  return found;
 }
