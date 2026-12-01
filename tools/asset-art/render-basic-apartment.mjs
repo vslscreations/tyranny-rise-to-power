@@ -25,11 +25,11 @@ fs.writeFileSync(path.join(SCRATCH, 'index.html'), '<!doctype html><meta charset
 const DARK = 0.72;                       // early night: lit windows, readable brick (matches the old night backdrop)
 const CAM = { az: Number(process.env.ART_AZ ?? 35), el: Number(process.env.ART_EL ?? 22), zoom: Number(process.env.ART_ZOOM ?? 4.0), tx: Number(process.env.ART_TX ?? -60), ty: Number(process.env.ART_TY ?? 9), tz: Number(process.env.ART_TZ ?? -90), east: Number(process.env.ART_EAST ?? -51), cut: Number(process.env.ART_CUT ?? -105) };
 const VIEWS = {
-  'asset-map': { tx: -61, ty: 8, tz: -80, zoom: Number(process.env.ART_ZOOM ?? 6.3) },   // building above, resident bay in the middle band
+  'asset-map': { tx: -62, ty: 12, tz: -74, zoom: Number(process.env.ART_ZOOM ?? 5.5) },   // building set back behind its lawn, resident bay in the middle band
   store: { tx: -66, ty: 13, tz: -100, zoom: 3.6 },                                         // square thumbnail: building + rooftop sign + resident bay
   reference: { tx: -67, ty: 11, tz: -103, zoom: 3.6 },                                    // iMap's own camera direction
 };
-const STALL = { x: Number(process.env.ART_SX ?? -59), z: Number(process.env.ART_SZ ?? -76), w: 3.0, l: 5.6 };  // backed-in bay, car faces the camera side (+z)
+const STALL = { x: Number(process.env.ART_SX ?? -59), z: Number(process.env.ART_SZ ?? -64), w: 3.0, l: 5.6 };  // backed-in bay, car faces the camera side (+z)
 
 const SCENE = `(async (W, H, shot) => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -76,7 +76,7 @@ const SCENE = `(async (W, H, shot) => {
   }
   if (${!process.env.NOLOT} && shot !== 'reference') {
   // 2) parking lot: asphalt, curb, one marked stall + neighbours, wheel stop, light pole
-  const lot = { x0: -120, x1: 20, z0: -88, z1: 10 };   // from the building lawn edge outwards               // asphalt fills the cleared foreground
+  const lot = { x0: -120, x1: 20, z0: -71.4, z1: 20 };   // the lot starts past the building's front lawn and sidewalk
   const S = ${JSON.stringify(STALL)};
   const cv = document.createElement('canvas'); cv.width = 2048; cv.height = Math.round(2048 * (lot.z1 - lot.z0) / (lot.x1 - lot.x0)); const g = cv.getContext('2d');
   const px = (x) => (x - lot.x0) / (lot.x1 - lot.x0) * cv.width, pz = (z) => (z - lot.z0) / (lot.z1 - lot.z0) * cv.height, m = cv.width / (lot.x1 - lot.x0);
@@ -84,8 +84,8 @@ const SCENE = `(async (W, H, shot) => {
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 60000; i++) { const v = 52 + rnd() * 26; g.fillStyle = 'rgba(' + v + ',' + (v + 2) + ',' + (v + 7) + ',0.5)'; g.fillRect(rnd() * cv.width, rnd() * cv.height, 2, 2); }
   for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(25,27,31,0.16)'; g.beginPath(); g.ellipse(rnd() * cv.width, rnd() * cv.height, (0.4 + rnd()) * m, (0.2 + rnd() * 0.4) * m, rnd() * 3, 0, 7); g.fill(); }
-  // sidewalk strip along the building lawn
-  g.fillStyle = '#8f8a80'; g.fillRect(0, 0, cv.width, 2.4 * m); g.fillStyle = 'rgba(0,0,0,.18)'; for (let x = 0; x < cv.width; x += 1.6 * m) g.fillRect(x, 0, 2, 2.4 * m);
+  // (sidewalk and lawn are separate surfaces now; the lot begins at the curb)
+
   // warm light pool from the lot lamp
   const lampX = S.x + 7.5, lampZ = S.z - S.l / 2 - 1.8;
   const grd = g.createRadialGradient(px(lampX), pz(lampZ + 2.5), 0, px(lampX), pz(lampZ + 2.5), 13 * m); grd.addColorStop(0, 'rgba(255,214,150,.42)'); grd.addColorStop(1, 'rgba(255,214,150,0)'); g.fillStyle = grd; g.fillRect(0, 0, cv.width, cv.height);
@@ -114,10 +114,21 @@ const SCENE = `(async (W, H, shot) => {
     const m2 = add(quad(${CAM.east} + 0.6, -150, 20, lot.z0, 0.06), plain); m2.castShadow = false; m2.receiveShadow = false;
   }
   const concrete = new Std({ color: 0x9c968a, roughness: 0.9 });
-  add(boxGeo(-70, 0, lot.z0 + 2.3, lot.x1, 0.2, lot.z0 + 2.55), concrete);
+  // Set-back: foundation planting + front lawn → public sidewalk → curb → parking lot. The building no
+  // longer meets the asphalt; the wing keeps ~8.5 m and the main block ~22 m of frontage.
+  const grassMat = new Std({ color: 0x4f6e3a, roughness: 1 });
+  const lawnQ = add(quad(-82, -93.95, -50, -74.2, 0.17), grassMat); lawnQ.castShadow = false;
+  const walkMat = new Std({ color: 0x8f8a80, emissive: 0x8f8a80, emissiveIntensity: 0.14, roughness: 0.9 });
+  const sw = add(quad(-110, -74.2, 10, -71.6, 0.19), walkMat); sw.castShadow = false;                       // public sidewalk
+  add(boxGeo(-110, 0, -71.75, 10, 0.24, -71.45), concrete);                                               // curb
+  { const path = add(quad(-64.2, -93.95, -60.8, -74.2, 0.2), walkMat); path.castShadow = false; }          // entrance path
+  { const hedge = new Std({ color: 0x2f4a26, roughness: 1 });                                              // low hedges along the walk
+    for (const [x0, x1] of [[-81.5, -65.2], [-59.8, -50.5]]) add(boxGeo(x0, 0.17, -75.4, x1, 0.95, -74.6), hedge);
+    for (const [x0, x1] of [[-79.5, -70.6], [-69.4, -65.4], [-59.6, -55.6]]) add(boxGeo(x0, 0.17, -79.6 + (x0 < -70 ? 0 : -13.9), x1, 0.75, -78.9 + (x0 < -70 ? 0 : -13.9)), hedge);   // foundation planting
+  }
   // the entrance lawn (same colour as iMap's grass at night) between the façade and the sidewalk
-  { const grass = new Std({ color: 0x4f6e3a, roughness: 1 }); const lw = add(quad(-69.9, -93.95, -55.2, -88.05, 0.2), grass); lw.castShadow = false; }
-  { const walk = new Std({ color: 0x8f8a80, emissive: 0x8f8a80, emissiveIntensity: 0.12, roughness: 0.9 }); const w = add(quad(-64.2, -93.95, -60.8, -88.05, 0.21), walk); w.castShadow = false; }   // path to the door                 // curb between sidewalk and lot
+
+
   add(boxGeo(${STALL.x} - 0.9, 0.07, ${STALL.z} - ${STALL.l} / 2 + 0.25, ${STALL.x} + 0.9, 0.22, ${STALL.z} - ${STALL.l} / 2 + 0.55), new Std({ color: 0xc9b98f, roughness: 0.85 }));   // wheel stop
   const pole = new Std({ color: 0x2a2c2f, roughness: 0.6, metalness: 0.4 });
   { const lx = lampX, lz = lampZ;

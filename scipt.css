@@ -7923,7 +7923,7 @@ button {
 
 /* Vehicle in the Basic Apartment's resident bay. Position and size come from the apartment render
    (tools/asset-art/out/stall.json): the car is drawn at the same scale as the building. */
-.asset-map-hotspot--vehicle { left: 41.62%; top: 49.05%; width: 12.73%; height: 9.51%; z-index: 3; }
+.asset-map-hotspot--vehicle { left: 35.92%; top: 55.14%; width: 11.09%; height: 8.28%; z-index: 3; }
 .asset-map-hotspot--vehicle::before { content: ''; position: absolute; inset: -45% -35%; }   /* larger tap target than the car */
 .asset-map-hotspot--vehicle .asset-map-layer { object-fit: contain; object-position: center bottom; }
 .asset-map-hotspot.is-owned .asset-map-layer--vehicle { filter: brightness(.92) saturate(1.05) drop-shadow(0 3px 2px rgba(0, 0, 0, .55)) drop-shadow(0 0 10px rgba(241, 187, 87, .45)); }
