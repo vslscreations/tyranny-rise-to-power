@@ -8,11 +8,16 @@
     "pages:validate": "node tools/build-pages-artifact.mjs --out .pages-build --env production",
     "pages:build": "node tools/build-pages-artifact.mjs --out .pages-build --env production",
     "pages:preflight": "node tools/release-preflight.mjs --dir .pages-build --env production",
-    "pages:build:test": "node tools/build-pages-artifact.mjs --out .pages-build-test --env test --test-config \"../tyranny rise to power - TEST/supabase-config.js\""
+    "pages:build:test": "node tools/build-pages-artifact.mjs --out .pages-build-test --env test --test-config \"../tyranny rise to power - TEST/supabase-config.js\"",
+    "build:renderer3d": "node renderer3d/build.mjs",
+    "check:renderer3d": "node renderer3d/build.mjs --check",
+    "test:renderer3d": "node renderer3d/test/renderer.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.0",
     "embedded-postgres": "^17.12.0-beta.19",
-    "pg": "^8.23.1"
+    "esbuild": "0.28.2",
+    "pg": "^8.23.1",
+    "three": "0.187.0"
   }
 }
