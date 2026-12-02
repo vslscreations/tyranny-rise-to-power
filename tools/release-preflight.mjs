@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 const IMG = ['.png', '.webp', '.svg', '.jpg', '.jpeg', '.gif', '.ico'];
 export const ALLOWLIST = {
   rootFiles: new Set(['index.html', 'manifest.webmanifest', 'service-worker.js', 'scipt.css', 'supabase-config.js', 'supabase-client.js',
-    'asset-version.js', 'activity-center.js', 'app.js', 'creator-notifications.js', 'notifications.js', 'live-balance.js', 'leveling.js', 'onboarding.js',
+    'asset-version.js', 'activity-center.js', 'app-launch.js', 'app.js', 'creator-notifications.js', 'notifications.js', 'live-balance.js', 'leveling.js', 'onboarding.js',
     'tutorials.js', 'push-notifications.js', 'stock-market.js']),
   dirs: {
     assets: { extensions: new Set(IMG), exclude: ['assets/references/', 'assets/skill tree asset pack.0/'] },
