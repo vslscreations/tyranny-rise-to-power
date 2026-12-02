@@ -5,7 +5,7 @@
   const CATEGORIES = [['trivia','Trivia'],['moral','Moral'],['financial','Financial'],['crime','Crime'],['social','Social'],['rare','Rare'],['moneytree','MoneyTree']];
   const TIERS = [['common','Common'],['moderate','Moderate'],['high','High'],['exceptional','Exceptional']];
   const INVESTMENTS = [['double','Double'],['strong','Strong'],['even','Break even'],['half','Half'],['total_loss','Total loss']];
-  const CRIME = [['no_loss','Avoided'],['minor','Minor'],['moderate','Moderate'],['severe','Severe']];
+  const CRIME = [['avoided','Avoided'],['minor','Minor'],['moderate','Moderate'],['severe','Severe']];
   const XP = [
     ['imap_encounter_common','Common encounter'],['imap_encounter_moderate','Moderate encounter'],['imap_encounter_high','High encounter'],
     ['imap_encounter_exceptional','Exceptional encounter'],['imap_lap','Lap'],['imap_investment_profit_small','Investment profit $1–5'],

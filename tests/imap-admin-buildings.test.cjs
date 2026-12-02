@@ -57,6 +57,7 @@ const files = [
   'supabase/migrations/20261202000054_imap_billboard_destinations.sql',
   'supabase/migrations/20261202000055_imap_admin_citizen_inspection.sql',
   'supabase/migrations/20261202000056_imap_admin_game_rules.sql',
+  'supabase/migrations/20261203000007_imap_admin_rules_crime_avoided_key.sql',
 ];
 
 const rulesTestSchema = `
@@ -78,7 +79,7 @@ const rulesTestSchema = `
   CREATE TABLE public.imap_crime_classes (crime_class text PRIMARY KEY,max_loss numeric NOT NULL,max_loss_pct numeric NOT NULL);
   INSERT INTO public.imap_crime_classes VALUES ('petty',100,.1);
   CREATE TABLE public.imap_crime_outcomes (crime_class text NOT NULL,outcome_key text NOT NULL,sort_order integer NOT NULL,probability_bp integer NOT NULL,loss_pct numeric NOT NULL,PRIMARY KEY(crime_class,outcome_key));
-  INSERT INTO public.imap_crime_outcomes VALUES ('petty','no_loss',1,4000,0),('petty','minor',2,3000,.02),('petty','moderate',3,2000,.05),('petty','severe',4,1000,.1);
+  INSERT INTO public.imap_crime_outcomes VALUES ('petty','avoided',1,4000,0),('petty','minor',2,3000,.02),('petty','moderate',3,2000,.05),('petty','severe',4,1000,.1);
   CREATE FUNCTION public.imap_reward_snapshot_terms() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
 `;
 
@@ -93,7 +94,7 @@ async function setup() {
     walking.realtimeMigrationSql(), walking.encounterMigrationSql(), read(files[0]), read(files[1]),
     read(files[2]), ownerCheckSql(), read(files[3]), read(files[4]), read(files[5]), notificationSetup,
     read(files[6]), "CREATE FUNCTION public.is_newsroom_moderator_for_authenticated_user() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;",
-    read(files[7]), read(files[8]), read(files[9]), read(files[10]), rulesTestSchema, read(files[11])]) await db.exec(sql);
+    read(files[7]), read(files[8]), read(files[9]), read(files[10]), rulesTestSchema, read(files[11]), read(files[12])]) await db.exec(sql);
   return db;
 }
 
@@ -293,6 +294,8 @@ test('D19 rules are owner-proposed, safety-validated, audited, and schedule walk
   draft.reward_xp.imap_encounter_common = 0;
   draft.investment.outcomes.double.probability_bp = 900;
   draft.investment.outcomes.even.probability_bp = 2100;
+  assert.deepEqual(Object.keys(initial.payload.crime.outcomes).sort(), ['avoided','minor','moderate','severe'], 'rules use the live crime keys');
+  draft.category_enabled.moneytree = true;
   const proposal = (await asOwner("SELECT public.imap_admin_rules_propose($1::jsonb,$2,$3,$4::uuid) AS value",
     [JSON.stringify(draft), initial.version_id, 'Tune the iMap rule set', randomUUID()])).rows[0].value;
   assert.equal((await db.query('SELECT trigger_rate_bp FROM public.imap_encounter_settings')).rows[0].trigger_rate_bp, 5000,
@@ -304,6 +307,11 @@ test('D19 rules are owner-proposed, safety-validated, audited, and schedule walk
   assert.equal(Number((await db.query("SELECT investment_stake_pct FROM public.imap_financial_settings WHERE singleton")).rows[0].investment_stake_pct), 0.1);
   assert.equal((await db.query("SELECT xp_amount, enabled FROM public.xp_activity_rules WHERE activity_key='imap_encounter_common'")).rows[0].xp_amount, 0);
   assert.equal((await db.query("SELECT enabled FROM public.xp_activity_rules WHERE activity_key='imap_encounter_common'")).rows[0].enabled, false);
+  assert.deepEqual((await db.query("SELECT outcome_key, probability_bp, loss_pct::float AS loss_pct FROM public.imap_crime_outcomes WHERE crime_class='petty' ORDER BY sort_order")).rows,
+    [{ outcome_key: 'avoided', probability_bp: 4000, loss_pct: 0 }, { outcome_key: 'minor', probability_bp: 3000, loss_pct: 0.02 },
+     { outcome_key: 'moderate', probability_bp: 2000, loss_pct: 0.05 }, { outcome_key: 'severe', probability_bp: 1000, loss_pct: 0.1 }],
+    'applying rules keeps the live crime odds and losses');
+  assert.equal((await db.query("SELECT enabled FROM public.imap_encounter_categories WHERE key='moneytree'")).rows[0].enabled, true);
   await db.query("UPDATE public.imap_encounter_categories SET enabled = (key = 'trivia'), disabled_reason = CASE WHEN key = 'trivia' THEN NULL ELSE 'Disabled in test.' END");
   assert.equal(Number((await db.query("SELECT count(DISTINCT public.imap_encounter_category_for_roll(n)) AS count FROM generate_series(0,9999) n")).rows[0].count), 7,
     'disabled categories retain their draw share under the approved quiet-step rule');
@@ -321,6 +329,7 @@ test('D19 rules are owner-proposed, safety-validated, audited, and schedule walk
     (x) => { x.daily_step_limit = 80; },
     (x) => { x.investment.outcomes.double.gross_multiplier = 2.5; },
     (x) => { x.crime.outcomes.severe.loss_pct = 0.11; },
+    (x) => { x.crime.outcomes.no_loss = x.crime.outcomes.avoided; delete x.crime.outcomes.avoided; },
     (x) => { x.investment.outcomes.double.probability_bp = 2000; },
     (x) => { x.category_enabled.trivia = 'yes'; },
     (x) => { delete x.investment.min_balance; },
