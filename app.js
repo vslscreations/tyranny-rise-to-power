@@ -1894,6 +1894,16 @@ function closeSocialProfileView() {
   }
 }
 
+function reputationBadge(classification) {
+  const classes = ['Revered', 'Honorable', 'Respected', 'Neutral', 'Questionable', 'Disgraced', 'Notorious'];
+  if (!classes.includes(classification)) return '';
+  return `<span class="profile-reputation reputation-${classification.toLowerCase()}">
+    <span class="sr-only">Reputation </span><svg viewBox="0 0 20 20" aria-hidden="true" width="14" height="14">
+      <path d="M10 2 16 4.5v5c0 3.6-2.6 6.4-6 8.2-3.4-1.8-6-4.6-6-8.2v-5Z" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <path d="m10 6 1.1 2.2 2.4.4-1.8 1.7.4 2.4-2.1-1.1-2.1 1.1.4-2.4-1.8-1.7 2.4-.4Z" fill="currentColor"/>
+    </svg>${classification}</span>`;
+}
+
 async function loadSocialProfileView(targetCitizenId, moneytreeAuthorButton = null) {
   if (authState.initializing || !authState.ready) {
     return;
@@ -1948,9 +1958,11 @@ async function loadSocialProfileView(targetCitizenId, moneytreeAuthorButton = nu
       throw new Error('You must be signed in to view this citizen profile.');
     }
 
-    const [profileResult, avatarStyleResult] = await Promise.all([
+    const [profileResult, avatarStyleResult, reputation] = await Promise.all([
       supabase.rpc('get_citizen_social_profile', { p_citizen_id: normalizedCitizenId }),
       supabase.rpc('get_public_avatar_style', { p_citizen_id: normalizedCitizenId }),
+      supabase.rpc('get_citizen_reputation_class', { p_citizen_id: normalizedCitizenId })
+        .then(result => result.error ? null : result.data, () => null),
     ]);
     const { data, error } = profileResult;
 
@@ -1991,6 +2003,7 @@ async function loadSocialProfileView(targetCitizenId, moneytreeAuthorButton = nu
       error: null,
       data: {
         ...profileRow,
+        reputation_class: reputation,
         avatar_background: Array.isArray(avatarStyleResult.data)
           ? avatarStyleResult.data[0]?.avatar_background
           : avatarStyleResult.data?.avatar_background,
@@ -3256,6 +3269,7 @@ function renderSocialApp() {
           <div class="profile-main-header">
             <div class="profile-name-row">
               <h2>${escapeHtml(profileDisplayName)}</h2>
+              ${reputationBadge(profileView.data?.reputation_class)}
               ${profileView.data?.current_user_following ? '<span class="profile-following-pill">Following</span>' : ''}
             </div>
             <div class="profile-handle">${escapeHtml(profileDisplayHandle)}</div>
@@ -5093,6 +5107,90 @@ function renderAppGrid() {
       openApp(appId, 'normal');
     });
   });
+}
+
+function bindCitizenReputationTools(host, citizenId) {
+  const rules = host.querySelector('[data-reputation-rules]');
+  const form = rules.querySelector('form');
+  const save = form.querySelector('button');
+  const status = form.querySelector('output');
+  const pointsByRule = new Map();
+  form.elements.rule.addEventListener('change', () => {
+    form.elements.points.value = pointsByRule.get(form.elements.rule.value) ?? '';
+    status.textContent = '';
+  });
+  let loadingRules = false;
+  rules.addEventListener('toggle', async () => {
+    if (!rules.open || !save.disabled || form.dataset.saving || loadingRules) return;
+    loadingRules = true;
+    status.textContent = 'Loading rule…';
+    try {
+      const { data, error } = await getAuthClient().rpc('owner_get_reputation_rules');
+      if (error) throw error;
+      for (const rule of data) pointsByRule.set(rule.event_type, rule.points);
+      if (!pointsByRule.has(form.elements.rule.value)) throw new Error('Rule unavailable.');
+      form.elements.points.value = pointsByRule.get(form.elements.rule.value) ?? '';
+      save.disabled = false;
+      status.textContent = '';
+    } catch {
+      status.textContent = 'Rule unavailable. Reopen to retry.';
+    } finally {
+      loadingRules = false;
+    }
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (save.disabled) return;
+    const type = form.elements.rule.value;
+    const value = form.elements.points.value;
+    if (value !== '' && Number(value) === 0) {
+      status.textContent = 'Leave points empty to disable this rule.';
+      return;
+    }
+    save.disabled = true;
+    form.dataset.saving = 'true';
+    try {
+      const { error } = await getAuthClient().rpc('owner_set_reputation_rule', {
+        p_type: type, p_points: value === '' ? null : Number(value),
+        p_reason: form.elements.reason.value.trim(),
+      });
+      if (error) throw error;
+      pointsByRule.set(type, value === '' ? null : Number(value));
+      form.elements.reason.value = '';
+      status.textContent = 'Rule saved. Gameplay adjustments are inactive in Phase 1.';
+    } catch { status.textContent = 'Could not confirm the rule change. Reopen Citizen management to check.'; }
+    finally { delete form.dataset.saving; save.disabled = false; }
+  });
+
+  const audit = host.querySelector('[data-reputation-inspect]');
+  if (!audit) return;
+  const older = audit.querySelector('[data-older-events]');
+  let cursor = null;
+  async function inspect(before) {
+    const reason = audit.elements.reason.value.trim();
+    if (!reason || !audit.reportValidity() || audit.dataset.busy) return;
+    audit.dataset.busy = 'true';
+    older.hidden = true;
+    const output = audit.querySelector('output');
+    output.textContent = 'Loading history…';
+    try {
+      const { data, error } = await getAuthClient().rpc('owner_inspect_citizen_reputation', {
+        p_citizen_id: citizenId, p_reason: reason, p_before: before,
+      });
+      if (error) throw error;
+      const rows = data.events.map(row => {
+        const date = new Date(row.applied_at).toLocaleString();
+        return `${date} · ${row.event_type} · ${row.score_before} → ${row.score_after} · ${row.source_id}`;
+      });
+      output.textContent = [`${data.classification} · ${data.score}/100`, ...rows,
+        ...(rows.length ? [] : ['No adjustments on this page.'])].join('\n');
+      cursor = data.events.at(-1)?.id;
+      older.hidden = data.events.length < 50;
+    } catch { output.textContent = 'Could not load reputation history.'; }
+    finally { delete audit.dataset.busy; }
+  }
+  audit.addEventListener('submit', event => { event.preventDefault(); void inspect(null); });
+  older.addEventListener('click', () => void inspect(cursor));
 }
 
 function isModeratorDevOverrideEnabled() {
@@ -10878,6 +10976,16 @@ function renderAppContent(appId, mode = 'normal') {
       }
       const selected = state.rows.find((row) => row.citizen_id === state.selectedId);
       citizensState.innerHTML = `
+        <details class="moderator-reputation-panel" data-reputation-rules>
+          <summary>Reputation rules</summary>
+          <form class="reputation-owner-form">
+            <p>Gameplay adjustments are inactive in Phase 1. Leave the points field empty to disable a rule.</p>
+            <label>Public event<select name="rule"><option value="news_article_published">News article published</option><option value="public_answer_approved">Public MoneyTree answer approved</option></select></label>
+            <label>Points per event<input name="points" type="number" min="-100" max="100" step="1" placeholder="Disabled"></label>
+            <label>Reason for change<input name="reason" required maxlength="500"></label>
+            <button class="secondary-button" disabled>Save rule</button><output aria-live="polite"></output>
+          </form>
+        </details>
         <div class="moderator-citizen-search">
           <input id="moderator-directory-search" type="search" class="moneytree-review-reason" placeholder="Search name, handle, or ID" value="${escapeHtml(state.query)}" maxlength="100" aria-label="Search citizens">
           <button type="button" class="secondary-button" data-action="directory-search">Search</button>
@@ -10894,6 +11002,14 @@ function renderAppContent(appId, mode = 'normal') {
               <div><span>Registered</span><strong>${selected.registration_date ? escapeHtml(new Date(selected.registration_date).toLocaleDateString()) : 'Unavailable'}</strong></div>
             </div>
             <button type="button" class="moneytree-review-button approve" data-action="directory-adjust-balance">Adjust balance</button>
+            <details class="moderator-reputation-panel">
+              <summary>Inspect private reputation history</summary>
+              <form class="reputation-owner-form" data-reputation-inspect>
+                <label>Reason for inspection<input name="reason" required maxlength="500"></label>
+                <button class="secondary-button">View history</button><output aria-live="polite"></output>
+                <button class="secondary-button" type="button" data-older-events hidden>Older adjustments</button>
+              </form>
+            </details>
             <details class="moderator-delete-panel">
               <summary>Permanently delete account</summary>
               <p>This removes the login and personal game records. Shared content and permanent Store history can block deletion. Owner accounts are protected.</p>
@@ -10917,6 +11033,7 @@ function renderAppContent(appId, mode = 'normal') {
           </div>
         `}
       `;
+      bindCitizenReputationTools(citizensState, selected?.citizen_id);
       const search = citizensState.querySelector('#moderator-directory-search');
       search?.addEventListener('input', () => { state.query = search.value; });
       search?.addEventListener('keydown', (event) => {

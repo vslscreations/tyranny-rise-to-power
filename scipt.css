@@ -8680,3 +8680,18 @@ button {
   #app-moderator .moderator-subpage-panel { padding: 15px; }
   #app-moderator .moderator-subpage-button { font-size: .67rem; }
 }
+
+/* The public badge carries the classification alone. */
+.profile-reputation { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; font-size: .72rem; font-weight: 700; line-height: 1.3; }
+.profile-reputation .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.reputation-revered { color: #735105; background: #fff1c4; }
+.reputation-honorable { color: #5c3380; background: #f1e9fb; }
+.reputation-respected { color: #185c45; background: #ddf3e9; }
+.reputation-neutral { color: #40546a; background: #eaf0f5; }
+.reputation-questionable { color: #82480f; background: #ffead2; }
+.reputation-disgraced { color: #8c3535; background: #fbe4df; }
+.reputation-notorious { color: #772448; background: #f5dce7; }
+.moderator-reputation-panel { margin-block: .6rem; padding: .8rem; border: 1px solid #c9d4df; border-radius: .75rem; }
+.reputation-owner-form { display: grid; gap: .6rem; padding-block: .6rem; }
+.reputation-owner-form label { display: grid; gap: .3rem; }
+.reputation-owner-form output { white-space: pre-line; overflow-wrap: anywhere; }
