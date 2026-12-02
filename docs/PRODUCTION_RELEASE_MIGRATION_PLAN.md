@@ -85,3 +85,15 @@ Apply only versions that a Production migration-history and schema comparison pr
 6. Roll back the frontend to the previously approved main build if needed. Before any `CREATE OR REPLACE` migration, save the exact prior function definition/owner/grants. Database rollback should use reviewed forward-fix migrations or the verified backup; do not drop new data or reverse wallet/XP/reputation ledgers blindly.
 
 No Production access, migration application, Edge Function deployment or GitHub Pages deployment was performed in preparing this plan.
+
+## Release-candidate verification
+
+Release candidate branch `release/closed-beta-candidate-09cb88b` is based on main `09cb88b` and accepted unified TEST checkpoint `032cc0e`. The Git merge retains main's Stock Exchange and does not re-run the accepted FakeBook XP reward test.
+
+- Combined regression suite: **458/458 passed**.
+- Renderer browser suite: **53/53 passed**. The checked bundle remains `0a91eb59c2519fdd`; measured home rendering was 75 day / 76 night draw calls and the browser reported 60.3 fps at its test viewport.
+- Basic Apartment desktop/mobile browser UI harness: **35/35 passed**.
+- Pages artifact tests: **8/8 passed**; the guarded TEST static artifact preflight passed with 672 files. This is a local artifact check only; nothing was published.
+- The iMap catalog drift test verifies the Stock Exchange app row while keeping the `stocks` building locked and all destinations disabled. Stock Exchange database tests are included in the combined suite.
+
+These checks do not establish Production schema equivalence, authenticated Production behavior, or 1,000-player capacity. Those require separate Production authorization and controlled follow-up. Production, Edge Functions, and GitHub Pages were not accessed or changed.
