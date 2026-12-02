@@ -7951,7 +7951,25 @@ button {
 .asset-map-hotspot:hover .asset-map-layer,
 .asset-map-hotspot:focus-visible .asset-map-layer { transform: scale(1.035); }
 
-.asset-map-hotspot--vehicle { left: 56%; top: 37%; width: 33%; height: 23%; z-index: 3; }
+/* Vehicle in the Basic Apartment's resident bay. Position and size come from the apartment render
+   (tools/asset-art/out/stall.json): the car is drawn at the same scale as the building. */
+.asset-map-hotspot--vehicle { left: 35.92%; top: 55.14%; width: 11.09%; height: 8.28%; z-index: 3; }
+.asset-map-hotspot--vehicle::before { content: ''; position: absolute; inset: -45% -35%; }   /* larger tap target than the car */
+.asset-map-hotspot--vehicle .asset-map-layer { object-fit: contain; object-position: center bottom; }
+.asset-map-hotspot.is-owned .asset-map-layer--vehicle { filter: brightness(.92) saturate(1.05) drop-shadow(0 3px 2px rgba(0, 0, 0, .55)) drop-shadow(0 0 10px rgba(241, 187, 87, .45)); }
+.asset-map-hotspot--vehicle:hover .asset-map-layer,
+.asset-map-hotspot--vehicle:focus-visible .asset-map-layer { transform: scale(1.06); transform-origin: center bottom; }
+.asset-map-bay-marker {
+  position: absolute; left: 6%; right: 6%; top: 32%; bottom: -8%;
+  border: 2px dashed rgba(244, 205, 118, .55); border-radius: 6px;
+  transform: skewX(-24deg); background: rgba(244, 205, 118, .06);
+  transition: border-color .25s ease, background .25s ease;
+}
+.asset-map-hotspot--vehicle:hover .asset-map-bay-marker,
+.asset-map-hotspot--vehicle:focus-visible .asset-map-bay-marker { border-color: rgba(244, 205, 118, .9); background: rgba(244, 205, 118, .14); }
+/* The apartment backdrop stays still (the car is anchored to it). */
+.asset-map-hotspot--house:hover .asset-map-layer,
+.asset-map-hotspot--house:focus-visible .asset-map-layer { transform: none; }
 .asset-map-hotspot--laptop { left: 10%; bottom: 5%; width: 27%; height: 25%; z-index: 5; }
 .asset-map-hotspot--diploma { left: 38%; bottom: 5%; width: 24%; height: 31%; z-index: 6; }
 .asset-map-hotspot--handbook { right: 8%; bottom: 7%; width: 27%; height: 22%; z-index: 5; }
@@ -8692,3 +8710,18 @@ button {
   #app-moderator .moderator-subpage-panel { padding: 15px; }
   #app-moderator .moderator-subpage-button { font-size: .67rem; }
 }
+
+/* The public badge carries the classification alone. */
+.profile-reputation { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; font-size: .72rem; font-weight: 700; line-height: 1.3; }
+.profile-reputation .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.reputation-revered { color: #735105; background: #fff1c4; }
+.reputation-honorable { color: #5c3380; background: #f1e9fb; }
+.reputation-respected { color: #185c45; background: #ddf3e9; }
+.reputation-neutral { color: #40546a; background: #eaf0f5; }
+.reputation-questionable { color: #82480f; background: #ffead2; }
+.reputation-disgraced { color: #8c3535; background: #fbe4df; }
+.reputation-notorious { color: #772448; background: #f5dce7; }
+.moderator-reputation-panel { margin-block: .6rem; padding: .8rem; border: 1px solid #c9d4df; border-radius: .75rem; }
+.reputation-owner-form { display: grid; gap: .6rem; padding-block: .6rem; }
+.reputation-owner-form label { display: grid; gap: .3rem; }
+.reputation-owner-form output { white-space: pre-line; overflow-wrap: anywhere; }

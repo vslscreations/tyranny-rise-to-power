@@ -2,10 +2,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 
 const allowedOrigins = new Set([
-  'http://127.0.0.1:5500',
-  'http://localhost:4173',
-  'http://192.168.0.191:4173',
-  'https://vslscreations.github.io',
+  'http://localhost:8787',
+  'http://127.0.0.1:8787',
 ]);
 
 const getCorsHeaders = (origin: string | null): Record<string, string> => {
@@ -196,7 +194,7 @@ serve(async (req) => {
 
     const { data: discussion, error: discussionError } = await adminClient
       .from('moneytree_discussions')
-      .select('id, is_active')
+      .select('id, is_active, imap_exclusive')
       .eq('id', discussionId)
       .maybeSingle();
 
@@ -207,7 +205,7 @@ serve(async (req) => {
       }, origin);
     }
 
-    if (!discussion || !discussion.is_active) {
+    if (!discussion || !discussion.is_active || discussion.imap_exclusive) {
       return jsonResponse(404, {
         error: 'Discussion not found or inactive.',
       }, origin);

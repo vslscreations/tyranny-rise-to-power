@@ -1,0 +1,271 @@
+/* iMap — Phase 1 visual foundation. Scoped to #imap-screen. */
+.imap-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 26;
+  display: none;
+  overflow: hidden;
+  background: #14171c;
+  color: #f5ecd6;
+  font-family: inherit;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.imap-overlay.open { display: block; }
+@media (max-width: 600px) {
+  body:has(#tyranny-test-banner) .imap-overlay { top: 18px; }
+  body:has(.imap-overlay.open) #tyranny-test-banner { font-size: clamp(8px, 2.35vw, 11px) !important; white-space: nowrap; }
+}
+.imap-overlay, .imap-viewport { overscroll-behavior: none; }
+
+.imap-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+.imap-viewport.dragging { cursor: grabbing; }
+.imap-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.imap-svg { display: block; font-family: inherit; }
+
+/* ---------- Lighting ----------
+   --imap-dark: 0 (day) → 1 (night), --imap-warm: sunrise/sunset glow. Set from the game clock. */
+.imap-overlay { --imap-dark: 0; --imap-warm: 0; }
+.imap-svg .layer-lighting, .imap-svg .layer-glow, .imap-svg .layer-labels, .imap-svg .layer-avatars,
+.imap-svg .layer-shadows, .imap-svg .layer-traffic, .imap-svg .layer-ambientNpcs,
+.imap-svg .ambient-npc { pointer-events: none; }
+.imap-svg .ambient-npc-shadow { fill: #000; opacity: .28; }
+.imap-svg .ambient-npc-fallback { stroke-linejoin: round; }
+.imap-svg .night-tint { fill: #081230; opacity: calc(var(--imap-dark) * .44); transition: opacity 1.2s; }
+.imap-svg .warm-tint { fill: #ff8a3d; opacity: calc(var(--imap-warm) * .2); mix-blend-mode: soft-light; transition: opacity 1.2s; }
+.imap-svg .cast { fill: #0b0d12; opacity: calc(.32 * (1 - var(--imap-dark))); }
+.imap-svg .shadow { opacity: calc(.3 * (1 - var(--imap-dark) * .6)); }
+
+/* Glass, windows and storefronts — daytime reflections */
+.imap-svg .w { fill: #6f8aa3; }
+.imap-svg .w.lit { fill: #7e98b0; }
+.imap-svg .gl { fill: #5d8fb8; opacity: .85; }
+.imap-svg .gl.lit { fill: #74a5cc; }
+.imap-svg .shopfront { fill: #8fa9bd; }
+.imap-svg .door { fill: #3a2a20; }
+.imap-svg .skylight { opacity: .85; }
+.imap-svg .hl { fill: #f3f0d6; opacity: .6; }
+.imap-svg .tl { fill: #8a1c1c; }
+.imap-svg .bulb { fill: #f2efe4; }
+.imap-svg .bulbdot { fill: #f3d98a; }
+.imap-svg .lamp-pool, .imap-svg .beam { opacity: 0; transition: opacity 1.2s; }
+.imap-svg .neon { opacity: .5; }
+.imap-svg .neon-text { opacity: .8; }
+.imap-svg .path-glow { transition: opacity 1.2s; }
+.imap-svg .walk-zone { pointer-events: none; }
+.imap-svg .walk-zone-panel { fill: none; stroke: none; }
+.imap-svg .walk-zone.active .walk-zone-panel { fill: #f0c46c; fill-opacity: .16; stroke: #f0c46c; stroke-opacity: .9; stroke-width: 1.8; }
+
+/* Emissive copies (glow layer, above the night tint) */
+.imap-svg .emit { opacity: 0; transition: opacity 1.2s; }
+.imap-svg .wl { fill: #ffd36e; }
+.imap-svg .emit.sidewin .w { fill: #ffc85a; }
+.imap-overlay.lights-on .emit { opacity: var(--imap-dark); }
+.imap-svg .sidewin .w { fill: #5d7389; opacity: .7; }
+
+/* Lights on (dusk and night) */
+.imap-overlay.lights-on .w.lit { fill: #ffcf6b; }
+.imap-overlay.lights-on .gl.lit { fill: #ffe2a0; }
+.imap-overlay.lights-on .shopfront { fill: #ffe0a3; }
+.imap-overlay.lights-on .door { fill: #f0b968; }
+.imap-overlay.lights-on .skylight { fill: #ffe7ad; }
+.imap-overlay.lights-on .bulb { fill: #fff2b8; }
+.imap-overlay.lights-on .bulbdot { fill: #fff3b0; }
+.imap-overlay.lights-on .hl { fill: #fffbe0; opacity: 1; }
+.imap-overlay.lights-on .tl { fill: #ff3b30; }
+.imap-overlay.lights-on .lamp-pool { opacity: calc(var(--imap-dark) * .28); }
+.imap-overlay.lights-on .neon, .imap-overlay.lights-on .neon-text { opacity: 1; }
+.imap-overlay.lights-on .path-glow { opacity: calc(var(--imap-dark) * .1); }
+.imap-overlay.lights-on .walk-zone.active .walk-zone-panel { fill: #f0c46c; fill-opacity: .2; stroke: #ffe0a0; stroke-opacity: .95; }
+.imap-overlay.is-night .beam { opacity: .55; }
+.imap-overlay.is-night .w:not(.lit) { fill: #1d2635; }
+.imap-overlay.is-night .gl:not(.lit) { fill: #1f3350; }
+
+/* Decorative traffic */
+.imap-svg .drive { animation: imap-drive linear infinite; }
+@keyframes imap-drive { from { transform: translateX(0); } to { transform: translateX(var(--dx)); } }
+.imap-svg .beacon { animation: imap-blink 1.6s steps(2) infinite; }
+@keyframes imap-blink { 50% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .imap-svg .drive, .imap-svg .beacon { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .imap-svg .ambient-npc { transition: none; } }
+
+/* Hotspots */
+.imap-svg .hotspot { cursor: pointer; outline: none; }
+.imap-svg .hotspot:focus-visible { stroke: #fff; stroke-width: 4; stroke-dasharray: 10 6; }
+@media (hover: hover) { .imap-svg .hotspot:hover { stroke: #f5c451; stroke-width: 3; } }
+
+/* Avatar */
+.imap-svg .imap-me .me-ring { filter: drop-shadow(0 0 4px rgba(245, 196, 81, .8)); }
+
+/* ---------------- HUD ---------------- */
+.imap-hud-top {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  padding: max(8px, env(safe-area-inset-top)) 8px 10px;
+  background: linear-gradient(180deg, rgba(8, 11, 17, .96) 0%, rgba(8, 11, 17, .82) 75%, rgba(8, 11, 17, 0) 100%);
+  pointer-events: none;
+}
+.imap-hud-top > * { pointer-events: auto; }
+.imap-hud-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; }
+.imap-profile { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.imap-avatar {
+  flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%;
+  background: #2a3140 center / cover no-repeat;
+  border: 2px solid #f5c451;
+}
+.imap-profile-copy { display: grid; min-width: 0; line-height: 1.1; }
+.imap-profile-copy strong { font-size: .72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imap-profile-copy span, .imap-profile-copy small { font-size: .6rem; color: #c9bfa6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imap-profile-copy progress { width: 100%; height: 4px; margin: 2px 0 1px; accent-color: #4fb0ff; }
+.imap-title { display: grid; justify-items: center; line-height: 1; padding: 2px 10px 4px; border: 1px solid rgba(245, 196, 81, .55); border-top: 0; border-radius: 0 0 14px 14px; background: rgba(0, 0, 0, .35); }
+.imap-crown { color: #f5c451; font-size: .7rem; }
+.imap-title b { font-size: .92rem; letter-spacing: .5px; }
+.imap-title small { font-size: .6rem; color: #d9cfb5; }
+.imap-wallet { display: grid; justify-items: end; gap: 2px; font-size: .7rem; }
+.imap-wallet > span { white-space: nowrap; }
+.imap-coin { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 3px; border-radius: 50%; background: #2ea043; color: #fff; font-size: .6rem; }
+.imap-wallet b[aria-hidden] { color: #4fb0ff; font-size: .55rem; }
+
+.imap-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) 26px; gap: 4px; margin-top: 7px; }
+.imap-chip {
+  display: flex; align-items: center; gap: 4px; min-width: 0;
+  padding: 4px 5px; border-radius: 9px;
+  background: rgba(20, 26, 36, .9); border: 1px solid rgba(255, 255, 255, .1);
+}
+.imap-chip i { font-style: normal; font-size: .8rem; }
+.imap-chip span { display: grid; min-width: 0; line-height: 1.1; }
+.imap-chip small { font-size: .5rem; color: #a9b2c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imap-chip b { font-size: .62rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imap-info-btn { border: 1px solid rgba(255, 255, 255, .15); border-radius: 9px; background: rgba(20, 26, 36, .9); color: #fff; font-weight: 800; font-style: italic; font-family: Georgia, serif; }
+
+.imap-zoom { position: absolute; right: 8px; top: max(104px, calc(env(safe-area-inset-top) + 82px)); display: grid; gap: 6px; }
+.imap-zoom button, .imap-side-btn {
+  width: 38px; height: 38px; border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(12, 16, 23, .86); color: #f5ecd6; font-size: 1.1rem;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, .35);
+}
+
+.imap-hud-bottom {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 18px 10px max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(0deg, rgba(8, 11, 17, .9), rgba(8, 11, 17, 0));
+}
+.imap-side-btn { width: 54px; height: 50px; display: grid; place-items: center; font-size: 1rem; line-height: 1; padding: 4px 0; }
+.imap-side-btn small { font-size: .55rem; color: #c9bfa6; }
+.imap-step-btn {
+  display: grid; place-items: center; gap: 1px;
+  min-width: 170px; height: 52px; padding: 0 18px;
+  border-radius: 26px; border: 1px solid #ffd77a;
+  background: linear-gradient(180deg, #f7cd62, #d99a24); color: #2a1a00;
+  font-weight: 800; font-size: 1rem;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .45), 0 0 18px rgba(247, 205, 98, .35);
+}
+.imap-step-btn small { font-size: .58rem; font-weight: 700; opacity: .75; }
+.imap-step-btn:disabled { filter: grayscale(.7); opacity: .6; }
+.imap-overlay button { cursor: pointer; font-family: inherit; }
+.imap-overlay button:focus-visible { outline: 3px solid #72b3d4; outline-offset: 2px; }
+
+/* Bottom sheet */
+.imap-sheet {
+  position: absolute; left: 8px; right: 8px; bottom: 8px;
+  max-height: 62%; overflow: auto;
+  padding: 16px 16px 14px;
+  border-radius: 20px; border: 1px solid rgba(245, 196, 81, .45);
+  background: rgba(13, 17, 25, .97);
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, .5);
+  transform: translateY(115%); visibility: hidden;
+  transition: transform .22s ease, visibility 0s linear .22s;
+}
+.imap-sheet.open { transform: translateY(0); visibility: visible; transition: transform .22s ease; }
+.imap-sheet h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.imap-sheet p { margin: 0; font-size: .8rem; color: #c9c3b4; }
+.imap-sheet-close { position: absolute; top: 8px; right: 10px; border: 0; background: none; color: #c9c3b4; font-size: 1.5rem; line-height: 1; }
+.imap-loc-head { display: flex; gap: 10px; align-items: center; padding-right: 22px; }
+.imap-loc-icon { flex: 0 0 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; border: 2px solid #f0b54a; font-weight: 800; font-size: 1.1rem; }
+.imap-loc-facts { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; }
+.imap-loc-facts li { display: flex; justify-content: space-between; font-size: .78rem; padding: 7px 10px; border-radius: 10px; background: rgba(255, 255, 255, .05); }
+.imap-loc-facts span { color: #a9b2c0; }
+.imap-building-room { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .12); }
+.imap-building-room h4 { margin: 8px 0 5px; font-size: .82rem; }
+.imap-room-occupants, .imap-chat-messages { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 5px; }
+.imap-room-occupants li, .imap-chat-messages li { padding: 7px 9px; border-radius: 6px; background: rgba(255, 255, 255, .05); font-size: .78rem; }
+.imap-chat-messages p { margin: 3px 0 !important; color: #f5ecd6 !important; overflow-wrap: anywhere; }
+.imap-chat-messages details { margin-top: 5px; color: #b7c1cc; font-size: .7rem; }
+.imap-chat-messages details input { width: 100%; margin: 5px 0; padding: 7px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 5px; background: #10151c; color: #fff; }
+.imap-chat-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; margin-top: 8px; }
+.imap-chat-compose input { min-width: 0; height: 38px; padding: 0 9px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 6px; background: #10151c; color: #fff; }
+.imap-chat-compose button, .imap-secondary { min-height: 36px; padding: 5px 10px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 6px; background: #263a45; color: #fff; font-weight: 700; }
+.imap-enter-building { margin: 4px 0 0; }
+.imap-note { margin: 8px 0 !important; }
+.imap-primary { width: 100%; height: 44px; border-radius: 12px; border: 0; background: linear-gradient(180deg, #f7cd62, #d99a24); color: #2a1a00; font-weight: 800; font-size: .9rem; }
+.imap-primary:disabled { background: #3a404b; color: #a9b2c0; }
+.imap-soon { text-align: center; padding: 8px 0 6px; }
+.imap-soon-icon { font-size: 2rem; }
+.imap-soon-tag { color: #f5d36b !important; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; margin: 2px 0 8px !important; }
+.imap-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.imap-seg button { height: 32px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .15); background: rgba(255, 255, 255, .05); color: #f5ecd6; font-size: .75rem; }
+.imap-seg button.on { background: #f5c451; color: #2a1a00; font-weight: 800; }
+
+.imap-toast {
+  position: absolute; left: 50%; bottom: 92px; transform: translate(-50%, 10px);
+  max-width: 86%; padding: 8px 14px; border-radius: 14px;
+  background: rgba(13, 17, 25, .95); border: 1px solid rgba(245, 196, 81, .5);
+  font-size: .75rem; text-align: center; opacity: 0; pointer-events: none;
+  transition: opacity .2s, transform .2s;
+}
+.imap-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  .imap-sheet, .imap-toast, .imap-svg .night-tint, .imap-svg .lamp-glow { transition: none; }
+}
+
+/* Phase 2E — shared "Return to iMap" button (created by app.js, rules in imap/imap-return.js).
+   Sits directly above the phone's floating Home button, in the same column, so it never covers
+   app content any more than Home already does. */
+.imap-return-btn {
+  position: absolute;
+  right: 18px;
+  top: calc(52% - 27px - 64px);
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 1px;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border: 1px solid rgba(232, 196, 120, 0.5);
+  border-radius: 50%;
+  background: rgba(14, 19, 23, 0.72);
+  color: #f5e7c2;
+  font: inherit;
+  font-size: 1.15rem;
+  line-height: 1;
+  box-shadow: 0 14px 18px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.imap-return-btn small { font-size: 9px; font-weight: 700; letter-spacing: .06em; }
+.imap-return-btn:focus-visible { outline: 2px solid #e8c478; outline-offset: 2px; }
+.imap-return-btn[hidden] { display: none; }
+@media (max-height: 560px) { .imap-return-btn { top: calc(52% - 27px - 58px); width: 48px; height: 48px; } }
+
+/* Explicit external-link choice after fresh server allowlist resolution. */
+.imap-external-prompt { max-width: min(420px, 90vw); color: #eff5fc; background: #142131; border: 1px solid #bfa46d; border-radius: 16px; padding: 22px; font: 15px/1.5 system-ui; z-index: 2147483646; }
+.imap-external-prompt::backdrop { background: #030710bb; }
+.imap-external-prompt a, .imap-external-prompt button { display: block; text-align: center; padding: 12px; margin-top: 10px; border-radius: 8px; border: 0; color: #15202d; background: #efc46b; cursor: pointer; text-decoration: none; font: inherit; }
+.imap-external-prompt button { background: #273b50; color: white; width: 100%; }
+
+/* ---- 3D city renderer (default on compatible devices; the 2D SVG map stays as the fallback) ---- */
+.imap-3d { position: absolute; inset: 0; z-index: 0; }
+.imap-overlay.imap-3d-mode .imap-stage { display: none; }
+.imap-overlay.imap-3d-mode .imap-viewport { touch-action: none; cursor: grab; }
+.imap-overlay .imap-3d .tcr-labels { font-family: inherit; }

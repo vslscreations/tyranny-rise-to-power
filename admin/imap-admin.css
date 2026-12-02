@@ -1,0 +1,75 @@
+/* iMap Control Center (owner only). Matches the iMap palette in imap/imap.css. */
+.imap-admin-entry {
+  position: absolute; left: 10px; top: 58px; z-index: 5;
+  width: 38px; height: 38px; border-radius: 12px;
+  border: 1px solid rgba(245, 196, 81, .55); background: rgba(12, 16, 23, .9); color: #f7cd62;
+  font-size: 1.1rem; box-shadow: 0 6px 14px rgba(0, 0, 0, .35);
+}
+.imap-admin {
+  position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column;
+  background: #14171c; color: #f5ecd6; font-family: inherit; overflow: hidden;
+}
+.imap-admin-head {
+  display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px;
+  border-bottom: 1px solid rgba(245, 196, 81, .35);
+}
+.imap-admin-head h2 { margin: 0; font-size: 1.05rem; flex: 1; }
+.imap-admin-badge { font-size: .65rem; padding: 2px 8px; border-radius: 10px; background: #d99a24; color: #2a1a00; font-weight: 800; }
+.imap-admin-close { border: 0; background: none; color: #c9c3b4; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.imap-admin-body { flex: 1; display: flex; min-height: 0; }
+.imap-admin-nav { width: 132px; flex: none; overflow-y: auto; padding: 8px 6px; border-right: 1px solid rgba(255, 255, 255, .08); }
+.imap-admin-tab {
+  display: block; width: 100%; text-align: left; margin-bottom: 4px; padding: 8px 9px; border-radius: 10px;
+  border: 1px solid transparent; background: none; color: #f5ecd6; font: inherit; font-size: .78rem; cursor: pointer;
+}
+.imap-admin-tab small { display: block; font-size: .58rem; color: #8f97a5; }
+.imap-admin-tab.active { border-color: rgba(245, 196, 81, .55); background: rgba(245, 196, 81, .1); }
+.imap-admin-tab.unavailable { color: #8f97a5; }
+.imap-admin-main { flex: 1; overflow-y: auto; padding: 14px 16px 24px; -webkit-user-select: text; user-select: text; }
+.imap-admin-main h3 { margin: 0 0 6px; font-size: 1rem; }
+.imap-admin-note, .imap-admin-unavailable p { font-size: .76rem; color: #c9c3b4; }
+.imap-admin-stats { display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; font-size: .82rem; }
+.imap-admin-stats dd { margin: 0; font-weight: 800; text-align: right; }
+.imap-admin-msg { min-height: 1.1em; font-size: .76rem; color: #9fe0a7; }
+.imap-admin-msg[data-error="1"], .imap-admin-error { color: #ff9b8a; }
+.imap-admin-ads, .imap-admin-audit { list-style: none; margin: 8px 0; padding: 0; }
+.imap-admin-ad, .imap-admin-audit li {
+  margin-bottom: 8px; padding: 10px; border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .03); font-size: .78rem;
+}
+.imap-admin-ad-head { display: flex; justify-content: space-between; gap: 8px; }
+.imap-admin-ad-body, .imap-admin-ad-time, .imap-admin-audit-reason { color: #c9c3b4; margin-top: 3px; }
+.imap-admin-status { font-size: .65rem; padding: 1px 7px; border-radius: 9px; background: #3b3f46; }
+.imap-admin-status.live { background: #2f7a45; }
+.imap-admin-status.scheduled { background: #2f5bd3; }
+.imap-admin-ad-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.imap-admin-btn {
+  padding: 6px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(12, 16, 23, .86); color: #f5ecd6; font: inherit; font-size: .74rem; cursor: pointer;
+}
+.imap-admin-btn.primary { border-color: #ffd77a; background: linear-gradient(180deg, #f7cd62, #d99a24); color: #2a1a00; font-weight: 800; }
+.imap-admin-btn:disabled { opacity: .4; cursor: default; }
+.imap-admin-form { display: grid; gap: 4px; margin-top: 8px; font-size: .76rem; }
+.imap-admin-form input, .imap-admin-form select, .imap-admin-main input[name="list-reason"] {
+  width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, .18); background: #0d1119; color: #f5ecd6; font: inherit;
+}
+.imap-admin-building-settings { margin: 10px 0; padding: 8px 10px 10px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 6px; }
+.imap-admin-building-settings legend { padding: 0 5px; color: #c9c3b4; font-size: .76rem; }
+.imap-admin-toggle { display: flex; align-items: center; gap: 9px; min-height: 38px; font-size: .82rem; }
+.imap-admin-toggle input { width: 18px; height: 18px; margin: 0; accent-color: #e3b94f; }
+.imap-admin-field { display: grid; gap: 4px; margin: 8px 0; font-size: .76rem; }
+.imap-admin-field input { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, .18); background: #0d1119; color: #f5ecd6; font: inherit; }
+.imap-admin-rule-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 2px 12px; margin: 10px 0; padding: 8px 10px 10px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 6px; }
+.imap-admin-rule-set legend { grid-column: 1 / -1; padding: 0 5px; color: #c9c3b4; font-size: .76rem; }
+.imap-admin-rule-set .imap-admin-field { align-content: start; }
+.imap-admin-rule-set .imap-admin-field input[type="checkbox"] { width: 18px; height: 18px; padding: 0; accent-color: #e3b94f; }
+.imap-admin-preview-box { margin: 6px 0; }
+.imap-admin-preview { width: 216px; max-width: 100%; border-radius: 6px; border: 4px solid #1a1d22; }
+.imap-admin-audit pre { white-space: pre-wrap; font-size: .66rem; color: #c9c3b4; }
+.imap-admin button:focus-visible { outline: 3px solid #72b3d4; outline-offset: 2px; }
+@media (max-width: 420px) {
+  .imap-admin-body { flex-direction: column; }
+  .imap-admin-nav { width: auto; display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+  .imap-admin-tab { flex: none; width: auto; margin: 0 4px 0 0; }
+}

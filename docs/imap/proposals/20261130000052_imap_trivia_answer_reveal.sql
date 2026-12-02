@@ -1,0 +1,2 @@
+-- Moved: approved and applied to TEST as supabase/migrations/20261130000052_imap_trivia_answer_reveal.sql (2026-11-25).
+-- This proposal copy is intentionally empty so there is only one source of truth.

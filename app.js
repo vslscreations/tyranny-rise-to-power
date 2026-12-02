@@ -190,6 +190,12 @@ const profileState = {
 };
 
 const appCatalog = {
+  imap: {
+    name: 'iMap',
+    icon: './images/icons/imap.svg',
+    color: '#f5c451',
+    unread: 0,
+  },
   social: {
     name: 'FakeBook',
     icon: './images/icons/socialmedia.webp',
@@ -905,8 +911,12 @@ function getAvatarBackgroundCss(value) {
   return AVATAR_BACKGROUNDS[getAvatarBackgroundKey(value)].css;
 }
 
+function versionAssetUrl(value) {
+  return typeof window.TyrannyVersionedAssetUrl === 'function' ? window.TyrannyVersionedAssetUrl(value) : value;
+}
+
 function getAvatarStyle(avatarUrl, backgroundKey) {
-  return `background-image: url('${getSafeAvatarUrl(avatarUrl)}'), ${getAvatarBackgroundCss(backgroundKey)};`;
+  return `background-image: url('${versionAssetUrl(getSafeAvatarUrl(avatarUrl))}'), ${getAvatarBackgroundCss(backgroundKey)};`;
 }
 
 function formatCurrency(value) {
@@ -1890,6 +1900,16 @@ function closeSocialProfileView() {
   }
 }
 
+function reputationBadge(classification) {
+  const classes = ['Revered', 'Honorable', 'Respected', 'Neutral', 'Questionable', 'Disgraced', 'Notorious'];
+  if (!classes.includes(classification)) return '';
+  return `<span class="profile-reputation reputation-${classification.toLowerCase()}">
+    <span class="sr-only">Reputation </span><svg viewBox="0 0 20 20" aria-hidden="true" width="14" height="14">
+      <path d="M10 2 16 4.5v5c0 3.6-2.6 6.4-6 8.2-3.4-1.8-6-4.6-6-8.2v-5Z" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <path d="m10 6 1.1 2.2 2.4.4-1.8 1.7.4 2.4-2.1-1.1-2.1 1.1.4-2.4-1.8-1.7 2.4-.4Z" fill="currentColor"/>
+    </svg>${classification}</span>`;
+}
+
 async function loadSocialProfileView(targetCitizenId, moneytreeAuthorButton = null) {
   if (authState.initializing || !authState.ready) {
     return;
@@ -1944,9 +1964,11 @@ async function loadSocialProfileView(targetCitizenId, moneytreeAuthorButton = nu
       throw new Error('You must be signed in to view this citizen profile.');
     }
 
-    const [profileResult, avatarStyleResult] = await Promise.all([
+    const [profileResult, avatarStyleResult, reputation] = await Promise.all([
       supabase.rpc('get_citizen_social_profile', { p_citizen_id: normalizedCitizenId }),
       supabase.rpc('get_public_avatar_style', { p_citizen_id: normalizedCitizenId }),
+      supabase.rpc('get_citizen_reputation_class', { p_citizen_id: normalizedCitizenId })
+        .then(result => result.error ? null : result.data, () => null),
     ]);
     const { data, error } = profileResult;
 
@@ -1987,6 +2009,7 @@ async function loadSocialProfileView(targetCitizenId, moneytreeAuthorButton = nu
       error: null,
       data: {
         ...profileRow,
+        reputation_class: reputation,
         avatar_background: Array.isArray(avatarStyleResult.data)
           ? avatarStyleResult.data[0]?.avatar_background
           : avatarStyleResult.data?.avatar_background,
@@ -3252,6 +3275,7 @@ function renderSocialApp() {
           <div class="profile-main-header">
             <div class="profile-name-row">
               <h2>${escapeHtml(profileDisplayName)}</h2>
+              ${reputationBadge(profileView.data?.reputation_class)}
               ${profileView.data?.current_user_following ? '<span class="profile-following-pill">Following</span>' : ''}
             </div>
             <div class="profile-handle">${escapeHtml(profileDisplayHandle)}</div>
@@ -3529,7 +3553,7 @@ function renderSocialApp() {
     <div class="social-shell">
       <header class="social-header social-brand-header">
         <div class="social-brand-lockup">
-          <img class="social-brand-mark" src="./images/icons/socialmedia.webp" alt="FakeBook logo" />
+          <img class="social-brand-mark" src="${versionAssetUrl('./images/icons/socialmedia.webp')}" alt="FakeBook logo" />
           <h3>FakeBook</h3>
         </div>
       </header>
@@ -5060,7 +5084,7 @@ function renderAppGrid() {
       const badge = app.unread > 0 ? `<span class="badge">${app.unread}</span>` : '';
       const lockedClass = app.locked ? 'locked' : '';
       const iconMarkup = app.icon.startsWith('.')
-        ? `<span class="icon-graphic app-icon-image" style="background-image: url('${app.icon}'); background-size: cover; background-position: center; background-repeat: no-repeat; border-color: rgba(255,255,255,0.08);"></span>`
+        ? `<span class="icon-graphic app-icon-image" style="background-image: url('${versionAssetUrl(app.icon)}'); background-size: cover; background-position: center; background-repeat: no-repeat; border-color: rgba(255,255,255,0.08);"></span>`
         : `<span class="icon-graphic" style="background: linear-gradient(135deg, rgba(255,255,255,0.18), ${app.color}55); color: ${app.color};">${app.icon}</span>`;
 
       return `
@@ -5089,6 +5113,90 @@ function renderAppGrid() {
       openApp(appId, 'normal');
     });
   });
+}
+
+function bindCitizenReputationTools(host, citizenId) {
+  const rules = host.querySelector('[data-reputation-rules]');
+  const form = rules.querySelector('form');
+  const save = form.querySelector('button');
+  const status = form.querySelector('output');
+  const pointsByRule = new Map();
+  form.elements.rule.addEventListener('change', () => {
+    form.elements.points.value = pointsByRule.get(form.elements.rule.value) ?? '';
+    status.textContent = '';
+  });
+  let loadingRules = false;
+  rules.addEventListener('toggle', async () => {
+    if (!rules.open || !save.disabled || form.dataset.saving || loadingRules) return;
+    loadingRules = true;
+    status.textContent = 'Loading rule…';
+    try {
+      const { data, error } = await getAuthClient().rpc('owner_get_reputation_rules');
+      if (error) throw error;
+      for (const rule of data) pointsByRule.set(rule.event_type, rule.points);
+      if (!pointsByRule.has(form.elements.rule.value)) throw new Error('Rule unavailable.');
+      form.elements.points.value = pointsByRule.get(form.elements.rule.value) ?? '';
+      save.disabled = false;
+      status.textContent = '';
+    } catch {
+      status.textContent = 'Rule unavailable. Reopen to retry.';
+    } finally {
+      loadingRules = false;
+    }
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (save.disabled) return;
+    const type = form.elements.rule.value;
+    const value = form.elements.points.value;
+    if (value !== '' && Number(value) === 0) {
+      status.textContent = 'Leave points empty to disable this rule.';
+      return;
+    }
+    save.disabled = true;
+    form.dataset.saving = 'true';
+    try {
+      const { error } = await getAuthClient().rpc('owner_set_reputation_rule', {
+        p_type: type, p_points: value === '' ? null : Number(value),
+        p_reason: form.elements.reason.value.trim(),
+      });
+      if (error) throw error;
+      pointsByRule.set(type, value === '' ? null : Number(value));
+      form.elements.reason.value = '';
+      status.textContent = 'Rule saved. Gameplay adjustments are inactive in Phase 1.';
+    } catch { status.textContent = 'Could not confirm the rule change. Reopen Citizen management to check.'; }
+    finally { delete form.dataset.saving; save.disabled = false; }
+  });
+
+  const audit = host.querySelector('[data-reputation-inspect]');
+  if (!audit) return;
+  const older = audit.querySelector('[data-older-events]');
+  let cursor = null;
+  async function inspect(before) {
+    const reason = audit.elements.reason.value.trim();
+    if (!reason || !audit.reportValidity() || audit.dataset.busy) return;
+    audit.dataset.busy = 'true';
+    older.hidden = true;
+    const output = audit.querySelector('output');
+    output.textContent = 'Loading history…';
+    try {
+      const { data, error } = await getAuthClient().rpc('owner_inspect_citizen_reputation', {
+        p_citizen_id: citizenId, p_reason: reason, p_before: before,
+      });
+      if (error) throw error;
+      const rows = data.events.map(row => {
+        const date = new Date(row.applied_at).toLocaleString();
+        return `${date} · ${row.event_type} · ${row.score_before} → ${row.score_after} · ${row.source_id}`;
+      });
+      output.textContent = [`${data.classification} · ${data.score}/100`, ...rows,
+        ...(rows.length ? [] : ['No adjustments on this page.'])].join('\n');
+      cursor = data.events.at(-1)?.id;
+      older.hidden = data.events.length < 50;
+    } catch { output.textContent = 'Could not load reputation history.'; }
+    finally { delete audit.dataset.busy; }
+  }
+  audit.addEventListener('submit', event => { event.preventDefault(); void inspect(null); });
+  older.addEventListener('click', () => void inspect(cursor));
 }
 
 function isModeratorDevOverrideEnabled() {
@@ -5386,11 +5494,14 @@ async function handleProfileEditSubmit(event) {
 }
 
 const FRONTEND_PRODUCT_CONFIG = Object.freeze({
+  // Basic Apartment (internal key stays 'basic_home' so existing ownership, prices and requirements carry over).
+  // Artwork is rendered from the iMap apartment building: tools/asset-art/render-basic-apartment.mjs.
   basic_home: {
     productKey: 'basic_home',
-    name: 'Basic Home',
-    description: 'Your first house. It ensures you and your family have a place to sleep. A necessary responsibility for a man of power.',
-    image: './assets/asset-map/house-background.webp',
+    name: 'Basic Apartment',
+    description: 'Your first apartment: a modest unit in the red-brick Apartment Building, with a reserved resident parking space out front. A place to sleep — and a starting point for a man of power.',
+    image: './assets/asset-map/apartment-background.webp',
+    storeImage: './assets/asset-map/apartment-store.webp',
     layer: 'house',
     backendProductKey: 'basic_home',
   },
@@ -5454,6 +5565,14 @@ function getAssetMapStoreProductKey(productKey) {
   return FRONTEND_PRODUCT_CONFIG[productKey]?.backendProductKey || productKey;
 }
 
+// Item names stored with past purchases and inventory rows are snapshots; show renamed products by
+// their current player-facing name (the stored records are not changed).
+const RENAMED_ITEM_NAMES = Object.freeze({ 'basic home': 'Basic Apartment' });
+function displayItemName(name) {
+  const value = String(name ?? '').trim();
+  return RENAMED_ITEM_NAMES[value.toLowerCase()] || value;
+}
+
 function getStoreProductDisplayMeta(product) {
   const productKey = product?.product_key || null;
   const config = FRONTEND_PRODUCT_CONFIG[productKey] || null;
@@ -5462,7 +5581,7 @@ function getStoreProductDisplayMeta(product) {
     return {
       name: config.name,
       description: config.description,
-      image: config.image,
+      image: config.storeImage || config.image,
       backendProductKey: config.backendProductKey || productKey,
     };
   }
@@ -5557,14 +5676,23 @@ function renderAssetMapPageMarkup() {
     if (item.layer === 'house') {
       return `
         <button type="button" class="asset-map-hotspot asset-map-hotspot--house ${owned ? 'is-owned' : 'is-unowned'}" data-asset-map-key="${item.productKey}" aria-label="${escapeHtml(item.name)}, ${escapeHtml(status.label)}">
-          <img class="asset-map-layer asset-map-layer--house" src="${item.image}" alt="" />
+          <img class="asset-map-layer asset-map-layer--house" src="${versionAssetUrl(item.image)}" alt="" />
+        </button>
+      `;
+    }
+
+    if (item.layer === 'vehicle') {
+      // The vehicle parks in the apartment's resident bay; without one the bay stays empty (still tappable).
+      return `
+        <button type="button" class="asset-map-hotspot asset-map-hotspot--vehicle ${owned ? 'is-owned' : 'is-unowned is-empty-bay'}" data-asset-map-key="${item.productKey}" aria-label="${escapeHtml(owned ? item.name : 'Resident parking space (empty)')}, ${escapeHtml(status.label)}">
+          ${owned ? `<img class="asset-map-layer asset-map-layer--vehicle" src="${versionAssetUrl(item.image)}" alt="" />` : '<span class="asset-map-bay-marker" aria-hidden="true"></span>'}
         </button>
       `;
     }
 
     return `
       <button type="button" class="asset-map-hotspot asset-map-hotspot--${item.layer} ${owned ? 'is-owned' : 'is-unowned'}" data-asset-map-key="${item.productKey}" aria-label="${escapeHtml(item.name)}, ${escapeHtml(status.label)}">
-        <img class="asset-map-layer asset-map-layer--${item.layer}" src="${item.image}" alt="" />
+        <img class="asset-map-layer asset-map-layer--${item.layer}" src="${versionAssetUrl(item.image)}" alt="" />
       </button>
     `;
   }).join('');
@@ -5833,7 +5961,7 @@ function getStoreReceiptRows(receipt) {
   }
 
   return [
-    { label: 'Item', value: receipt.item_name || receipt.item || 'Unknown item' },
+    { label: 'Item', value: displayItemName(receipt.item_name || receipt.item) || 'Unknown item' },
     { label: 'Quantity', value: Number(receipt.quantity ?? 1) },
     { label: 'Original price', value: receipt.original_item_price != null ? formatCurrency(Number(receipt.original_item_price)) : '—' },
     { label: 'Tax rate', value: receipt.sales_tax_rate != null ? `${Number(receipt.sales_tax_rate * 100).toFixed(2)}%` : '—' },
@@ -5886,7 +6014,7 @@ function renderStorePurchaseHistory() {
     return `
       <div class="store-history-item">
         <div>
-          <strong>${escapeHtml(purchase.item_name || 'Item')}</strong>
+          <strong>${escapeHtml(displayItemName(purchase.item_name) || 'Item')}</strong>
           <small>${escapeHtml(status)} • ${escapeHtml(purchase.quantity ?? 1)} item${Number(purchase.quantity ?? 1) === 1 ? '' : 's'}</small>
         </div>
         <div class="store-history-total">${escapeHtml(total)}</div>
@@ -5956,7 +6084,7 @@ function renderStoreDetailModal(product) {
     <div class="store-modal-backdrop" data-store-modal-backdrop="true">
       <div class="store-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(displayMeta.name)} details">
         <button type="button" class="store-modal-close" data-store-modal-close aria-label="Close product details">×</button>
-          <div class="store-modal-art" aria-hidden="true">${displayMeta.image ? `<img src="${displayMeta.image}" alt="${escapeHtml(displayMeta.name)}" />` : escapeHtml((displayMeta.name || 'ST').slice(0, 2).toUpperCase())}</div>
+          <div class="store-modal-art" aria-hidden="true">${displayMeta.image ? `<img src="${versionAssetUrl(displayMeta.image)}" alt="${escapeHtml(displayMeta.name)}" />` : escapeHtml((displayMeta.name || 'ST').slice(0, 2).toUpperCase())}</div>
         <div class="store-modal-header">
           <span class="store-product-pill ${productStatus.tone}">${escapeHtml(productStatus.label)}</span>
           <h4>${escapeHtml(displayMeta.name)}</h4>
@@ -6049,7 +6177,7 @@ function renderStoreApp() {
       const status = getStoreProductStatus(product);
       const requirementText = getStoreRequirementLabel(product);
       const priceText = isStorePriceTbd(product) ? 'Price TBD' : formatCurrency(Number(product.price));
-      const artImage = displayMeta.image ? `<img src="${displayMeta.image}" alt="${escapeHtml(displayMeta.name)}" />` : `<span>${escapeHtml((displayMeta.name || 'ST').split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('').slice(0, 2) || 'ST')}</span>`;
+      const artImage = displayMeta.image ? `<img src="${versionAssetUrl(displayMeta.image)}" alt="${escapeHtml(displayMeta.name)}" />` : `<span>${escapeHtml((displayMeta.name || 'ST').split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('').slice(0, 2) || 'ST')}</span>`;
 
       return `
         <article class="store-product" data-store-product-id="${escapeHtml(product.id)}">
@@ -6986,7 +7114,7 @@ function renderLucky7App() {
         <div class="lucky7-slot-reel">
           <div class="lucky7-slot-window">
             <div class="lucky7-slot-track is-stopped">
-              <div class="lucky7-slot-symbol is-final"><img src="${lucky7SlotAssetMap[0]}" alt="Slot result unavailable" /></div>
+              <div class="lucky7-slot-symbol is-final"><img src="${versionAssetUrl(lucky7SlotAssetMap[0])}" alt="Slot result unavailable" /></div>
             </div>
           </div>
         </div>
@@ -6998,9 +7126,9 @@ function renderLucky7App() {
     const reelTrack = lucky7State.slotsAnimating
       ? [...slotSymbolCycle, ...slotSymbolCycle].map((symbolValue) => {
           const assetPath = getLucky7SlotAsset(symbolValue);
-          return `<div class="lucky7-slot-symbol"><img src="${assetPath}" alt="Lucky 7 slot symbol" /></div>`;
+          return `<div class="lucky7-slot-symbol"><img src="${versionAssetUrl(assetPath)}" alt="Lucky 7 slot symbol" /></div>`;
         }).join('')
-      : `<div class="lucky7-slot-symbol is-final"><img src="${finalAsset}" alt="Lucky 7 final symbol" /></div>`;
+      : `<div class="lucky7-slot-symbol is-final"><img src="${versionAssetUrl(finalAsset)}" alt="Lucky 7 final symbol" /></div>`;
 
     return `
       <div class="lucky7-slot-reel">
@@ -7146,7 +7274,7 @@ function renderLucky7App() {
       const safeCard = reveal && card ? card : { suit: 'back', rank: 'back' };
       const imageSrc = reveal && card ? getBaccaratCardAsset(card) : baccaratBackAsset;
       const alt = reveal && card ? `${card.rank || ''} of ${card.suit || ''}` : 'Hidden baccarat card';
-      return `<img class="lucky7-baccarat-card ${reveal && card ? 'revealed' : 'hidden'}" src="${imageSrc}" alt="${escapeHtml(alt)}" style="animation-delay:${index * 90}ms;" />`;
+      return `<img class="lucky7-baccarat-card ${reveal && card ? 'revealed' : 'hidden'}" src="${versionAssetUrl(imageSrc)}" alt="${escapeHtml(alt)}" style="animation-delay:${index * 90}ms;" />`;
     }).join('');
   };
 
@@ -7704,7 +7832,7 @@ function buildCareerPathTreeData(privateRecord = {}, inventoryItems = []) {
   const education = String(privateRecord.education || '').trim();
   const profession = String(privateRecord.profession || '').trim();
   const inventoryNames = inventoryItems
-    .map((item) => String(item?.item_name || item?.name || item?.product_name || '').trim())
+    .map((item) => displayItemName(item?.item_name || item?.name || item?.product_name || ''))
     .filter(Boolean)
     .map((name) => name.toLowerCase());
 
@@ -8062,7 +8190,7 @@ function renderAppContent(appId, mode = 'normal') {
           const selected = option.url === avatarChoiceUrl ? 'selected' : '';
           return `
             <button type="button" class="avatar-option ${selected}" data-avatar-url="${option.url}">
-              <img src="${option.image}" alt="${option.label}" style="background-image: ${getAvatarBackgroundCss(avatarBackground)}" />
+              <img src="${versionAssetUrl(option.image)}" alt="${option.label}" style="background-image: ${getAvatarBackgroundCss(avatarBackground)}" />
               <span>${option.label}</span>
             </button>
           `;
@@ -9308,7 +9436,7 @@ function renderAppContent(appId, mode = 'normal') {
         <div class="moneytree-reference-shell">
           <header class="moneytree-app-header">
             <div class="moneytree-brand-lockup">
-              <img class="moneytree-brand-mark" src="./images/icons/moneytree.webp" alt="MoneyTree logo" />
+              <img class="moneytree-brand-mark" src="${versionAssetUrl('./images/icons/moneytree.webp')}" alt="MoneyTree logo" />
               <div class="moneytree-brand-title">MoneyTree</div>
             </div>
             <div class="moneytree-header-actions">
@@ -9640,7 +9768,7 @@ function renderAppContent(appId, mode = 'normal') {
         <div class="moneytree-reference-shell moneytree-loading-shell">
           <header class="moneytree-app-header">
             <div class="moneytree-brand-lockup">
-              <img class="moneytree-brand-mark" src="./images/icons/moneytree.webp" alt="MoneyTree logo" />
+              <img class="moneytree-brand-mark" src="${versionAssetUrl('./images/icons/moneytree.webp')}" alt="MoneyTree logo" />
               <div class="moneytree-brand-title">MoneyTree</div>
             </div>
             <div class="moneytree-header-actions">
@@ -10298,7 +10426,7 @@ function renderAppContent(appId, mode = 'normal') {
             throw new Error('The editor is unavailable.');
           }
 
-          const imageHtml = `<img src="${uploadedPath}" alt="Newsroom inline image" />`;
+          const imageHtml = `<img src="${versionAssetUrl(uploadedPath)}" alt="Newsroom inline image" />`;
           const start = textarea.selectionStart;
           const end = textarea.selectionEnd;
           const currentValue = textarea.value;
@@ -10859,6 +10987,16 @@ function renderAppContent(appId, mode = 'normal') {
       }
       const selected = state.rows.find((row) => row.citizen_id === state.selectedId);
       citizensState.innerHTML = `
+        <details class="moderator-reputation-panel" data-reputation-rules>
+          <summary>Reputation rules</summary>
+          <form class="reputation-owner-form">
+            <p>Gameplay adjustments are inactive in Phase 1. Leave the points field empty to disable a rule.</p>
+            <label>Public event<select name="rule"><option value="news_article_published">News article published</option><option value="public_answer_approved">Public MoneyTree answer approved</option></select></label>
+            <label>Points per event<input name="points" type="number" min="-100" max="100" step="1" placeholder="Disabled"></label>
+            <label>Reason for change<input name="reason" required maxlength="500"></label>
+            <button class="secondary-button" disabled>Save rule</button><output aria-live="polite"></output>
+          </form>
+        </details>
         <div class="moderator-citizen-search">
           <input id="moderator-directory-search" type="search" class="moneytree-review-reason" placeholder="Search name, handle, or ID" value="${escapeHtml(state.query)}" maxlength="100" aria-label="Search citizens">
           <button type="button" class="secondary-button" data-action="directory-search">Search</button>
@@ -10875,6 +11013,14 @@ function renderAppContent(appId, mode = 'normal') {
               <div><span>Registered</span><strong>${selected.registration_date ? escapeHtml(new Date(selected.registration_date).toLocaleDateString()) : 'Unavailable'}</strong></div>
             </div>
             <button type="button" class="moneytree-review-button approve" data-action="directory-adjust-balance">Adjust balance</button>
+            <details class="moderator-reputation-panel">
+              <summary>Inspect private reputation history</summary>
+              <form class="reputation-owner-form" data-reputation-inspect>
+                <label>Reason for inspection<input name="reason" required maxlength="500"></label>
+                <button class="secondary-button">View history</button><output aria-live="polite"></output>
+                <button class="secondary-button" type="button" data-older-events hidden>Older adjustments</button>
+              </form>
+            </details>
             <details class="moderator-delete-panel">
               <summary>Permanently delete account</summary>
               <p>This removes the login and personal game records. Shared content and permanent Store history can block deletion. Owner accounts are protected.</p>
@@ -10898,6 +11044,7 @@ function renderAppContent(appId, mode = 'normal') {
           </div>
         `}
       `;
+      bindCitizenReputationTools(citizensState, selected?.citizen_id);
       const search = citizensState.querySelector('#moderator-directory-search');
       search?.addEventListener('input', () => { state.query = search.value; });
       search?.addEventListener('keydown', (event) => {
@@ -12292,8 +12439,17 @@ function openCreatorNotificationTarget(item) {
   openApp('moderator');
 }
 
-function openApp(appId, mode = 'normal') {
+function openApp(appId, mode = 'normal', options = {}) {
   if (appId !== 'stockmarket') window.TyrannyStockMarket?.close();
+  if (appId === 'imap') {
+    imapReturnNav()?.clear();
+    if (typeof window.TyrannyIMapLoader?.open === 'function') {
+      void window.TyrannyIMapLoader.open();
+    } else {
+      window.TyrannyIMap?.open();
+    }
+    return;
+  }
   if (appId !== 'moderator') window.TyrannyActivityCenter?.deactivate();
   window.TyrannyCreatorNotifications?.close(false);
   if (appId !== 'social') cleanupSocialChatRealtime();
@@ -12320,11 +12476,42 @@ function openApp(appId, mode = 'normal') {
   lockScreen.classList.add('hidden');
   notificationCenter.classList.add('hidden');
   floatingHome.style.display = 'grid';
+  imapReturnNav()?.noteAppOpened(appId, options?.source);
   lockVisible = false;
   window.TyrannyNotifications?.render();
 }
 
+// iMap building navigation (Phase 2E). One shared "Return to iMap" button beside the floating Home
+// button, shown only while an app visit that started from an iMap building lasts. All rules live in
+// imap/imap-return.js; openApp(), returnHome() and sign-out are the only call sites.
+let imapReturnNavInstance = null;
+function imapReturnNav() {
+  if (imapReturnNavInstance || !window.TyrannyIMapReturnNav) return imapReturnNavInstance;
+  let button = document.getElementById('floatingIMapReturn');
+  if (!button) {
+    button = document.createElement('button');
+    button.id = 'floatingIMapReturn';
+    button.type = 'button';
+    button.className = 'imap-return-btn';
+    button.hidden = true;
+    button.setAttribute('aria-label', 'Return to iMap');
+    button.innerHTML = '<span aria-hidden="true">&#x1F5FA;&#xFE0E;</span><small>iMap</small>';
+    button.addEventListener('click', () => { imapReturnNav()?.returnToIMap(); });
+    floatingHome.insertAdjacentElement('afterend', button);
+  }
+  imapReturnNavInstance = window.TyrannyIMapReturnNav.createReturnNav({
+    currentUser: () => profileState.citizen?.auth_user_id ?? null,
+    showButton: () => { button.hidden = false; },
+    hideButton: () => { button.hidden = true; },
+    closeApps: () => returnHome(),
+    openIMap: () => window.TyrannyIMap?.open(),
+  });
+  window.TyrannyIMapReturn = imapReturnNavInstance;
+  return imapReturnNavInstance;
+}
+
 function returnHome() {
+  imapReturnNav()?.clear();
   window.TyrannyStockMarket?.close();
   window.TyrannyActivityCenter?.deactivate();
   cleanupSocialChatRealtime();
@@ -13041,6 +13228,9 @@ function initializeAuthUi() {
       }
 
       if (event === 'SIGNED_OUT') {
+        imapReturnNav()?.clear();
+        window.TyrannyIMap?.close();
+        window.TyrannyIMap?.release?.('logout');   // free the 3D city's GPU/CPU resources
         window.TyrannyLeveling?.reset();
         window.TyrannyActivityCenter?.reset();
         window.TyrannyCreatorNotifications?.stop();

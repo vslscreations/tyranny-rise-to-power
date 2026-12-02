@@ -65,7 +65,7 @@
       paragraphs: [
         'The Store lists products with their current availability, prices, and details. Open a product to review it before confirming a purchase.',
         'The High School Diploma is the first prerequisite under the current game rules. After that, purchases depend on each product’s availability, your balance, and the existing eligibility rules.',
-        'Basic Home and Basic Vehicle currently have prices to be determined and cannot be purchased. Other unavailable listings also remain disabled until configured. Successful purchases update your citizen’s ownership records.',
+        'Basic Apartment and Basic Vehicle currently have prices to be determined and cannot be purchased. Other unavailable listings also remain disabled until configured. Successful purchases update your citizen’s ownership records.',
       ], tip: 'Price TBD means a purchase is unavailable; it does not mean free.', target: 'store',
     },
     {
@@ -132,7 +132,7 @@
       id: 'asset-map', category: 'Earn & progress', title: 'Asset Map: see what you own',
       summary: 'Find your diploma, laptop, handbook, home, and vehicle in MyLife.',
       paragraphs: [
-        'Open MyLife and choose Assets to see the Asset Map. It displays the High School Diploma, Laptop, Criminal Handbook, Basic Home, and Basic Vehicle.',
+        'Open MyLife and choose Assets to see the Asset Map. It displays the High School Diploma, Laptop, Criminal Handbook, Basic Apartment, and Basic Vehicle — your apartment building in the background with your vehicle in its resident parking space.',
         'Owned assets appear in color; unowned assets are dimmed. Tap an asset to open its matching Store listing and check its details and availability.',
         'The map is not a purchase timeline. The diploma comes first under the existing rules, and later purchases depend on the Store’s eligibility and availability.',
       ], tip: 'Your map uses your actual ownership records.', target: 'mylife',
@@ -161,7 +161,7 @@
     const icon = (item) => {
       const app = context.catalog[item.target || item.id];
       return app?.icon.startsWith('.')
-        ? `<img src="${escape(app.icon)}" alt="" loading="lazy">`
+        ? `<img src="${escape(typeof root.TyrannyVersionedAssetUrl === 'function' ? root.TyrannyVersionedAssetUrl(app.icon) : app.icon)}" alt="" loading="lazy">`
         : `<span aria-hidden="true">${escape(app?.icon || '✦')}</span>`;
     };
     const focusTitle = () => root.querySelector('h1')?.focus({ preventScroll: true });

@@ -2,3 +2,12 @@
 .env.*
 !.env.example
 node_modules/
+Claude outputs/
+**/*.zip
+**/*.tar
+**/*.tar.gz
+**/*.tgz
+**/*archive*
+.pages-build/
+.pages-build-test/
+.imap-test-rollout/

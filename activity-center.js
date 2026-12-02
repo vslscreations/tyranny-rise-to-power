@@ -1,6 +1,6 @@
 /* Owner-only, cursor-paged audit history. No requests while the tool is closed. */
 window.TyrannyActivityCenter = (() => {
-  const categories = {citizens:'Citizens',moneytree:'MoneyTree',social:'Social',messages:'Messages',economy:'Money & accounts',store:'Store & assets',casino:'Casino',politics:'Voting',news:'News',administration:'Administration',notifications:'Notifications'};
+  const categories = {citizens:'Citizens',moneytree:'MoneyTree',social:'Social',messages:'Messages',economy:'Money & accounts',store:'Store & assets',casino:'Casino',imap:'iMap',politics:'Voting',news:'News',administration:'Administration',notifications:'Notifications'};
   const state = { filters:{category:'',query:'',range:'24'}, before:null, previous:[], items:[], next:null, more:false, loading:false, error:'', denied:false, started:null, refreshed:null, live:false };
   let host=null, generation=0, timer=null, sequence=0, since=null;
   const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -94,7 +94,7 @@ window.TyrannyActivityCenter = (() => {
         <button type="submit" data-activity-apply>Apply filters</button>
       </form>
       <div class="activity-live"><label><input type="checkbox" data-activity-live ${state.live?'checked':''} /> Live updates</label><span data-activity-live-note></span></div>
-      <details class="activity-coverage"><summary>What is recorded?</summary><p>Citizen profiles, MoneyTree, social interactions, message activity, money, purchases, inventory, casino rounds, polls, news, administration, announcements and notification preferences.</p><p>Private messages are recorded as actions without their text. Passwords, device credentials and individual ballot choices are excluded. Page views, typing, failed attempts and sign-in logs are not recorded here.</p><p data-activity-started></p></details>
+      <details class="activity-coverage"><summary>What is recorded?</summary><p>Citizen profiles, MoneyTree, social interactions, message activity, money, purchases, inventory, casino rounds, completed iMap laps, polls, news, administration, announcements and notification preferences.</p><p>Private messages are recorded as actions without their text. Passwords, device credentials and individual ballot choices are excluded. Page views, typing, failed attempts and sign-in logs are not recorded here.</p><p data-activity-started></p></details>
       <p class="activity-status" data-activity-status role="status"></p><div data-activity-results></div>
     </section>`;
     host.querySelector('form').addEventListener('submit',event=>{

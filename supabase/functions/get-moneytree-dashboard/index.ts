@@ -2,10 +2,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 
 const allowedOrigins = new Set([
-  'http://127.0.0.1:5500',
-  'http://localhost:4173',
-  'http://192.168.0.191:4173',
-  'https://vslscreations.github.io',
+  'http://localhost:8787',
+  'http://127.0.0.1:8787',
 ]);
 
 const getCorsHeaders = (origin: string | null): Record<string, string> => {
@@ -213,9 +211,10 @@ serve(async (req) => {
 
     const { count: pendingCount, error: pendingCountError } = await adminClient
       .from('moneytree_contributions')
-      .select('*', { count: 'exact', head: true })
+      .select('moneytree_discussions!inner(id)', { count: 'exact', head: true })
       .eq('citizen_id', citizen.id)
-      .eq('moderation_state', 'pending');
+      .eq('moderation_state', 'pending')
+      .eq('moneytree_discussions.imap_exclusive', false);
 
     if (pendingCountError) {
       console.error('Dashboard pending count lookup failed:', pendingCountError);
@@ -226,8 +225,9 @@ serve(async (req) => {
 
     const { data: contributionRows, error: contributionError } = await adminClient
       .from('moneytree_contributions')
-      .select('id, discussion_id, contribution_type, created_at, moderation_state, moneytree_discussions(title)')
+      .select('id, discussion_id, contribution_type, created_at, moderation_state, moneytree_discussions!inner(title)')
       .eq('citizen_id', citizen.id)
+      .eq('moneytree_discussions.imap_exclusive', false)
       .order('created_at', { ascending: false })
       .limit(100);
 

@@ -1,0 +1,3 @@
+-- SUPERSEDED. This draft was approved with changes on 2026-11-24.
+-- The implemented migration is supabase/migrations/20261130000047_imap_walking_engine.sql.
+-- Do not apply this file. It is kept only so earlier documentation links still resolve.

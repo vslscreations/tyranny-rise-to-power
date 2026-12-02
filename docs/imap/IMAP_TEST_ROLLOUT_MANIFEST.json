@@ -1,0 +1,76 @@
+{
+  "targetProject": "lbudrtbplhztjsazbito",
+  "operation": "prepare-only; apply individually after reviewed TEST authorization",
+  "verifiedRemoteHead": "20261201000016",
+  "remoteHistory": "Read-only CLI inspection; older local/remote history differs. Never bulk push or blanket repair. Recheck before rollout.",
+  "migrations": [
+    {
+      "file": "20261202000000_imap_world_clock.sql",
+      "sha256": "a948187b75341da3b6c36d37b4bec459b0d828476f2df332930f4b229cd66242"
+    },
+    {
+      "file": "20261202000005_imap_catalog.sql",
+      "sha256": "8a7d2fcdb80be2952dda0214c63a8e600c9030085314d853a6ddb747d33a43e1"
+    },
+    {
+      "file": "20261202000006_imap_townhall_display_name.sql",
+      "sha256": "60f80e5f85edd4de41e56cffebb2be292607f3a8cecf82ce0a30e8e008a2a438"
+    },
+    {
+      "file": "20261202000030_imap_billboards.sql",
+      "sha256": "a82373be67407d74c9018903b78f23313afe93b77967dfa88ed6b2692f7ff9ba"
+    },
+    {
+      "file": "20261202000040_imap_admin_core.sql",
+      "sha256": "eed2965a5a4447936c4d7f2f99efb42880e8e10007acb1b4add74d8b36460f6e"
+    },
+    {
+      "file": "20261202000041_imap_admin_analytics.sql",
+      "sha256": "aca5a9ae9518e8a3e3cd99cd879f926169964e100f1c452fd54e291c3ced9ce9"
+    },
+    {
+      "file": "20261202000042_imap_billboard_images.sql",
+      "sha256": "03852292172e2dd1a905d5bc992edeaaa44ef2dbb10ac5c85a0813df3b821bc7"
+    },
+    {
+      "file": "20261202000050_imap_presence.sql",
+      "sha256": "0e6156e8eb1dff74866705b8ea74e10ca57936d259518e4403e045ca30927b5e"
+    },
+    {
+      "file": "20261202000051_imap_social_encounters.sql",
+      "sha256": "4f12e25db0864eca66f28a97c86cf961461f78ee757425f54286945d2527c1d5"
+    },
+    {
+      "file": "20261202000052_imap_buildings_chat.sql",
+      "sha256": "836018d792ff9fd01488745ef92d2805046cfd8c97f6679d7d49be72fb16bd51"
+    },
+    {
+      "file": "20261202000053_imap_buildings_admin_config.sql",
+      "sha256": "8fb6f5eaed3dcd303d3281aa849c51540b25d3118e57876c84a1e4a1875f34b2"
+    },
+    {
+      "file": "20261202000054_imap_billboard_destinations.sql",
+      "sha256": "9a6268d002c4e7b0fad4404be6df7736fa60750f58b708905470147213ea654c"
+    },
+    {
+      "file": "20261202000055_imap_admin_citizen_inspection.sql",
+      "sha256": "7842221542dae36bf4862e7044311c9678857ba03bcb11616b57794599bad44a"
+    },
+    {
+      "file": "20261202000056_imap_admin_game_rules.sql",
+      "sha256": "12e79c5b8f79f73b82955477defd38716b8280bdb6af489170acb0453d94ea33"
+    },
+    {
+      "file": "20261202000057_imap_external_destinations.sql",
+      "sha256": "ef62b554a784de8950d4a1bfff38c972972e88144d6bb453db43ec36696c075f"
+    },
+    {
+      "file": "20261202000058_imap_presence_batch_hardening.sql",
+      "sha256": "c49ef3ecb1b1077adbb4c4201a6f8913f6f891f2b84bed6d4695e87bb71f81b9"
+    },
+    {
+      "file": "20261202000059_imap_chat_moderation.sql",
+      "sha256": "d6a8360805ce4f93d430c7d5a0a1bb6fa1c490af05efe8206dd587ff7ad59dc0"
+    }
+  ]
+}
