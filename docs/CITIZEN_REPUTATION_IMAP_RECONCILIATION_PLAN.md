@@ -1,6 +1,6 @@
 # Citizen Reputation + 3D iMap branch reconciliation
 
-Status: **prepared; do not merge yet**. Claude's iMap performance optimization phase is in progress.
+Status: **historical; superseded by [`UNIFIED_TEST_DELIVERY_REPORT.md`](UNIFIED_TEST_DELIVERY_REPORT.md)**. The approved final iMap and apartment changes have been reconciled in `integration/closed-beta-test`; use that report for current branch and migration status.
 
 ## Current branch state
 

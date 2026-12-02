@@ -1,5 +1,7 @@
 # TEST Owner and XP Acceptance Findings
 
+**Historical checkpoint report:** catalog migration and FakeBook migration statuses below have been superseded by [`UNIFIED_TEST_DELIVERY_REPORT.md`](UNIFIED_TEST_DELIVERY_REPORT.md). That report records the approved Basic Apartment migration as applied, the deployed 1 XP FakeBook rule, and the outstanding need for a live dedicated-account post. Preserve the account-discrepancy note below.
+
 Target: Supabase TEST project `lbudrtbplhztjsazbito` only.
 
 ## Owner UI gate

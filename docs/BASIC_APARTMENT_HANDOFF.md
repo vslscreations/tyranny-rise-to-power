@@ -1,7 +1,7 @@
 # Basic Home → Basic Apartment: integration handoff (Work)
 
-Branch `feature/basic-apartment` (isolated worktree), based on the frozen iMap checkpoint `1d0b8e8`.
-Not merged anywhere. The iMap renderer is untouched (its bundle check still passes).
+Historical feature-branch handoff for `feature/basic-apartment`, based on frozen iMap checkpoint `1d0b8e8`.
+The accepted revision at `e969716` is integrated in `integration/closed-beta-test`. See [`UNIFIED_TEST_DELIVERY_REPORT.md`](UNIFIED_TEST_DELIVERY_REPORT.md) for current TEST migration and verification status. The source branch remains preserved and the iMap renderer is unchanged.
 
 ## What changed
 | Area | Change |
