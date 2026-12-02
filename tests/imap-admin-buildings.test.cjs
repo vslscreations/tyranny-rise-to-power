@@ -59,6 +59,7 @@ const files = [
   'supabase/migrations/20261202000056_imap_admin_game_rules.sql',
   'supabase/migrations/20261203000007_imap_admin_rules_crime_avoided_key.sql',
   'supabase/migrations/20261203000008_imap_admin_rules_apply_safeupdate.sql',
+  'supabase/migrations/20261203000009_imap_category_total_check_definer.sql',
 ];
 
 const rulesTestSchema = `
@@ -95,7 +96,7 @@ async function setup() {
     walking.realtimeMigrationSql(), walking.encounterMigrationSql(), read(files[0]), read(files[1]),
     read(files[2]), ownerCheckSql(), read(files[3]), read(files[4]), read(files[5]), notificationSetup,
     read(files[6]), "CREATE FUNCTION public.is_newsroom_moderator_for_authenticated_user() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;",
-    read(files[7]), read(files[8]), read(files[9]), read(files[10]), rulesTestSchema, read(files[11]), read(files[12]), read(files[13])]) await db.exec(sql);
+    read(files[7]), read(files[8]), read(files[9]), read(files[10]), rulesTestSchema, read(files[11]), read(files[12]), read(files[13]), read(files[14])]) await db.exec(sql);
   return db;
 }
 
@@ -284,6 +285,9 @@ test('D19 rules are owner-proposed, safety-validated, audited, and schedule walk
     await db.exec('SET ROLE authenticated');
     try { return await db.query(sql, params); } finally { await db.exec('RESET ROLE'); }
   };
+  // Production gives API callers no access to the category table; the deferred weight-total check
+  // fires at COMMIT as the caller, so it must still be able to read it.
+  await db.exec('REVOKE ALL ON public.imap_encounter_categories FROM PUBLIC, anon, authenticated');
   const initial = (await asOwner('SELECT public.imap_admin_rules_get() AS value')).rows[0].value;
   assert.equal(initial.payload.encounter_frequency_bp, 5000);
   assert.equal(initial.payload.daily_step_limit, 80);
@@ -301,7 +305,12 @@ test('D19 rules are owner-proposed, safety-validated, audited, and schedule walk
     [JSON.stringify(draft), initial.version_id, 'Tune the iMap rule set', randomUUID()])).rows[0].value;
   assert.equal((await db.query('SELECT trigger_rate_bp FROM public.imap_encounter_settings')).rows[0].trigger_rate_bp, 5000,
     'proposal alone does not change gameplay');
-  await asOwner('SELECT public.imap_admin_rules_apply($1,$2,$3::uuid)', [proposal.proposal_id, 'Confirm the rules', randomUUID()]);
+  await db.exec('BEGIN');
+  await db.query("SELECT set_config('request.jwt.claim.sub', $1, true)", [walking.IDS.UA]);
+  await db.exec('SET LOCAL ROLE authenticated');
+  await db.query('SELECT public.imap_admin_rules_apply($1,$2,$3::uuid)', [proposal.proposal_id, 'Confirm the rules', randomUUID()]);
+  await db.exec('SET CONSTRAINTS ALL IMMEDIATE');   // fire the deferred category-total check as authenticated
+  await db.exec('COMMIT');
   assert.equal((await db.query('SELECT trigger_rate_bp, night_crime_weight_bp FROM public.imap_encounter_settings')).rows[0].night_crime_weight_bp, 1500);
   assert.equal((await db.query('SELECT trigger_rate_bp FROM public.imap_encounter_settings')).rows[0].trigger_rate_bp, 6000);
   assert.equal(Number((await db.query("SELECT cash FROM public.imap_reward_tiers WHERE tier='common'")).rows[0].cash), 3);
@@ -345,6 +354,10 @@ test('D19 rules are owner-proposed, safety-validated, audited, and schedule walk
   }
   const audit = (await db.query("SELECT action,domain FROM public.imap_admin_audit WHERE domain='rules' ORDER BY id")).rows;
   assert.deepEqual(audit.map((entry) => entry.action), ['rules.propose','rules.apply']);
+  // The deferred weight-total check fires at COMMIT as the API caller (reproduced on Production; PGlite does
+  // not enforce it), so it must run as its owner to read the category table.
+  const check = (await db.query("SELECT p.prosecdef, pg_get_userbyid(p.proowner) AS owner, p.proconfig FROM pg_proc p WHERE proname = 'imap_encounter_categories_check_total'")).rows[0];
+  assert.deepEqual([check.prosecdef, check.owner, check.proconfig], [true, 'postgres', ['search_path=""']]);
   // Supabase API requests run with pg-safeupdate: every UPDATE/DELETE in apply needs a WHERE clause.
   const applySrc = (await db.query("SELECT prosrc FROM pg_proc WHERE proname = 'imap_admin_rules_apply'")).rows[0].prosrc;
   const writes = applySrc.match(/\b(UPDATE\s+public\.|DELETE\s+FROM\s+public\.)[\s\S]*?;/g);
