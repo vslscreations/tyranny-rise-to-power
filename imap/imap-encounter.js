@@ -456,6 +456,14 @@
         return;
       }
 
+      // Financial: show the server-fixed investment quote before any choice is made (consent to the stake).
+      const quote = e.category === 'financial' ? root.TyrannyIMapRewards?.describeInvestmentQuote?.(e.investment) : null;
+      if (quote?.text) {
+        const q = el('p', `imap-enc-quote${quote.eligible ? '' : ' is-ineligible'}`, quote.text);
+        q.setAttribute('data-imap-enc', 'investment-quote');
+        card.appendChild(q);
+      }
+
       const list = el('div', 'imap-enc-choices');
       list.setAttribute('role', 'radiogroup');
       list.setAttribute('aria-label', 'Choices');

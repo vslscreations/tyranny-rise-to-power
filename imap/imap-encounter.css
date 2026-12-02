@@ -38,6 +38,8 @@
 .imap-enc-title { margin: 0 0 6px; font-size: 1.08rem; line-height: 1.25; }
 .imap-enc-body { margin: 0 0 12px; font-size: .86rem; line-height: 1.45; color: #d6d0c2; }
 .imap-enc-target { margin: -4px 0 12px; color: #f5d36b; font-size: .88rem; font-weight: 700; }
+.imap-enc-quote { margin: 0 0 12px; padding: 8px 10px; border: 1px solid rgba(245, 211, 107, .45); border-radius: 8px; color: #f5d36b; font-size: .82rem; font-weight: 600; }
+.imap-enc-quote.is-ineligible { border-color: rgba(169, 178, 192, .4); color: #a9b2c0; }
 .imap-enc-answer-label { display: block; margin: 0 0 6px; font-size: .78rem; font-weight: 800; color: #f0d99e; }
 .imap-enc-answer {
   display: block; width: 100%; min-height: 112px; resize: vertical; box-sizing: border-box;
