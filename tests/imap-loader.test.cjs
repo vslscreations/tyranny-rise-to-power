@@ -89,3 +89,70 @@ test('the 3D renderer is optional: if it fails to load, iMap still opens (2D com
   assert.deepEqual(h.errors, []);
   assert.deepEqual(OPTIONAL_SCRIPTS, ['imap/imap-city-renderer.js']);
 });
+
+test('load reports measured progress from 0 to 1 and stops reporting after it settles', async () => {
+  const h = harness();
+  const seen = [];
+  await h.loader.load((f) => seen.push(f));
+  assert.equal(seen[0], 0);
+  assert.equal(seen.at(-1), 1);
+  assert.ok(seen.every((f, i) => i === 0 || f >= seen[i - 1]), 'progress never goes backwards');
+  const count = seen.length;
+  await h.loader.load();
+  assert.equal(seen.length, count);
+});
+
+function preloadHarness({ navigator = {}, supported = true, storage = null } = {}) {
+  const appended = [];
+  const root = { navigator, setTimeout: (fn) => { queueMicrotask(fn); return 0; },
+    localStorage: { getItem: () => storage }, document: { hidden: false } };
+  const prewarmCalls = [];
+  const document = {
+    createElement: (tag) => ({ tag, setAttribute(k, v) { this[k] = v; }, remove() {} }),
+    querySelector: () => null,
+    head: {
+      appendChild(node) {
+        appended.push(node);
+        if (node.tag !== 'script') return;
+        queueMicrotask(() => {
+          if (node.src === './imap/imap-city-renderer.js') {
+            root.TyrannyCityRenderer = { isSupported: () => ({ ok: supported }),
+              prewarm: async (wait) => { prewarmCalls.push(wait); return true; } };
+          }
+          node.onload();
+        });
+      },
+    },
+  };
+  const loader = createIMapLoader({ window: root, document, openIMap() {} });
+  return { loader, appended, prewarmCalls };
+}
+
+test('idle preload executes only the renderer, prefetches the rest, and prewarms textures once', async () => {
+  const h = preloadHarness();
+  const [a, b] = [h.loader.preload(), h.loader.preload()];
+  assert.equal(a, b, 'one shared preload');
+  assert.equal(await a, true);
+  const executed = h.appended.filter((n) => n.tag === 'script').map((n) => n.src);
+  assert.deepEqual(executed, ['./imap/imap-city-renderer.js']);
+  const prefetched = h.appended.filter((n) => n.tag === 'link');
+  assert.deepEqual(prefetched.map((n) => n['data-imap-prefetch']), IMAP_SCRIPTS);
+  assert.ok(prefetched.every((n) => n.rel === 'prefetch' && n.as === 'script'));
+  assert.equal(h.prewarmCalls.length, 1);
+  assert.equal(h.loader.isLoaded(), false, 'iMap itself is not started by preloading');
+});
+
+test('preload is skipped on data saver, 2G, low-memory devices and forced 2D', async () => {
+  for (const opts of [{ navigator: { connection: { saveData: true } } }, { navigator: { connection: { effectiveType: 'slow-2g' } } },
+    { navigator: { deviceMemory: 2 } }, { storage: '2d' }]) {
+    const h = preloadHarness(opts);
+    assert.equal(await h.loader.preload(), false);
+    assert.equal(h.appended.length, 0);
+  }
+});
+
+test('preload does not prewarm when WebGL is unsupported', async () => {
+  const h = preloadHarness({ supported: false });
+  assert.equal(await h.loader.preload(), false);
+  assert.equal(h.prewarmCalls.length, 0);
+});

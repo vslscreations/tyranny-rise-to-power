@@ -59,6 +59,9 @@ window.TyrannyLiveBalance = (() => {
     }).on('broadcast', { event: 'creator_notification' }, () => {
       if (current !== generation) return;
       void window.TyrannyCreatorNotifications?.refresh();
+    }).on('broadcast', { event: 'reputation_changed' }, () => {
+      if (current !== generation) return;
+      void window.TyrannyOwnReputation?.refresh(true);
     }).on('broadcast', { event: 'xp_changed' }, message => {
       if (current !== generation) return;
       void window.TyrannyLeveling?.invalidate();
@@ -74,6 +77,7 @@ window.TyrannyLiveBalance = (() => {
         void refresh();
         void window.TyrannyCreatorNotifications?.refresh();
         void window.TyrannyLeveling?.refresh();
+        void window.TyrannyOwnReputation?.refresh(true);
       } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status) && !fallbackTimer) {
         void refresh();
         void window.TyrannyLeveling?.refresh();

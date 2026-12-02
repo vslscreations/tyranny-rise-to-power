@@ -6,7 +6,17 @@ import * as THREE from 'three';
 import { mulberry32 } from './rng.js';
 
 const MAX_ANISO = { v: 4 };
-export function setAnisotropy(n) { MAX_ANISO.v = n; }
+// Applied to textures created from now on and to any already generated (e.g. pre-generated while idle,
+// before the renderer knew the GPU's limit), so pre-generation never changes how the city looks.
+export function setAnisotropy(n) {
+  MAX_ANISO.v = n;
+  forEachTexture([LIB, PARTIAL], (t) => { if (t.anisotropy !== n) { t.anisotropy = n; t.needsUpdate = true; } });
+}
+function forEachTexture(roots, fn) {
+  const seen = new Set();
+  const walk = (o) => { if (!o || typeof o !== 'object' || seen.has(o)) return; seen.add(o); if (o.isTexture) { fn(o); return; } for (const v of Object.values(o)) walk(v); };
+  for (const r of roots) walk(r);
+}
 
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 function ctx2d(c) { return c.getContext('2d', { willReadFrequently: true }); }
@@ -427,26 +437,55 @@ function makeChainLink() {
 }
 
 let LIB = null;
+let PARTIAL = null;   // pieces generated ahead of time (prewarmTextures); assembled into LIB on first use
+// Every procedural texture, in a fixed order. Each piece seeds its own PRNG, so generating them early,
+// in steps, gives pixel-identical results to generating them all inside the first city build.
+function steps() {
+  return [
+    ...Object.keys(FACADES).map((k) => [`facade:${k}`, () => makeFacade(k)]),
+    ['storefront', makeStorefront],
+    ['roofLight', () => makeRoof(101, '#8a8882', '#77756f')], ['roofDark', () => makeRoof(102, '#4e4e4d', '#424241')],
+    ['roofTar', () => makeRoof(103, '#5f5a53', '#514d47')],
+    ['asphalt', makeAsphalt], ['sidewalk', makeSidewalk], ['promenade', makePromenade], ['plaza', makePlaza],
+    ['grass', makeGrass], ['dirt', makeDirt], ['chain', makeChainLink],
+    ['glow', () => radialTexture(null, null, 128, [[0, 'rgba(255,236,200,1)'], [0.25, 'rgba(255,214,150,0.55)'], [1, 'rgba(255,200,120,0)']])],
+    ['pool', () => radialTexture(null, null, 128, [[0, 'rgba(255,214,160,0.85)'], [0.5, 'rgba(255,190,120,0.28)'], [1, 'rgba(255,180,110,0)']])],
+    ['cool', () => radialTexture(null, null, 128, [[0, 'rgba(220,235,255,0.9)'], [0.5, 'rgba(190,215,255,0.25)'], [1, 'rgba(180,210,255,0)']])],
+    ['shadowBlob', () => radialTexture(null, null, 128, [[0, 'rgba(0,0,0,0.55)'], [0.6, 'rgba(0,0,0,0.25)'], [1, 'rgba(0,0,0,0)']])],
+    ['softRect', softRectTexture], ['seal', makeSealTexture], ['flag', makeFlagTexture],
+  ];
+}
 // Drop the cached procedural textures (after a teardown or context loss) so the next build regenerates them.
 export function resetTextures() {
-  if (!LIB) return;
-  const seen = new Set(); const walk = (o) => { if (!o || typeof o !== 'object' || seen.has(o)) return; seen.add(o); if (o.isTexture) { o.dispose(); return; } for (const v of Object.values(o)) walk(v); };
-  walk(LIB); LIB = null;
+  forEachTexture([LIB, PARTIAL], (t) => t.dispose());
+  LIB = null; PARTIAL = null;
 }
 export function textures() {
   if (LIB) return LIB;
+  const part = PARTIAL || {};
+  for (const [key, make] of steps()) if (!(key in part)) part[key] = make();
   const facades = {};
-  for (const k of Object.keys(FACADES)) facades[k] = makeFacade(k);
-  LIB = {
-    facades, storefront: makeStorefront(),
-    roofLight: makeRoof(101, '#8a8882', '#77756f'), roofDark: makeRoof(102, '#4e4e4d', '#424241'), roofTar: makeRoof(103, '#5f5a53', '#514d47'),
-    asphalt: makeAsphalt(), sidewalk: makeSidewalk(), promenade: makePromenade(), plaza: makePlaza(), grass: makeGrass(), dirt: makeDirt(), chain: makeChainLink(),
-    glow: radialTexture(null, null, 128, [[0, 'rgba(255,236,200,1)'], [0.25, 'rgba(255,214,150,0.55)'], [1, 'rgba(255,200,120,0)']]),
-    pool: radialTexture(null, null, 128, [[0, 'rgba(255,214,160,0.85)'], [0.5, 'rgba(255,190,120,0.28)'], [1, 'rgba(255,180,110,0)']]),
-    cool: radialTexture(null, null, 128, [[0, 'rgba(220,235,255,0.9)'], [0.5, 'rgba(190,215,255,0.25)'], [1, 'rgba(180,210,255,0)']]),
-    shadowBlob: radialTexture(null, null, 128, [[0, 'rgba(0,0,0,0.55)'], [0.6, 'rgba(0,0,0,0.25)'], [1, 'rgba(0,0,0,0)']]),
-    softRect: softRectTexture(),
-    seal: makeSealTexture(), flag: makeFlagTexture(),
-  };
+  for (const k of Object.keys(FACADES)) facades[k] = part[`facade:${k}`];
+  const lib = { facades };
+  for (const [key] of steps()) if (!key.startsWith('facade:')) lib[key] = part[key];
+  LIB = lib; PARTIAL = null;
   return LIB;
 }
+/**
+ * Generate the procedural textures ahead of the first city build, one piece per `wait()` turn.
+ * `wait` resolves when the page is idle (resolve false to stop early). Pure 2D-canvas work: no WebGL,
+ * no network. Returns true when everything is ready. Safe to call more than once or during a build.
+ */
+export async function prewarmTextures(wait) {
+  if (LIB) return true;
+  for (const [key, make] of steps()) {
+    if (LIB) return true;
+    if (PARTIAL && key in PARTIAL) continue;
+    if ((await wait()) === false) return false;
+    if (LIB) return true;
+    PARTIAL = PARTIAL || {};
+    if (!(key in PARTIAL)) PARTIAL[key] = make();
+  }
+  return true;
+}
+export function texturesReady() { return !!LIB || (!!PARTIAL && steps().every(([k]) => k in PARTIAL)); }

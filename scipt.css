@@ -8725,3 +8725,94 @@ button {
 .reputation-owner-form { display: grid; gap: .6rem; padding-block: .6rem; }
 .reputation-owner-form label { display: grid; gap: .3rem; }
 .reputation-owner-form output { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* App launch screen (app-launch.js). Sits above the app windows and iMap, below the floating Home
+   button so a player can always leave. Fades in after a short delay so fast loads never flash it;
+   the spinner and progress bar animate transform/opacity only (compositor-driven, stays smooth even
+   while the main thread builds the 3D city). */
+.app-launch {
+  position: absolute;
+  inset: 0;
+  z-index: 29;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 40%, #1e242c, #080b0f);
+  color: #f5ecd6;
+  opacity: 0;
+  animation: app-launch-in 160ms ease-out 120ms forwards;
+}
+.app-launch[hidden] { display: none; }
+.app-launch.is-immediate { animation-delay: 0ms; animation-duration: 1ms; }
+.app-launch-card { display: grid; justify-items: center; gap: 12px; width: min(280px, 80%); text-align: center; }
+.app-launch-icon {
+  display: grid; place-items: center;
+  width: 76px; height: 76px; border-radius: 22px;
+  background: var(--launch-color, #d3b06a) center / cover no-repeat;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  font-size: 2.2rem; color: #10151b;
+}
+.app-launch-name { font-size: 1.15rem; letter-spacing: 0.02em; color: var(--gold-bright, #f5d58a); }
+.app-launch-spinner {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 3px solid rgba(245, 213, 138, 0.18); border-top-color: var(--gold-bright, #f5d58a);
+  animation: app-launch-spin 0.9s linear infinite;
+}
+.app-launch-spinner[hidden], .app-launch-bar[hidden], .app-launch-actions[hidden] { display: none; }
+.app-launch-bar { width: 100%; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, 0.1); }
+.app-launch-bar > span {
+  display: block; height: 100%; background: var(--gold-bright, #f5d58a);
+  transform-origin: left center; transform: scaleX(0); transition: transform 200ms ease-out;
+}
+.app-launch-text { font-size: 0.85rem; color: rgba(245, 236, 214, 0.72); min-height: 1.2em; }
+.app-launch.is-failed .app-launch-text { color: #f3c1a6; }
+.app-launch-actions { display: flex; gap: 10px; }
+.app-launch-actions button {
+  min-width: 96px; min-height: 44px; padding: 0 18px; border-radius: 22px; font: inherit; cursor: pointer;
+  border: 1px solid rgba(245, 213, 138, 0.4); background: rgba(245, 213, 138, 0.12); color: #f5ecd6;
+}
+.app-launch-actions .app-launch-retry { background: var(--gold, #d3b06a); color: #10151b; border-color: transparent; font-weight: 600; }
+@keyframes app-launch-in { to { opacity: 1; } }
+@keyframes app-launch-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .app-launch { animation-duration: 1ms; }
+  .app-launch-spinner { animation-duration: 2.4s; }
+  .app-launch-bar > span { transition: none; }
+}
+.own-reputation:empty { display: none; }
+.own-reputation .profile-reputation { font-size: .78rem; }
+
+/* Home screen on phones: every app stays on one screen above the dock. Four columns with icons sized
+   to the screen (width and height), two-line labels, and touch targets of at least 44 px. On very
+   small or short screens the home content scrolls as a fallback; no app is ever hidden. */
+.home-content { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.home-content::-webkit-scrollbar { display: none; }
+@media (max-width: 520px) {
+  .app-grid {
+    --home-icon: clamp(44px, min(14vw, 8.4dvh), 60px);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(6px, 1.6dvh, 14px) 4px;
+    margin-top: clamp(10px, 2.2dvh, 22px);
+  }
+  .app-icon { min-height: 0; min-width: 44px; gap: 5px; padding: 0 1px 2px; }
+  .app-icon .icon-graphic { width: var(--home-icon); height: var(--home-icon); border-radius: calc(var(--home-icon) * 0.3); }
+  .app-icon .app-name {
+    font-size: clamp(0.56rem, 2.7vw, 0.64rem);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .app-icon .badge { top: -4px; right: calc(50% - var(--home-icon) / 2 - 6px); }
+}
+@media (max-width: 520px) and (max-height: 700px) {
+  .home-content { padding-top: 10px; }
+  .home-topline { margin-top: 6px; }
+  .profile-widget { margin-top: 10px; }
+}
+@media (max-width: 520px) and (max-height: 700px) {
+  .home-content { padding-top: 4px; padding-bottom: 96px; }
+  .home-topline { margin-top: 2px; }
+  .profile-widget { margin-top: 8px; padding: 8px 12px; }
+  .profile-widget .avatar-medium { width: 44px; height: 44px; }
+  .profile-widget .player-xp-hint { display: none; }
+  .app-grid { --home-icon: clamp(42px, min(13vw, 8dvh), 52px); margin-top: 8px; }
+  .home-dock { bottom: 10px; padding: 6px 14px; }
+}

@@ -60,7 +60,7 @@ window.TyrannyStockMarket = (() => {
     }catch(e){error=e?.message?.includes('changed')?'The price changed. Review a fresh quote before trading.':e?.message?.includes('Insufficient')?'Your available balance is too low for this order and its fee.':e?.message?.includes('share')?'You do not have enough shares to sell that order.':'The order could not be completed. Review your balance and try again.';}
     finally{busy=false;if(error||!host?.isConnected){quote=null;render();}else await load();}
   }
-  function renderInto(element){host=element;if(!host)return;data=null;quote=null;error='';notice='';void load();}
+  function renderInto(element){host=element;if(!host)return;data=null;quote=null;error='';notice='';return load();}
   function close(){request++;busy=false;host=null;quote=null;}
   return {render:renderInto,close,refresh:load};
 })();

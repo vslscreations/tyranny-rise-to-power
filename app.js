@@ -1910,6 +1910,44 @@ function reputationBadge(classification) {
     </svg>${classification}</span>`;
 }
 
+// The signed-in citizen's public reputation category (category only: never a score, reason or history).
+// Fetched on demand and refreshed when the server signals a category change on the private channel.
+const ownReputation = { citizenId: null, value: null, seq: 0, pending: null };
+function ownReputationMarkup() {
+  const badge = reputationBadge(ownReputation.value);
+  return `<span class="own-reputation" data-own-reputation>${badge || ''}</span>`;
+}
+function paintOwnReputation() {
+  const badge = reputationBadge(ownReputation.value);
+  document.querySelectorAll('[data-own-reputation]').forEach((node) => { node.innerHTML = badge; });
+  const view = socialState.profileView;
+  if (view?.data && ownReputation.citizenId && String(view.targetCitizenId) === String(ownReputation.citizenId)) {
+    view.data.reputation_class = ownReputation.value;
+    document.querySelectorAll('[data-rep-slot]').forEach((node) => { node.innerHTML = badge; });
+  }
+}
+function refreshOwnReputation(force = false) {
+  const citizenId = profileState.citizen?.id;
+  const supabase = getAuthClient();
+  if (!citizenId || !supabase) return Promise.resolve(null);
+  if (ownReputation.citizenId !== citizenId) { ownReputation.citizenId = citizenId; ownReputation.value = null; ownReputation.pending = null; }
+  else if (!force && ownReputation.value) { paintOwnReputation(); return Promise.resolve(ownReputation.value); }
+  if (ownReputation.pending && !force) return ownReputation.pending;
+  const seq = ++ownReputation.seq;
+  const request = Promise.resolve(supabase.rpc('get_citizen_reputation_class', { p_citizen_id: citizenId }))
+    .then((result) => {
+      if (seq !== ownReputation.seq || profileState.citizen?.id !== citizenId || result?.error) return ownReputation.value;
+      ownReputation.value = typeof result.data === 'string' ? result.data : null;
+      paintOwnReputation();
+      notifyPlayerState('reputation');
+      return ownReputation.value;
+    }, () => ownReputation.value)
+    .finally(() => { if (ownReputation.pending === request) ownReputation.pending = null; });
+  ownReputation.pending = request;
+  return request;
+}
+if (typeof window !== 'undefined') window.TyrannyOwnReputation = { refresh: refreshOwnReputation };
+
 async function loadSocialProfileView(targetCitizenId, moneytreeAuthorButton = null) {
   if (authState.initializing || !authState.ready) {
     return;
@@ -3275,7 +3313,7 @@ function renderSocialApp() {
           <div class="profile-main-header">
             <div class="profile-name-row">
               <h2>${escapeHtml(profileDisplayName)}</h2>
-              ${reputationBadge(profileView.data?.reputation_class)}
+              <span data-rep-slot>${reputationBadge(profileView.data?.reputation_class)}</span>
               ${profileView.data?.current_user_following ? '<span class="profile-following-pill">Following</span>' : ''}
             </div>
             <div class="profile-handle">${escapeHtml(profileDisplayHandle)}</div>
@@ -5009,8 +5047,16 @@ function renderPlayerDetails() {
 }
 
 let currentBalanceVersion = 0;
+// Balance reads are ordered: a response is applied only if no request that started later has already
+// been applied, so a slow earlier read can never overwrite a newer server balance.
+let balanceRequestSeq = 0;
+let balanceAppliedSeq = 0;
+function notifyPlayerState(kind) {
+  try { window.dispatchEvent(new CustomEvent('tyranny:player-state', { detail: { kind } })); } catch { /* best effort */ }
+}
 async function refreshCitizenBalanceFromSupabase(citizenId) {
   const epoch = authBootstrapEpoch;
+  const seq = ++balanceRequestSeq;
   const supabase = getAuthClient();
   if (!supabase || !citizenId) {
     return null;
@@ -5048,7 +5094,8 @@ async function refreshCitizenBalanceFromSupabase(citizenId) {
       return null;
     }
 
-    if (isCurrentCitizen && epoch === authBootstrapEpoch && profileState.citizen?.id === citizenId) {
+    if (isCurrentCitizen && epoch === authBootstrapEpoch && profileState.citizen?.id === citizenId && seq > balanceAppliedSeq) {
+      balanceAppliedSeq = seq;
       currentBalanceVersion++;
       profileState.private = {
         ...(profileState.private || {}),
@@ -5064,6 +5111,7 @@ async function refreshCitizenBalanceFromSupabase(citizenId) {
         node.textContent = formatLucky7Currency(nextBalance);
       });
       if (window.__moneytreeState?.dashboardData) window.__moneytreeState.dashboardData.available_balance = nextBalance;
+      notifyPlayerState('balance');
     }
 
     return nextBalance;
@@ -5414,7 +5462,7 @@ async function loadCitizenProfile(knownCitizen = null) {
   }
 
   let privateRecord = null;
-  const balanceVersion = currentBalanceVersion;
+  const balanceSeq = ++balanceRequestSeq;
   profileState.privateLoadError = null;
 
   try {
@@ -5435,8 +5483,11 @@ async function loadCitizenProfile(knownCitizen = null) {
 
   profileState.citizen = citizen;
   void window.TyrannyLeveling?.start(citizen.id);
-  if (privateRecord && balanceVersion !== currentBalanceVersion && profileState.private?.balance != null) {
-    privateRecord.balance = profileState.private.balance;
+  if (privateRecord && balanceSeq < balanceAppliedSeq && profileState.private?.balance != null) {
+    privateRecord.balance = profileState.private.balance;   // a newer read already landed
+  } else if (privateRecord) {
+    balanceAppliedSeq = balanceSeq;
+    currentBalanceVersion++;
   }
   profileState.private = privateRecord || null;
   void ensureCurrentCitizenHandleStatus();
@@ -8139,34 +8190,33 @@ function renderAppContent(appId, mode = 'normal') {
     renderSocialApp();
     ensureCurrentCitizenHandleStatus();
     if (!socialState.loading && socialState.activeTab) {
-      loadSocialFeed(socialState.activeTab);
+      return loadSocialFeed(socialState.activeTab);
     }
     return;
   }
 
   if (appId === 'associates') {
     renderAssociatesApp();
-    loadAssociatesApp();
-    return;
+    return loadAssociatesApp();
   }
 
   if (appId === 'messages') {
     renderMessagesApp();
     if (!messagesState.loading) {
-      loadMessagesInbox();
+      return loadMessagesInbox();
     }
     return;
   }
 
   if (appId === 'stockmarket') {
-    window.TyrannyStockMarket?.render(body);
-    return;
+    return window.TyrannyStockMarket?.render(body);
   }
 
   if (appId === 'mylife') {
     if (!socialState.currentCitizenHandle) {
       void ensureCurrentCitizenHandleStatus();
     }
+    void refreshOwnReputation();
 
     const citizen = profileState.citizen || {};
     const privateRecord = profileState.private || {};
@@ -8306,6 +8356,7 @@ function renderAppContent(appId, mode = 'normal') {
               <div class="profile-identity">
                 <div class="profile-name-row">
                   <h2>${escapeHtml(displayName)}</h2>
+                  ${ownReputationMarkup()}
                 </div>
                 <div class="profile-role">${escapeHtml(citizenHandle)}</div>
               </div>
@@ -10042,7 +10093,7 @@ function renderAppContent(appId, mode = 'normal') {
       }
     }, 1000);
 
-    loadMoneytreeView();
+    return loadMoneytreeView();
   }
 
   if (appId === 'moderator') {
@@ -12092,7 +12143,7 @@ function renderAppContent(appId, mode = 'normal') {
   if (appId === 'store') {
     renderStoreApp();
     if (!storeState.hasLoaded) {
-      loadStoreCatalog();
+      return loadStoreCatalog();
     }
     return;
   }
@@ -12100,15 +12151,14 @@ function renderAppContent(appId, mode = 'normal') {
   if (appId === 'assetmap') {
     renderAssetMapApp();
     if (!assetMapState.loaded) {
-      void loadAssetMapData();
+      return loadAssetMapData();
     }
     return;
   }
 
   if (appId === 'lucky7') {
     renderLucky7App();
-    loadLucky7History();
-    return;
+    return loadLucky7History();
   }
 
   if (appId === 'localnews') {
@@ -12376,7 +12426,7 @@ function renderAppContent(appId, mode = 'normal') {
 
     renderLocalNewsShell();
     if (!localNewsState.articles.length && !localNewsState.loading) {
-      loadLocalNewsArticles();
+      return loadLocalNewsArticles();
     }
     return;
   }
@@ -12384,7 +12434,7 @@ function renderAppContent(appId, mode = 'normal') {
   if (appId === 'voting') {
     renderVotingApp();
     if (!votingState.loading) {
-      loadVotingData();
+      return loadVotingData();
     }
     return;
   }
@@ -12439,17 +12489,77 @@ function openCreatorNotificationTarget(item) {
   openApp('moderator');
 }
 
+// App launch screens (app-launch.js): shown while an app is genuinely initializing, removed as soon
+// as its first load settles. Apps already launched this session open without one.
+const launchedApps = new Set();
+const APP_LAUNCH_FAILED = 'This app could not load. Check your connection and try again.';
+const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+function showAppLaunch(appId, extra = {}) {
+  const app = appCatalog[appId] || {};
+  return window.TyrannyAppLaunch?.show({ name: app.name || appId, icon: app.icon, color: app.color, ...extra }) || null;
+}
+
+function trackAppLaunch(appId, pending, retry) {
+  if (launchedApps.has(appId) || !pending || typeof pending.then !== 'function') return;
+  const splash = showAppLaunch(appId);
+  if (!splash) return;
+  // Safety net: never hold an app behind the launch screen; its own loading state takes over.
+  const timer = setTimeout(() => splash.ready(), 15000);
+  Promise.resolve(pending).then(() => {
+    launchedApps.add(appId);
+    splash.ready();
+  }, (error) => {
+    console.error(`Unable to load ${appId}.`, error);
+    splash.fail(APP_LAUNCH_FAILED, { retry, home: () => returnHome() });
+  }).finally(() => clearTimeout(timer));
+}
+
+// iMap: download its scripts (measured progress), let the launch screen paint, build and open the
+// city, then wait until the first city frame is drawn. A second tap while loading reuses the same run.
+let imapLaunchPromise = null;
+function openIMapWithLaunch() {
+  if (imapLaunchPromise) return imapLaunchPromise;
+  const loader = window.TyrannyIMapLoader;
+  if (typeof loader?.load !== 'function' || !window.TyrannyAppLaunch) {
+    if (typeof loader?.open === 'function') return loader.open();
+    window.TyrannyIMap?.open();
+    return Promise.resolve(true);
+  }
+  const cold = !launchedApps.has('imap');
+  const splash = showAppLaunch('imap', { immediate: cold });
+  imapLaunchPromise = (async () => {
+    try {
+      const needsScripts = !loader.isLoaded?.();
+      await loader.load(needsScripts ? (f) => splash.progress(f * 0.6, 'Loading the city…') : undefined);
+      if (!splash.active) return false;                     // the player left before it finished
+      if (cold) { splash.progress(0.65, 'Building the city…'); await nextPaint(); }
+      if (!splash.active) return false;
+      window.TyrannyIMap.open();
+      if (cold) splash.progress(0.95, 'Almost there…');
+      await window.TyrannyIMap.whenReady?.();
+      launchedApps.add('imap');
+      splash.ready();
+      return true;
+    } catch (error) {
+      console.error('Unable to load iMap.', error);
+      splash.fail('iMap could not load. Check your connection and try again.', { retry: () => openApp('imap'), home: () => returnHome() });
+      return false;
+    } finally {
+      imapLaunchPromise = null;
+    }
+  })();
+  return imapLaunchPromise;
+}
+
 function openApp(appId, mode = 'normal', options = {}) {
   if (appId !== 'stockmarket') window.TyrannyStockMarket?.close();
   if (appId === 'imap') {
     imapReturnNav()?.clear();
-    if (typeof window.TyrannyIMapLoader?.open === 'function') {
-      void window.TyrannyIMapLoader.open();
-    } else {
-      window.TyrannyIMap?.open();
-    }
+    void openIMapWithLaunch();
     return;
   }
+  window.TyrannyAppLaunch?.cancel();
   if (appId !== 'moderator') window.TyrannyActivityCenter?.deactivate();
   window.TyrannyCreatorNotifications?.close(false);
   if (appId !== 'social') cleanupSocialChatRealtime();
@@ -12457,9 +12567,10 @@ function openApp(appId, mode = 'normal', options = {}) {
   const shouldRefreshApp = appId === 'tutorial' || appId === 'moderator' || appId === 'voting' || appId === 'associates' || appId === 'assetmap' || appId === 'stockmarket' || !appWindow.dataset.initialized || appWindow.dataset.mode !== mode;
 
   if (shouldRefreshApp) {
-    renderAppContent(appId, mode);
+    const firstLoad = renderAppContent(appId, mode);
     appWindow.dataset.initialized = 'true';
     appWindow.dataset.mode = mode;
+    trackAppLaunch(appId, firstLoad, () => { delete appWindow.dataset.initialized; openApp(appId, mode, options); });
   }
 
   document.querySelectorAll('.app-window').forEach((windowNode) => {
@@ -12512,6 +12623,7 @@ function imapReturnNav() {
 
 function returnHome() {
   imapReturnNav()?.clear();
+  window.TyrannyAppLaunch?.cancel();
   window.TyrannyStockMarket?.close();
   window.TyrannyActivityCenter?.deactivate();
   cleanupSocialChatRealtime();
@@ -12787,6 +12899,7 @@ async function bootstrapAuthSession() {
       window.TyrannyCreatorNotifications?.stop();
       window.TyrannyLiveBalance?.stop();
       window.TyrannyOnboarding?.stop();
+      cancelIMapPreload();
       window.TyrannyNotifications?.stop();
       diagnostics.sessionExists = false;
       diagnostics.userId = null;
@@ -12857,6 +12970,7 @@ async function bootstrapAuthSession() {
     window.TyrannyCreatorNotifications?.start(profileState.citizen?.id);
     window.TyrannyLiveBalance?.start(profileState.citizen);
     window.TyrannyOnboarding?.ready(getCitizenTourContext());
+    scheduleIMapPreload();
   } catch (error) {
     console.error('session handling failed', error);
     if (epoch !== authBootstrapEpoch) return;
@@ -12873,6 +12987,25 @@ async function bootstrapAuthSession() {
 
 function getAuthClient() {
   return window.TYRANNY_SUPABASE;
+}
+
+// Prepare iMap in the background once the signed-in home screen has settled: the loader waits for
+// idle time, skips data-saver / 2G / low-memory devices, and never touches the network beyond static
+// files, so sign-in and the home screen are never delayed.
+let imapPreloadTimer = null;
+let imapPreloadRun = null;
+function scheduleIMapPreload() {
+  clearTimeout(imapPreloadTimer);
+  imapPreloadTimer = setTimeout(() => {
+    imapPreloadTimer = null;
+    if (!authState.ready || typeof window.TyrannyIMapLoader?.preload !== 'function') return;
+    imapPreloadRun = window.TyrannyIMapLoader.preload();
+  }, 2500);
+}
+function cancelIMapPreload() {
+  clearTimeout(imapPreloadTimer);
+  imapPreloadTimer = null;
+  imapPreloadRun?.cancel?.();
 }
 
 function getAuthRedirectUrl() {
@@ -13231,6 +13364,8 @@ function initializeAuthUi() {
         imapReturnNav()?.clear();
         window.TyrannyIMap?.close();
         window.TyrannyIMap?.release?.('logout');   // free the 3D city's GPU/CPU resources
+        cancelIMapPreload();
+        window.TyrannyAppLaunch?.cancel();
         window.TyrannyLeveling?.reset();
         window.TyrannyActivityCenter?.reset();
         window.TyrannyCreatorNotifications?.stop();

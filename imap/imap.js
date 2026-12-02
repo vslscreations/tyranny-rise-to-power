@@ -1299,6 +1299,7 @@
   let root, viewport, stage, svg, avatarG, encampmentFallback;
   // 3D city renderer (imap/imap-city-renderer.js): presentation only, fed from the state below.
   let city3d = null, board3d = null, host3d = null, mode3d = false, pendingWalk3d = null;
+  let deferredManifest = null;      // 2D artwork waiting for a 2D fallback (see build())
   const layers = {};
   let peerAvatarLayer = null;
   let presence = null;
@@ -1566,8 +1567,10 @@
     bindInput();
     root.addEventListener('click', onAction);
     state.built = true;
-    applyAssets(manifest);
-    init3D();
+    // The 2D raster artwork (~6 MB) only dresses the SVG map. In 3D mode that map is hidden, so the
+    // artwork is fetched only if the map falls back to 2D (fallbackTo2D applies it then).
+    if (init3D()) deferredManifest = manifest;
+    else applyAssets(manifest);
   }
 
   /* ---- 3D renderer (default on compatible devices; 2D SVG map stays as the fallback) ---- */
@@ -1640,6 +1643,7 @@
     if (!mode3d && !city3d) return;
     mode3d = false; state.renderer = '2d'; state.rendererReason = reason || 'fallback';
     root?.classList.remove('imap-3d-mode');
+    if (deferredManifest) { const m = deferredManifest; deferredManifest = null; applyAssets(m); }
     const finishing = pendingWalk3d; pendingWalk3d = null;
     try { board3d?.destroy(); } catch { /* ignore */ }
     try { city3d?.destroy(); } catch { /* ignore */ }
@@ -2542,6 +2546,22 @@
   }
 
   /* ---- Public API ---- */
+  // Resolves once the opened map has drawn a new frame (3D) or immediately (2D), so a loading screen
+  // can stay up exactly until the city is visible. Resolves false if iMap is closed meanwhile.
+  let readyBaseline = 0;
+  function whenReady(timeoutMs = 20000) {
+    return new Promise((resolve) => {
+      const started = Date.now();
+      const check = () => {
+        if (!state.open) { resolve(false); return; }
+        if (!mode3d || !city3d) { resolve(true); return; }
+        const rendered = city3d.stats()?.rendered || 0;
+        if (rendered > readyBaseline || Date.now() - started > timeoutMs) { resolve(true); return; }
+        requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    });
+  }
   function open() {
     build();
     root.classList.add('open');
@@ -2551,6 +2571,7 @@
     try { window.TyrannyIMapReturn?.clear(); } catch { /* navigation helper not loaded */ }
     document.getElementById('home-screen')?.classList.add('hidden');
     if (mode3d && city3d) {
+      readyBaseline = city3d.stats()?.rendered || 0;
       city3d.setSafeArea(safeArea3d());
       city3d.setPlayerSquare(currentSquare(), { animate: false });
       if (!city3d.open()) fallbackTo2D(city3d.state());  // fallback() normally fires first
@@ -2609,7 +2630,7 @@
   window.addEventListener('online', () => { if (state.open && walk) void walk.retryNow(); });
 
   return (window.TyrannyIMap = {
-    open, close, isOpen: () => state.open, refresh: refreshHud, geometry: GEO, clock: CLOCK,
+    open, close, whenReady, isOpen: () => state.open, refresh: refreshHud, geometry: GEO, clock: CLOCK,
     openBuilding: (key) => { if (!GEO.LOCATIONS[key]) return false; open(); openLocation(key); return true; },
     walkView: () => ({ walkMode: state.walkMode, square: currentSquare(), ...(walk ? walk.view() : {}) }),
     encounterView: () => (encounter ? encounter.view() : null),

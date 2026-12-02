@@ -53,14 +53,24 @@
       return promise;
     }
 
-    function load() {
+    const progressListeners = new Set();
+    function reportProgress() {
+      const all = [...OPTIONAL_SCRIPTS, ...IMAP_SCRIPTS];
+      const done = all.filter((src) => loaded.has(src)).length;
+      for (const fn of progressListeners) { try { fn(done / all.length); } catch { /* listener errors never block loading */ } }
+    }
+
+    function load(onProgress) {
       if (!doc?.head) return Promise.reject(new Error('iMap script loader is unavailable.'));
+      if (typeof onProgress === 'function') { progressListeners.add(onProgress); reportProgress(); }
+      const settle = (value) => { if (onProgress) progressListeners.delete(onProgress); return value; };
       if (!loadPromise) {
-        const optional = OPTIONAL_SCRIPTS.map((src) => loadScript(src).catch((error) => {
+        const track = (promise) => promise.then((value) => { reportProgress(); return value; });
+        const optional = OPTIONAL_SCRIPTS.map((src) => track(loadScript(src)).catch((error) => {
           try { target.console?.warn?.('iMap 3D renderer unavailable; the 2D map will be used.', error); } catch { /* ignore */ }
           return null;
         }));
-        loadPromise = Promise.all([...optional, ...IMAP_SCRIPTS.map(loadScript)]).then(() => {
+        loadPromise = Promise.all([...optional, ...IMAP_SCRIPTS.map((src) => track(loadScript(src)))]).then(() => {
           if (typeof target.TyrannyIMap?.open !== 'function' && !options.openIMap) {
             throw new Error('iMap did not initialize after its scripts loaded.');
           }
@@ -70,12 +80,61 @@
           throw error;
         });
       }
-      return loadPromise;
+      return loadPromise.then(settle, (error) => { settle(); throw error; });
     }
 
-    function open() {
+    // Idle-time preparation after sign-in, so the first open does not wait for downloads or texture
+    // generation. Never runs on data-saver / 2G connections or low-memory devices, never blocks input
+    // (each step waits for idle time), and only executes the renderer bundle (no network or database
+    // code); the other iMap scripts are only fetched into the HTTP cache.
+    let preloadPromise = null;
+    function idle(timeout = 2000) {
+      return new Promise((resolve) => {
+        if (typeof target.requestIdleCallback === 'function') target.requestIdleCallback(() => resolve(true), { timeout });
+        else target.setTimeout(() => resolve(true), 50);
+      });
+    }
+    function preloadAllowed() {
+      const nav = target.navigator || {};
+      const conn = nav.connection || {};
+      if (conn.saveData) return false;
+      if (/(^|-)2g$/.test(String(conn.effectiveType || ''))) return false;
+      if ((nav.deviceMemory || 8) <= 2) return false;
+      try { if (target.localStorage?.getItem('tyranny.imap.renderer') === '2d') return false; } catch { /* storage unavailable */ }
+      return true;
+    }
+    function prefetch(src) {
+      if (loaded.has(src) || pending.has(src) || doc.querySelector?.(`link[data-imap-prefetch="${src}"]`)) return;
+      const link = doc.createElement('link');
+      const resource = `./${src}`;
+      link.rel = 'prefetch'; link.as = 'script';
+      link.href = typeof target.TyrannyVersionedAssetUrl === 'function' ? target.TyrannyVersionedAssetUrl(resource) : resource;
+      link.setAttribute('data-imap-prefetch', src);
+      doc.head.appendChild(link);
+    }
+    function preload() {
+      if (preloadPromise) return preloadPromise;
+      if (!doc?.head || !preloadAllowed()) return Promise.resolve(false);
+      let cancelled = false;
+      preloadPromise = (async () => {
+        await idle();
+        for (const src of OPTIONAL_SCRIPTS) await loadScript(src).catch(() => null);
+        reportProgress();
+        IMAP_SCRIPTS.forEach(prefetch);
+        const R = target.TyrannyCityRenderer;
+        if (!R || typeof R.prewarm !== 'function') return false;
+        let supported = false;
+        try { supported = !!R.isSupported()?.ok; } catch { supported = false; }
+        if (!supported) return false;
+        return R.prewarm(() => (cancelled || target.document?.hidden ? Promise.resolve(!cancelled).then((go) => go && idle(4000)) : idle()));
+      })().catch(() => false);
+      preloadPromise.cancel = () => { cancelled = true; };
+      return preloadPromise;
+    }
+
+    function open(onProgress) {
       if (openPromise) return openPromise;
-      openPromise = load().then(() => {
+      openPromise = load(onProgress).then(() => {
         openIMap();
         return true;
       }).catch((error) => {
@@ -85,7 +144,7 @@
       return openPromise;
     }
 
-    return { open, load };
+    return { open, load, preload, isLoaded: () => !!loadPromise && IMAP_SCRIPTS.every((src) => loaded.has(src)) };
   }
 
   if (typeof module === 'object' && module.exports) {
