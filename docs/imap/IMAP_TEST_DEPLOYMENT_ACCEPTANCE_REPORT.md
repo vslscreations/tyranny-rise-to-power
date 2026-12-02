@@ -1,5 +1,7 @@
 # iMap TEST deployment and acceptance report
 
+**Current integration handoff:** see [`../UNIFIED_TEST_DELIVERY_REPORT.md`](../UNIFIED_TEST_DELIVERY_REPORT.md) for the reconciled branch, later catalog/XP migrations, and current verification totals. This report remains the historical record for the iMap-specific rollout.
+
 Status: **approved database rollout is complete on TEST; authenticated gameplay and full capacity acceptance remain pending.** No Production project or GitHub Pages deployment was accessed or performed.
 
 ## Target and preservation

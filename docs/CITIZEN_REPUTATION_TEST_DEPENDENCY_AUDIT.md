@@ -1,5 +1,7 @@
 # Citizen Reputation Phase 1 — TEST dependency audit
 
+**Historical snapshot:** the rollout status in this audit is superseded by [`UNIFIED_TEST_DELIVERY_REPORT.md`](UNIFIED_TEST_DELIVERY_REPORT.md). Social/profile/reputation versions remain applied; the report records later owner-helper, FakeBook, Club Tyranny and Basic Apartment changes.
+
 Date: 2026-12-01
 Target: Supabase TEST `lbudrtbplhztjsazbito` only
 Worktree: `feature/citizen-reputation-phase-1` at accepted base `12a41b4`
