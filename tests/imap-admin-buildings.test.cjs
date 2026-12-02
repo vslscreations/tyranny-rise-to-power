@@ -58,6 +58,7 @@ const files = [
   'supabase/migrations/20261202000055_imap_admin_citizen_inspection.sql',
   'supabase/migrations/20261202000056_imap_admin_game_rules.sql',
   'supabase/migrations/20261203000007_imap_admin_rules_crime_avoided_key.sql',
+  'supabase/migrations/20261203000008_imap_admin_rules_apply_safeupdate.sql',
 ];
 
 const rulesTestSchema = `
@@ -94,7 +95,7 @@ async function setup() {
     walking.realtimeMigrationSql(), walking.encounterMigrationSql(), read(files[0]), read(files[1]),
     read(files[2]), ownerCheckSql(), read(files[3]), read(files[4]), read(files[5]), notificationSetup,
     read(files[6]), "CREATE FUNCTION public.is_newsroom_moderator_for_authenticated_user() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;",
-    read(files[7]), read(files[8]), read(files[9]), read(files[10]), rulesTestSchema, read(files[11]), read(files[12])]) await db.exec(sql);
+    read(files[7]), read(files[8]), read(files[9]), read(files[10]), rulesTestSchema, read(files[11]), read(files[12]), read(files[13])]) await db.exec(sql);
   return db;
 }
 
@@ -344,6 +345,11 @@ test('D19 rules are owner-proposed, safety-validated, audited, and schedule walk
   }
   const audit = (await db.query("SELECT action,domain FROM public.imap_admin_audit WHERE domain='rules' ORDER BY id")).rows;
   assert.deepEqual(audit.map((entry) => entry.action), ['rules.propose','rules.apply']);
+  // Supabase API requests run with pg-safeupdate: every UPDATE/DELETE in apply needs a WHERE clause.
+  const applySrc = (await db.query("SELECT prosrc FROM pg_proc WHERE proname = 'imap_admin_rules_apply'")).rows[0].prosrc;
+  const writes = applySrc.match(/\b(UPDATE\s+public\.|DELETE\s+FROM\s+public\.)[\s\S]*?;/g);
+  assert.ok(writes.length >= 10);
+  for (const statement of writes) assert.match(statement, /\bWHERE\b/, `missing WHERE: ${statement.slice(0, 80)}`);
 });
 
 test('walking rules UI derives the fixed-route step limit and requires proposal confirmation', async () => {
