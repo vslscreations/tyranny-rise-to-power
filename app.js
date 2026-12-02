@@ -1878,6 +1878,10 @@ function openSocialProfileView(targetCitizenId) {
 }
 
 function closeSocialProfileView() {
+  // Profiles opened from the iMap event board go back to the board when closed.
+  const eventReturn = window.__imapEventProfileReturn;
+  window.__imapEventProfileReturn = null;
+  const fromEventBoard = eventReturn && String(socialState.profileView?.targetCitizenId) === eventReturn.citizenId;
   const returnButton = socialState.profileView?.moneytreeAuthorButton;
   resetProfileRelationshipPickerState();
 
@@ -1894,6 +1898,7 @@ function closeSocialProfileView() {
   };
 
   renderSocialApp();
+  if (fromEventBoard) { eventReturn.back(); return; }
   if (returnButton) {
     openApp('moneytree');
     returnButton.focus({ preventScroll: true });
@@ -12512,6 +12517,7 @@ function imapReturnNav() {
 
 function returnHome() {
   imapReturnNav()?.clear();
+  window.__imapEventProfileReturn = null;
   window.TyrannyStockMarket?.close();
   window.TyrannyActivityCenter?.deactivate();
   cleanupSocialChatRealtime();
