@@ -5,7 +5,6 @@ Date: 2026-12-01 (Pacific)
 ## Branch and source checkpoints
 
 - Integration branch: `integration/closed-beta-test`.
-- Final delivery documentation checkpoint: `03abe02`.
 - Source apartment checkpoint: `e969716` (`feature/basic-apartment`).
 - Frozen iMap source checkpoint: `1d0b8e8` (`imap/3d-integration`). It is an ancestor of this branch; `imap/imap.js`, `imap/imap.css`, and `imap/imap-assets.js` match that checkpoint.
 - Citizen Reputation source checkpoint: `a746957` (`fix/test-owner-social-xp`), merged once into the apartment line at merge commit `01f9b4f`.
