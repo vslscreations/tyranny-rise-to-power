@@ -40,14 +40,14 @@ Before the catalog migration, TEST had six citizens, six private citizen rows, n
 
 The first regression attempt used an invalid host locale for temporary PostgreSQL checks. The suite was rerun with a valid UTF-8 locale and passed completely. No remaining local test failures are known.
 
-## Authenticated FakeBook settlement still required
+## Authenticated FakeBook settlement
 
-The server-side rule and duplicate protection are deployed and covered by tests, but a live, signed-in post has **not** been created. The previously saved dedicated-account credential was unavailable to this session, and the signed-in owner/Jones account must not be used for reward testing. No temporary post or XP was created; nothing was deleted or adjusted to mask activity. The baseline inspected before this delivery was six citizens and zero aggregate XP.
+Walk Test A (`@imap_walk_test_a`) was verified before posting at $0, Level 1, 0 XP, with no posts in the Latest feed. One temporary FakeBook post was published. The browser confirmed “Post published”; the refreshed citizen card showed 1 XP. A read-only TEST ledger query tied the post to one `social_post` ledger row, and a second read-only query after cleanup showed the post's `deleted_at` set while XP remained 1. The configured social-post rule is 1 XP, the matching event has a single ledger entry, and the database's `(citizen_id, activity_key, event_key)` uniqueness plus local duplicate-idempotency tests protect against repeat settlement. No retry post was created.
 
-To complete the explicitly authorized live acceptance, sign in at `http://localhost:8787/` as the dedicated `imap-walk-test-a@example.test` account and leave the app ready on FakeBook. Do not send its password in chat. Then create one temporary post, verify exactly one XP ledger award, retry the same logical event only if the UI permits a safe idempotency check, and delete only that temporary post. Preserve the legitimate XP reward and audit records. No reputation adjustment is to be generated.
+The temporary post was removed through FakeBook's Delete action. The Latest feed then showed no posts. The 1 XP reward and its ledger entry were intentionally retained; the wallet stayed at $0. No account, balance, reward ledger, or reputation data was manually adjusted. MoneyTree remains 5 XP and no reputation gameplay adjustment was generated.
 
 ## Delivery state
 
 The integrated local TEST build is available at **http://localhost:8787/**. It is served by `tools/dev-test-server.cjs`, which rejects a non-TEST config and injects only the TEST project configuration. Use the branch and report above as the unified handoff. Do not deploy this branch to Production or GitHub Pages without separate authorization.
 
-The only remaining user-dependent acceptance step is the authenticated dedicated Walk Test A FakeBook post and cleanup described above. iMap and apartment visual acceptance were already approved by the owner; reputation owner acceptance and migration results were accepted.
+iMap and apartment visual acceptance were already approved by the owner; reputation owner acceptance and migration results were accepted. The controlled authenticated FakeBook reward check is complete.
