@@ -22,6 +22,7 @@
     { id: 'citizens', title: 'Citizens & presence' },
     { id: 'buildings', title: 'Buildings & chat' },
     { id: 'billboards', title: 'Billboards' },
+    { id: 'events', title: 'Live events' },
     { id: 'analytics', title: 'Analytics' },
     { id: 'audit', title: 'Audit history' },
   ];

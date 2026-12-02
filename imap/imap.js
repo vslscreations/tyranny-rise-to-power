@@ -2546,6 +2546,40 @@
   }
 
   /* ---- Public API ---- */
+  // Live events (imap-live-events.js): compact card in the HUD, board on tap. Created on open and
+  // destroyed on close, so its Realtime channel exists only while iMap is open.
+  let liveEvents = null;
+  function liveEventsSubscribe(topic, handlers) {
+    const client = typeof getAuthClient === 'function' ? getAuthClient() : null;
+    if (!client?.channel) { handlers.status?.('CHANNEL_ERROR'); return () => {}; }
+    let channel = client.channel(topic, { config: { private: true } });
+    for (const [name, fn] of Object.entries(handlers)) if (name !== 'status') channel = channel.on('broadcast', { event: name }, () => fn());
+    channel.subscribe((status) => handlers.status?.(status));
+    return () => { void client.removeChannel(channel); };
+  }
+  function openEventProfile(citizenId) {
+    close();
+    openApp('social', 'normal', { source: 'imap' });       // shows the shared "Return to iMap" button
+    window.__imapEventProfileReturn = { citizenId: String(citizenId), back: () => { openApp('imap'); reopenEventBoard(); } };
+    if (typeof openSocialProfileView === 'function') openSocialProfileView(citizenId);
+    else void loadSocialProfileView(citizenId);
+  }
+  function reopenEventBoard() {
+    let tries = 0;
+    const attempt = () => { if (liveEvents?.openBoard()) return; if (++tries < 40) setTimeout(attempt, 150); };
+    attempt();
+  }
+  function startLiveEvents() {
+    if (liveEvents || !window.TyrannyLiveEvents?.create) return;
+    const host = root.querySelector('.imap-hud-top');
+    if (!host) return;
+    liveEvents = window.TyrannyLiveEvents.create({
+      host,
+      rpc: (name, args) => getAuthClient().rpc(name, args),
+      subscribe: liveEventsSubscribe,
+      onProfile: openEventProfile,
+    });
+  }
   // Resolves once the opened map has drawn a new frame (3D) or immediately (2D), so a loading screen
   // can stay up exactly until the city is visible. Resolves false if iMap is closed meanwhile.
   let readyBaseline = 0;
@@ -2581,6 +2615,7 @@
       else { computeMinScale(); apply(); }
     }
     refreshHud();
+    startLiveEvents();
     window.TyrannyWorldClock?.start();
     observePlayerHud();
     clearInterval(state.clockTimer);
@@ -2597,6 +2632,7 @@
     if (!root) return;
     closeSheet();
     root.classList.remove('open');
+    liveEvents?.destroy(); liveEvents = null;
     state.open = false;
     renderedPresenceKey = null; peerAvatarLayer?.replaceChildren();
     hudObserver?.disconnect();
@@ -2630,7 +2666,7 @@
   window.addEventListener('online', () => { if (state.open && walk) void walk.retryNow(); });
 
   return (window.TyrannyIMap = {
-    open, close, whenReady, isOpen: () => state.open, refresh: refreshHud, geometry: GEO, clock: CLOCK,
+    open, close, whenReady, openEventBoard: () => !!liveEvents?.openBoard(), isOpen: () => state.open, refresh: refreshHud, geometry: GEO, clock: CLOCK,
     openBuilding: (key) => { if (!GEO.LOCATIONS[key]) return false; open(); openLocation(key); return true; },
     walkView: () => ({ walkMode: state.walkMode, square: currentSquare(), ...(walk ? walk.view() : {}) }),
     encounterView: () => (encounter ? encounter.view() : null),
