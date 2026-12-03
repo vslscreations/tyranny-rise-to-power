@@ -29,7 +29,9 @@ if (process.argv.includes('--check')) {
   console.log(ok ? `imap-city-renderer.js is up to date (${hash})` : `imap-city-renderer.js is STALE: run node renderer3d/build.mjs`);
   process.exit(ok ? 0 : 1);
 }
-const result = await build({ entryPoints: [path.join(SRC, 'index.js')], bundle: true, minify: true, format: 'iife', target: ['es2020', 'safari15'], write: false, legalComments: 'eof' });
+// Persistent atlas cache key: changes whenever the procedural artwork or three.js changes.
+const atlasKey = (() => { const h = crypto.createHash('sha256'); for (const f of ['textures.js', 'atlas.js', 'rng.js']) h.update(fs.readFileSync(path.join(SRC, f))); h.update(JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules', 'three', 'package.json'), 'utf8')).version); return h.digest('hex').slice(0, 16); })();
+const result = await build({ entryPoints: [path.join(SRC, 'index.js')], define: { __ATLAS_CACHE_KEY__: JSON.stringify(atlasKey) }, bundle: true, minify: true, format: 'iife', target: ['es2020', 'safari15'], write: false, legalComments: 'eof' });
 const js = result.outputFiles[0].text;
 for (const bad of ['DEMO_PRESENCE', 'M. Reyes', 'Test Citizen', 'steps left today', 'Liberty Avenue Street Fair', 'Town meeting', 'window.__proto']) {
   if (js.includes(bad)) throw new Error(`renderer bundle contains demo content: ${bad}`);

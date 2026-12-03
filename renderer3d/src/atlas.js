@@ -7,14 +7,23 @@
 // Tiles repeat inside their cell via a shader that wraps UVs with fract() and samples with
 // textureGrad (correct mip selection, clamped so mips never bleed across the 16 px gutters).
 import * as THREE from 'three';
-import { textures, FACADES } from './textures.js';
+import { textures, FACADES, ATLAS_TEXTURE_KEYS, textureMeta, installTextureMeta } from './textures.js';
+import { readAtlasCache, writeAtlasCache } from './atlas-cache.js';
 
 export const MAX_EMISSIVE = 1.2;          // material emissiveIntensity at night; cells store value / MAX
 const CELL = 512, GUT = 16, INNER = CELL - 2 * GUT, COLS = 7;
 
 export function releaseAfterUpload(t) {
   const im = t.image; t.userData.size = [im.width, im.height];
-  t.onUpdate = () => { if (im instanceof HTMLCanvasElement) { im.width = 1; im.height = 1; } else if (im && im.data) im.data = null; t.onUpdate = null; };
+  t.onUpdate = () => { if (im instanceof HTMLCanvasElement) { im.width = 1; im.height = 1; } else if (im && im.data) im.data = null; else im?.close?.(); t.onUpdate = null; };
+}
+function packedTex(out, hw, hh) {
+  const t = new THREE.DataTexture(out, hw, hh, THREE.RGBAFormat); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
+}
+function colorTexture(img, bitmap = false) {
+  const t = bitmap ? new THREE.Texture(img) : new THREE.CanvasTexture(img);
+  if (bitmap) { t.flipY = false; t.needsUpdate = true; }   // ImageBitmap: decoded pre-flipped
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter; return t;
 }
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 // Draw a tile into a cell with wrapped gutters so filtering at the cell edge sees the tile's own texels.
@@ -78,24 +87,54 @@ function* atlasSteps() {
   const pack = (rgbC, aC) => {
     const a = rgbC.getContext('2d').getImageData(0, 0, hw, hh).data, b = aC.getContext('2d').getImageData(0, 0, hw, hh).data, out = new Uint8Array(hw * hh * 4);
     for (let y = 0; y < hh; y++) { const sy = (hh - 1 - y) * hw * 4, dy = y * hw * 4; for (let x = 0; x < hw * 4; x += 4) { out[dy + x] = a[sy + x]; out[dy + x + 1] = a[sy + x + 1]; out[dy + x + 2] = a[sy + x + 2]; out[dy + x + 3] = b[sy + x]; } }
-    const t = new THREE.DataTexture(out, hw, hh, THREE.RGBAFormat); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
+    return packedTex(out, hw, hh);
   };
-  const colorTex = new THREE.CanvasTexture(C); colorTex.colorSpace = THREE.SRGBColorSpace; colorTex.anisotropy = 8; colorTex.minFilter = THREE.LinearMipmapLinearFilter;
+  const colorTex = colorTexture(C);
   const normalTex = pack(N, R);
   yield;
   const emisTex = pack(E, M); emisTex.colorSpace = THREE.SRGBColorSpace;
   const bytes = W * H * 4 * 1.33 + 2 * hw * hh * 4 * 1.33;
+  // what the persistent cache needs (taken before the GPU upload frees the CPU copies)
+  const meta = Object.fromEntries(ATLAS_TEXTURE_KEYS.map((k) => [k, textureMeta(k)]));
+  const source = { C, normal: normalTex.image.data, emis: emisTex.image.data, W, H, hw, hh, meta };
   // once uploaded, drop the CPU copies (≈ 54 MB of canvas/array memory); GPU copies stay
   for (const t of [colorTex, normalTex, emisTex]) releaseAfterUpload(t);
   // the per-style canvases are no longer needed on the GPU; release their textures
   for (const set of [...Object.values(T.facades), T.storefront]) for (const t of [set.map, set.normalMap, set.roughnessMap, set.emissiveMap]) if (t) { t.dispose(); t.image = null; }   // CPU canvases too
-  return { colorTex, normalTex, emisTex, rects, info, size: [W, H], bytes };
+  return { colorTex, normalTex, emisTex, rects, info, size: [W, H], bytes, source };
+}
+function fromCache(c) {
+  const colorTex = colorTexture(c.bitmap, true), normalTex = packedTex(c.normal, c.hw, c.hh), emisTex = packedTex(c.emis, c.hw, c.hh);
+  emisTex.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [colorTex, normalTex, emisTex]) releaseAfterUpload(t);
+  return { colorTex, normalTex, emisTex, rects: c.rects, info: c.info, size: [c.W, c.H], bytes: c.W * c.H * 4 * 1.33 + 2 * c.hw * c.hh * 4 * 1.33, cached: true };
+}
+// Snapshot a freshly generated atlas for the persistent cache. toBlob() copies the canvas now and
+// encodes off the main thread; the write itself waits until the page is idle.
+function saveLater(a) {
+  const s = a.source; delete a.source;
+  if (!s || typeof s.C.toBlob !== 'function' || !globalThis.indexedDB) return;
+  const color = new Promise((resolve) => { try { s.C.toBlob(resolve, 'image/png'); } catch { resolve(null); } });
+  const rec = { color, normal: s.normal, emis: s.emis, W: s.W, H: s.H, hw: s.hw, hh: s.hh, rects: a.rects, info: a.info, meta: s.meta };
+  const idle = globalThis.requestIdleCallback || ((f) => setTimeout(f, 3000));
+  idle(() => { void writeAtlasCache(rec); }, { timeout: 10000 });
 }
 function runSteps(it) { for (;;) { const r = it.next(); if (r.done) return r.value; } }
 export function buildAtlas() { return runSteps(atlasSteps()); }
 
 // Idle-time prewarm: one atlas prepared ahead of the first build, consumed by takeAtlas().
 let PREBUILT = null, BUILDING = null;
+// Persistent cache first: decoding happens off the main thread, so this is cheap even during sign-in.
+// On a hit the atlas-only procedural textures are not generated at all (only their tile sizes are kept).
+let CACHE_TRIED = null;
+export function loadCachedAtlas() {
+  if (PREBUILT) return Promise.resolve(true);
+  return CACHE_TRIED || (CACHE_TRIED = readAtlasCache().then((c) => {
+    if (!c || PREBUILT || BUILDING) { c?.bitmap?.close?.(); return !!PREBUILT; }
+    if (!installTextureMeta(c.meta)) { c.bitmap.close?.(); return false; }
+    PREBUILT = fromCache(c); return true;
+  }));
+}
 export async function prewarmAtlas(wait) {
   if (PREBUILT) return true;
   const it = BUILDING || (BUILDING = atlasSteps());
@@ -109,14 +148,14 @@ export async function prewarmAtlas(wait) {
 export function atlasReady() { return !!PREBUILT; }
 // The build uses the prewarmed atlas when there is one (finishing a half-built one synchronously).
 export function takeAtlas() {
-  if (PREBUILT) { const a = PREBUILT; PREBUILT = null; return a; }
-  if (BUILDING) { const it = BUILDING; BUILDING = null; return runSteps(it); }
-  return buildAtlas();
+  if (PREBUILT) { const a = PREBUILT; PREBUILT = null; if (a.source) saveLater(a); return a; }
+  if (BUILDING) { const it = BUILDING; BUILDING = null; const a = runSteps(it); saveLater(a); return a; }
+  const a = buildAtlas(); saveLater(a); return a;
 }
 // Dropped with the textures (teardown / context loss): the next build starts from scratch.
 export function resetAtlas() {
   if (PREBUILT) for (const t of [PREBUILT.colorTex, PREBUILT.normalTex, PREBUILT.emisTex]) t.dispose();
-  PREBUILT = null; BUILDING = null;
+  PREBUILT = null; BUILDING = null; CACHE_TRIED = null;
 }
 
 // Atlas material: MeshStandardMaterial + per-vertex cell rect, material params, AO, cutaway.

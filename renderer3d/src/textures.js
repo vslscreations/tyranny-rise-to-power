@@ -488,4 +488,21 @@ export async function prewarmTextures(wait) {
   }
   return true;
 }
+// Textures whose images are only drawn into the world atlas; everything else reads just their sizes.
+export const ATLAS_TEXTURE_KEYS = [...Object.keys(FACADES).map((k) => `facade:${k}`), 'storefront', 'roofLight', 'roofDark', 'roofTar', 'asphalt', 'sidewalk', 'promenade', 'plaza', 'grass', 'dirt'];
+const lookup = (k) => (LIB ? (k.startsWith('facade:') ? LIB.facades[k.slice(7)] : LIB[k]) : PARTIAL?.[k]);
+/** The non-image fields of an atlas texture (tile sizes), as stored by the atlas cache. */
+export function textureMeta(k) {
+  const o = lookup(k) || {}, m = {};
+  for (const [f, v] of Object.entries(o)) if (v === null || typeof v !== 'object') m[f] = v;
+  return m;
+}
+/** Atlas cache hit: keep only the sizes of the atlas textures, so they are never generated. */
+export function installTextureMeta(meta) {
+  if (!meta || !ATLAS_TEXTURE_KEYS.every((k) => meta[k] && typeof meta[k] === 'object')) return false;
+  if (LIB) return true;
+  PARTIAL = PARTIAL || {};
+  for (const k of ATLAS_TEXTURE_KEYS) { forEachTexture([PARTIAL[k]], (t) => t.dispose()); PARTIAL[k] = { ...meta[k] }; }
+  return true;
+}
 export function texturesReady() { return !!LIB || (!!PARTIAL && steps().every(([k]) => k in PARTIAL)); }

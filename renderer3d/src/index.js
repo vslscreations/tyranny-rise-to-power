@@ -2,7 +2,7 @@
 import { createCityRenderer, detectSupport, VERSION, SQUARE_COUNT, CORNERS } from './renderer.js';
 import { createBillboardAdapter } from './billboard-adapter.js';
 import { prewarmTextures, texturesReady } from './textures.js';
-import { prewarmAtlas, atlasReady } from './atlas.js';
+import { prewarmAtlas, atlasReady, loadCachedAtlas } from './atlas.js';
 
 const api = {
   version: VERSION, SQUARE_COUNT, CORNERS,
@@ -17,7 +17,9 @@ const api = {
    * textures in small steps (`wait` resolves when the page is idle; resolve false to stop). No WebGL,
    * no network, no change to the rendered result. Returns a promise of true when ready.
    */
-  prewarm: async (wait = () => new Promise((r) => setTimeout(() => r(true), 0))) => (await prewarmTextures(wait)) && prewarmAtlas(wait),
+  prewarm: async (wait = () => new Promise((r) => setTimeout(() => r(true), 0))) => (await loadCachedAtlas()) || ((await prewarmTextures(wait)) && prewarmAtlas(wait)),
+  /** Starts (or returns) the persistent atlas-cache read; resolves true when the next build can use it. */
+  loadCache: loadCachedAtlas,
   prewarmed: () => texturesReady() && atlasReady(),
 };
 if (typeof window !== 'undefined') window.TyrannyCityRenderer = api;

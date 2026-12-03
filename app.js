@@ -12627,7 +12627,7 @@ let autoIMapOpenedFor = null;
 function prepareIMapDuringSignIn() {
   const loader = window.TyrannyIMapLoader;
   if (!loader || window.TyrannyIMap?.isOpen?.()) return;
-  void loader.load().catch(() => { /* openApp('imap') reports load errors with Retry */ });
+  void loader.load().then(() => window.TyrannyCityRenderer?.loadCache?.()).catch(() => { /* openApp('imap') reports load errors with Retry */ });
   imapPreloadRun = loader.preload();
 }
 function openIMapAfterSignIn() {
@@ -12692,6 +12692,12 @@ function openIMapWithLaunch() {
       try { performance.mark('tyr:imap-scripts'); } catch { /* timing unavailable */ }
       if (!splash.active) return false;                     // the player left before it finished
       if (cold) { splash.progress(0.65, 'Loading...'); await nextPaint(); }
+      // A cached city atlas decodes off the main thread in well under a second and replaces ~1.5 s of
+      // synchronous texture generation, so wait briefly for it (a miss resolves almost at once).
+      if (cold) {
+        const cache = window.TyrannyCityRenderer?.loadCache?.();
+        if (cache) await Promise.race([cache, new Promise((resolve) => setTimeout(resolve, 1500))]);
+      }
       if (!splash.active) return false;
       window.TyrannyIMap.open();
       if (cold) splash.progress(0.95, 'Loading...');
