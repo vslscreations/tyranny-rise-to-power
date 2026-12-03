@@ -123,3 +123,6 @@ Both are covered by the PGlite tests.
 - `supabase db push` applies 00017–00020.
 - **Also redeploy the `store-checkout-quote` Edge Function.** Otherwise the Store quote will still show /200, although the server enforces 50.
 - Decide whether social encounters should go live before applying 00020 (see section 6).
+
+## Owner decision (2026-12-03)
+Social encounters **go live** with this release. Production's `social` category stays enabled (700 bp, unchanged), and applying 00020 adds the `social.street.crossing-paths` content, so citizens will start meeting other active citizens with Say hello, Give a Gift ($50) and the locked Scam option. No activation change is needed. Deployment itself still awaits review approval.
