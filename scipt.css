@@ -8652,6 +8652,17 @@ button {
 #app-moderator .moderator-citizen-search { display: flex; align-items: stretch; gap: 8px; margin-top: 6px; }
 #app-moderator .moderator-citizen-search input { min-width: 0; flex: 1; }
 #app-moderator .moderator-citizen-search button { flex: 0 0 auto; }
+#app-moderator .moderator-bulk-owner-toggle, #app-moderator .moderator-bulk-confirm { display:flex; align-items:flex-start; gap:10px; margin:12px 0; padding:12px; border:1px solid #d5e1e8; border-radius:12px; color:#294456; font-size:.82rem; line-height:1.45; }
+#app-moderator .moderator-bulk-owner-toggle input, #app-moderator .moderator-bulk-confirm input { flex:0 0 auto; margin-top:2px; }
+#app-moderator .moderator-bulk-preview { margin:14px 0; padding:16px; border:1px solid #bed4d7; border-radius:14px; background:#f2f8f7; }
+#app-moderator .moderator-bulk-preview h4 { margin:0 0 10px; color:#254657; }
+#app-moderator .moderator-bulk-preview dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0; }
+#app-moderator .moderator-bulk-preview dl div { min-width:0; padding:10px; border-radius:9px; background:#fff; }
+#app-moderator .moderator-bulk-preview dt { color:#647c8e; font-size:.7rem; }
+#app-moderator .moderator-bulk-preview dd { margin:4px 0 0; color:#213e50; font-size:.95rem; font-weight:700; overflow-wrap:anywhere; }
+#app-moderator .moderator-bulk-audit-row { display:block; width:100%; padding:8px 0; border:0; background:transparent; color:#27566c; text-align:left; text-decoration:underline; cursor:pointer; }
+#app-moderator .moderator-bulk-audit-items { max-height:320px; overflow:auto; }
+#app-moderator .moderator-bulk-audit-items div { display:flex; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px solid #dce7eb; font-size:.75rem; }
 #app-moderator .moderator-citizen-results { display: grid; gap: 6px; margin-top: 8px; }
 #app-moderator .moderator-citizen-results:empty { display: none; }
 #app-moderator .moderator-citizen-results p, #app-moderator .moderator-citizen-hint { margin: 6px 0 0; color: #667b8d; font-size: .72rem; }
@@ -8684,6 +8695,8 @@ button {
   #app-moderator .moderator-workspace { padding: 12px 10px 28px; }
   #app-moderator .moderator-subpage-panel { padding: 15px; }
   #app-moderator .moderator-subpage-button { font-size: .67rem; }
+  #app-moderator .moderator-bulk-preview dl { grid-template-columns:1fr; }
+  #app-moderator .moderator-bulk-audit-items div { align-items:flex-start; flex-direction:column; }
 }
 
 /* The public badge carries the classification alone. */

@@ -542,6 +542,16 @@ const moderatorAppState = {
   announcement: { title: '', body: '', preview: false, busy: false, requestId: null, error: '', message: '' },
   ownerAmount: '',
   ownerReason: '',
+  ownerScope: 'citizen',
+  ownerMode: 'add',
+  ownerIncludeOwner: false,
+  ownerPreview: null,
+  ownerConfirmed: false,
+  ownerRequestKey: null,
+  ownerAuditRows: [],
+  ownerAuditDetail: null,
+  ownerAuditItemsLimit: 100,
+  ownerAuditLoading: false,
   ownerSubmitting: false,
   ownerHistory: [],
   currentSubpage: 'queue',
@@ -11151,12 +11161,20 @@ function renderAppContent(appId, mode = 'normal') {
         <div class="moneytree-review-item">
           <div class="moneytree-review-header">
             <div>
-              <div class="moneytree-review-title">Citizen balance adjustment</div>
-              <div class="moneytree-review-meta">Sensitive server-side ledger update</div>
+              <div class="moneytree-review-title">Balance adjustment</div>
+              <div class="moneytree-review-meta">Owner-only, server-authoritative adjustment with an auditable citizen ledger</div>
             </div>
           </div>
 
           <div class="moneytree-review-content">
+            <label class="moneytree-review-label" for="owner-adjustment-scope">Who should be adjusted?</label>
+            <select id="owner-adjustment-scope" class="moneytree-review-reason" ${moderatorAppState.ownerSubmitting ? 'disabled' : ''}>
+              <option value="citizen" ${moderatorAppState.ownerScope === 'citizen' ? 'selected' : ''}>Individual citizen</option>
+              <option value="all" ${moderatorAppState.ownerScope === 'all' ? 'selected' : ''}>All citizens</option>
+            </select>
+          </div>
+
+          ${moderatorAppState.ownerScope === 'citizen' ? `<div class="moneytree-review-content">
             <label class="moneytree-review-label" for="owner-citizen-search">Find citizen</label>
             <div class="moderator-citizen-search">
               <input id="owner-citizen-search" class="moneytree-review-reason" type="search" value="${escapeHtml(moderatorAppState.ownerSearchTerm)}" placeholder="Name, handle, or citizen ID" autocomplete="off" ${moderatorAppState.ownerSubmitting ? 'disabled' : ''} />
@@ -11173,10 +11191,21 @@ function renderAppContent(appId, mode = 'normal') {
               `).join('')}
             </div>
             ${moderatorAppState.ownerTargetCitizenId ? `<div class="moderator-citizen-selected"><strong>Selected: ${escapeHtml(moderatorAppState.ownerTargetCitizenName)}</strong><span>${escapeHtml(moderatorAppState.ownerTargetCitizenId)}</span></div>` : '<p class="moderator-citizen-hint">Search and select a citizen to continue.</p>'}
-          </div>
+          </div>` : '<p class="moderator-citizen-hint">All eligible citizens will be included. The owner is excluded unless you opt in below.</p>'}
 
           <div class="moneytree-review-content">
-            <label class="moneytree-review-label" for="owner-balance-amount">Adjustment amount</label>
+            <label class="moneytree-review-label" for="owner-adjustment-mode">Operation</label>
+            <select id="owner-adjustment-mode" class="moneytree-review-reason" ${moderatorAppState.ownerSubmitting ? 'disabled' : ''}>
+              <option value="add" ${moderatorAppState.ownerMode === 'add' ? 'selected' : ''}>Add</option>
+              <option value="deduct" ${moderatorAppState.ownerMode === 'deduct' ? 'selected' : ''}>Deduct</option>
+              <option value="set" ${moderatorAppState.ownerMode === 'set' ? 'selected' : ''}>Set balance to</option>
+            </select>
+          </div>
+
+          <label class="moderator-bulk-owner-toggle"><input id="owner-adjustment-include-owner" type="checkbox" ${moderatorAppState.ownerIncludeOwner ? 'checked' : ''} ${moderatorAppState.ownerSubmitting ? 'disabled' : ''}> Include my owner account</label>
+
+          <div class="moneytree-review-content">
+            <label class="moneytree-review-label" for="owner-balance-amount">${moderatorAppState.ownerMode === 'set' ? 'New balance' : 'Amount'}</label>
             <input id="owner-balance-amount" class="moneytree-review-reason" type="number" step="0.01" value="${escapeHtml(moderatorAppState.ownerAmount)}" placeholder="50.00" ${moderatorAppState.ownerSubmitting ? 'disabled' : ''} />
           </div>
 
@@ -11185,21 +11214,24 @@ function renderAppContent(appId, mode = 'normal') {
             <textarea id="owner-balance-reason" class="moneytree-review-reason" rows="2" placeholder="Explain the balance adjustment." ${moderatorAppState.ownerSubmitting ? 'disabled' : ''}>${escapeHtml(moderatorAppState.ownerReason)}</textarea>
           </div>
 
+          ${moderatorAppState.ownerPreview ? `<section class="moderator-bulk-preview" aria-live="polite"><h4>Economic impact preview</h4><dl><div><dt>Citizens</dt><dd>${Number(moderatorAppState.ownerPreview.affected).toLocaleString()}</dd></div><div><dt>Current total</dt><dd>${escapeHtml(formatCurrency(Number(moderatorAppState.ownerPreview.total_before)))}</dd></div><div><dt>New total</dt><dd>${escapeHtml(formatCurrency(Number(moderatorAppState.ownerPreview.total_after)))}</dd></div><div><dt>Net change</dt><dd>${escapeHtml(formatCurrency(Number(moderatorAppState.ownerPreview.delta)))}</dd></div></dl>${Number(moderatorAppState.ownerPreview.insufficient) ? `<p class="moderator-citizen-error">${Number(moderatorAppState.ownerPreview.insufficient)} citizen(s) cannot cover this deduction. No balances will change.</p>` : ''}<label class="moderator-bulk-confirm"><input id="owner-adjustment-confirm" type="checkbox" ${moderatorAppState.ownerConfirmed ? 'checked' : ''} ${moderatorAppState.ownerSubmitting ? 'disabled' : ''}> I reviewed this impact and confirm the adjustment.</label></section>` : ''}
+
           ${moderatorAppState.ownerError ? `<div class="moneytree-discussion-message error">${escapeHtml(moderatorAppState.ownerError)}</div>` : ''}
           ${moderatorAppState.ownerMessage ? `<div class="moneytree-discussion-message success">${escapeHtml(moderatorAppState.ownerMessage)}</div>` : ''}
 
-          ${moderatorAppState.ownerHistory.length ? `
+          ${moderatorAppState.ownerAuditRows.length ? `
             <div class="moneytree-discussion-message success">
-              <strong>Recent credits</strong><br>
-              ${moderatorAppState.ownerHistory.map((entry) => `
-                <span>${escapeHtml(entry.targetCitizenId)} • ${escapeHtml(formatCurrency(entry.amount))} • ${escapeHtml(formatCurrency(entry.balanceAfter))}</span><br>
+              <strong>Adjustment audit history</strong><br>
+              ${moderatorAppState.ownerAuditRows.map((entry) => `
+                <button type="button" class="moderator-bulk-audit-row" data-owner-audit-reference="${escapeHtml(entry.reference)}">${escapeHtml(new Date(entry.created_at).toLocaleString())} · ${escapeHtml(entry.scope === 'all' ? 'All citizens' : 'Individual citizen')} · ${escapeHtml(entry.mode)} · ${Number(entry.affected_count).toLocaleString()} citizen(s) · ${escapeHtml(entry.reason)}</button>
               `).join('')}
             </div>
           ` : ''}
+          ${moderatorAppState.ownerAuditDetail ? `<section class="moderator-bulk-preview"><h4>Adjustment inspection</h4><p>${escapeHtml(moderatorAppState.ownerAuditDetail.reason)} · ${Number(moderatorAppState.ownerAuditDetail.affected_count).toLocaleString()} ledger entries</p><div class="moderator-bulk-audit-items">${(moderatorAppState.ownerAuditDetail.items || []).slice(0,moderatorAppState.ownerAuditItemsLimit).map((item) => `<div><span>${escapeHtml(item.public_name || item.citizen_id)}</span><span>${escapeHtml(formatCurrency(Number(item.before_balance)))} → ${escapeHtml(formatCurrency(Number(item.after_balance)))}</span></div>`).join('')}</div>${moderatorAppState.ownerAuditDetail.items?.length > moderatorAppState.ownerAuditItemsLimit ? `<button type="button" class="secondary-button" data-action="owner-audit-more">Show next 100 entries</button>` : ''}</section>` : ''}
 
           <div class="moneytree-review-actions">
-            <button type="button" class="moneytree-review-button approve" data-action="owner-adjust-citizen-balance" ${moderatorAppState.ownerSubmitting ? 'disabled' : ''}>
-              ${moderatorAppState.ownerSubmitting ? 'Applying…' : 'Apply adjustment'}
+            <button type="button" class="moneytree-review-button approve" data-action="${moderatorAppState.ownerPreview ? 'owner-adjust-citizen-balance' : 'owner-preview-balance'}" ${moderatorAppState.ownerSubmitting || (moderatorAppState.ownerPreview && (!moderatorAppState.ownerConfirmed || Number(moderatorAppState.ownerPreview.insufficient))) ? 'disabled' : ''}>
+              ${moderatorAppState.ownerSubmitting ? 'Processing…' : moderatorAppState.ownerPreview ? 'Confirm and apply adjustment' : 'Preview impact'}
             </button>
           </div>
         </div>
@@ -11208,12 +11240,29 @@ function renderAppContent(appId, mode = 'normal') {
       const searchInput = document.getElementById('owner-citizen-search');
       const amountInput = document.getElementById('owner-balance-amount');
       const reasonInput = document.getElementById('owner-balance-reason');
+      const scopeInput = document.getElementById('owner-adjustment-scope');
+      const modeInput = document.getElementById('owner-adjustment-mode');
+      const includeOwnerInput = document.getElementById('owner-adjustment-include-owner');
+      const confirmInput = document.getElementById('owner-adjustment-confirm');
+      const invalidatePreviewView = () => {
+        const previewView = ownerState.querySelector('.moderator-bulk-preview');
+        if (previewView && !previewView.querySelector('[data-owner-audit-reference]')) previewView.remove();
+        const actionButton = ownerState.querySelector('[data-action="owner-adjust-citizen-balance"]');
+        if (actionButton) { actionButton.dataset.action = 'owner-preview-balance'; actionButton.textContent = 'Preview impact'; actionButton.disabled = false; }
+      };
+      scopeInput?.addEventListener('change', (event) => { moderatorAppState.ownerScope=event.target.value; moderatorAppState.ownerPreview=null; moderatorAppState.ownerConfirmed=false; moderatorAppState.ownerTargetCitizenId=''; moderatorAppState.ownerTargetCitizenName=''; moderatorAppState.ownerError=null; renderOwnerBalancePanel(); });
+      modeInput?.addEventListener('change', (event) => { moderatorAppState.ownerMode=event.target.value; moderatorAppState.ownerPreview=null; moderatorAppState.ownerConfirmed=false; moderatorAppState.ownerError=null; renderOwnerBalancePanel(); });
+      includeOwnerInput?.addEventListener('change', (event) => { moderatorAppState.ownerIncludeOwner=event.target.checked; moderatorAppState.ownerPreview=null; moderatorAppState.ownerConfirmed=false; invalidatePreviewView(); });
+      confirmInput?.addEventListener('change', (event) => { moderatorAppState.ownerConfirmed=event.target.checked; const actionButton=ownerState.querySelector('[data-action="owner-adjust-citizen-balance"]'); if(actionButton) actionButton.disabled=!event.target.checked || Number(moderatorAppState.ownerPreview?.insufficient)>0; });
 
       if (searchInput) {
         searchInput.addEventListener('input', (event) => {
           moderatorAppState.ownerSearchTerm = event.target.value || '';
           moderatorAppState.ownerTargetCitizenId = '';
           moderatorAppState.ownerTargetCitizenName = '';
+          moderatorAppState.ownerPreview = null;
+          moderatorAppState.ownerConfirmed = false;
+          invalidatePreviewView();
           moderatorAppState.ownerSearchResults = [];
           moderatorAppState.ownerSearchComplete = false;
           moderatorAppState.ownerSearchError = null;
@@ -11239,6 +11288,9 @@ function renderAppContent(appId, mode = 'normal') {
         amountInput.addEventListener('input', (event) => {
           moderatorAppState.ownerAmount = event.target.value || '';
           moderatorAppState.ownerError = null;
+          moderatorAppState.ownerPreview = null;
+          moderatorAppState.ownerConfirmed = false;
+          invalidatePreviewView();
         });
       }
 
@@ -11246,6 +11298,9 @@ function renderAppContent(appId, mode = 'normal') {
         reasonInput.addEventListener('input', (event) => {
           moderatorAppState.ownerReason = event.target.value || '';
           moderatorAppState.ownerError = null;
+          moderatorAppState.ownerPreview = null;
+          moderatorAppState.ownerConfirmed = false;
+          invalidatePreviewView();
         });
       }
     };
@@ -11255,6 +11310,8 @@ function renderAppContent(appId, mode = 'normal') {
       const token = ++moderatorAppState.ownerSearchRequestToken;
       moderatorAppState.ownerTargetCitizenId = '';
       moderatorAppState.ownerTargetCitizenName = '';
+      moderatorAppState.ownerPreview = null;
+      moderatorAppState.ownerConfirmed = false;
       moderatorAppState.ownerSearchResults = [];
       moderatorAppState.ownerSearchComplete = false;
       moderatorAppState.ownerSearchError = null;
@@ -11330,6 +11387,7 @@ function renderAppContent(appId, mode = 'normal') {
       await loadOwnerAccessForApp();
       renderAnnouncementPanel();
       renderOwnerBalancePanel();
+      if (moderatorAppState.ownerAccess) void loadOwnerBalanceHistory();
       renderCitizenDirectory();
       renderModeratorPollPanel();
 
@@ -11358,6 +11416,67 @@ function renderAppContent(appId, mode = 'normal') {
     loadOwnerBalanceForm();
     renderModeratorPollPanel();
 
+    const handleOwnerBalancePreview = async () => {
+      const client = getAuthClient();
+      const amount = Number(moderatorAppState.ownerAmount);
+      if (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100) {
+        moderatorAppState.ownerError = 'Enter a positive amount with no more than two decimal places.';
+        renderOwnerBalancePanel(); return;
+      }
+      if (moderatorAppState.ownerScope === 'citizen' && !moderatorAppState.ownerTargetCitizenId) {
+        moderatorAppState.ownerError = 'Search for and select a citizen before previewing.';
+        renderOwnerBalancePanel(); return;
+      }
+      if ((moderatorAppState.ownerReason || '').trim().length < 5) {
+        moderatorAppState.ownerError = 'Enter a written reason of at least 5 characters.';
+        renderOwnerBalancePanel(); return;
+      }
+      moderatorAppState.ownerSubmitting = true;
+      moderatorAppState.ownerError = null;
+      renderOwnerBalancePanel();
+      try {
+        const { data, error } = await client.rpc('owner_bulk_balance_preview', {
+          p_scope: moderatorAppState.ownerScope,
+          p_target_citizen_id: moderatorAppState.ownerScope === 'citizen' ? moderatorAppState.ownerTargetCitizenId : null,
+          p_mode: moderatorAppState.ownerMode,
+          p_amount: amount,
+          p_include_owner: moderatorAppState.ownerIncludeOwner,
+        });
+        if (error) throw error;
+        moderatorAppState.ownerPreview = data;
+        moderatorAppState.ownerConfirmed = false;
+        moderatorAppState.ownerRequestKey = globalThis.crypto?.randomUUID?.() || `bulk-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        moderatorAppState.ownerMessage = null;
+      } catch (error) {
+        moderatorAppState.ownerError = error?.message || 'Unable to preview this adjustment.';
+      } finally {
+        moderatorAppState.ownerSubmitting = false;
+        renderOwnerBalancePanel();
+      }
+    };
+
+    const loadOwnerBalanceHistory = async () => {
+      const client = getAuthClient();
+      if (!client || !moderatorAppState.ownerAccess || moderatorAppState.ownerAuditLoading) return;
+      moderatorAppState.ownerAuditLoading = true;
+      try {
+        const { data, error } = await client.rpc('owner_bulk_balance_history', { p_limit: 25, p_offset: 0 });
+        if (error) throw error;
+        moderatorAppState.ownerAuditRows = Array.isArray(data) ? data : [];
+      } catch (error) { console.error('Balance adjustment history failed:', error); }
+      finally { moderatorAppState.ownerAuditLoading = false; renderOwnerBalancePanel(); }
+    };
+
+    const inspectOwnerBalanceAdjustment = async (reference) => {
+      try {
+        const { data, error } = await getAuthClient().rpc('owner_bulk_balance_inspect', { p_reference: reference });
+        if (error) throw error;
+        moderatorAppState.ownerAuditDetail = data;
+        moderatorAppState.ownerAuditItemsLimit = 100;
+      } catch (error) { moderatorAppState.ownerError = error?.message || 'Unable to inspect adjustment.'; }
+      renderOwnerBalancePanel();
+    };
+
     const handleOwnerBalanceAdjustment = async () => {
       const supabase = getAuthClient();
 
@@ -11367,24 +11486,9 @@ function renderAppContent(appId, mode = 'normal') {
         return;
       }
 
-      const targetCitizenId = (moderatorAppState.ownerTargetCitizenId || '').trim();
-      const rawAmount = Number.parseFloat(String(moderatorAppState.ownerAmount ?? '').trim());
       const reason = (moderatorAppState.ownerReason || '').trim();
-
-      if (!targetCitizenId) {
-        moderatorAppState.ownerError = 'Search for and select a citizen before adjusting the balance.';
-        moderatorAppState.ownerMessage = null;
-        return;
-      }
-
-      if (!Number.isFinite(rawAmount) || rawAmount === 0) {
-        moderatorAppState.ownerError = 'The adjustment amount must be a non-zero number.';
-        moderatorAppState.ownerMessage = null;
-        return;
-      }
-
-      if (!reason) {
-        moderatorAppState.ownerError = 'Include a reason for the balance adjustment.';
+      if (!moderatorAppState.ownerPreview || !moderatorAppState.ownerConfirmed || Number(moderatorAppState.ownerPreview.insufficient) > 0) {
+        moderatorAppState.ownerError = 'Review the economic impact and confirm before applying.';
         moderatorAppState.ownerMessage = null;
         return;
       }
@@ -11395,18 +11499,20 @@ function renderAppContent(appId, mode = 'normal') {
 
       moderatorAppState.ownerSubmitting = true;
       moderatorAppState.ownerError = null;
-      moderatorAppState.ownerMessage = 'Applying citizen balance adjustment…';
+      moderatorAppState.ownerMessage = 'Applying adjustment atomically…';
       renderOwnerBalancePanel();
 
       try {
         const session = (await supabase.auth.getSession())?.data?.session;
         if (!session?.user) throw new Error('Your session has expired. Please sign in again.');
-        const requestKey = globalThis.crypto?.randomUUID?.() || `owner-balance-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-        const { data, error } = await supabase.rpc('owner_adjust_citizen_balance', {
-          p_target_citizen_id: targetCitizenId,
-          p_amount: rawAmount,
+        const { data, error } = await supabase.rpc('owner_bulk_balance_apply', {
+          p_scope: moderatorAppState.ownerScope,
+          p_target_citizen_id: moderatorAppState.ownerScope === 'citizen' ? moderatorAppState.ownerTargetCitizenId : null,
+          p_mode: moderatorAppState.ownerMode,
+          p_amount: Number(moderatorAppState.ownerAmount),
+          p_include_owner: moderatorAppState.ownerIncludeOwner,
           p_reason: reason,
-          p_idempotency_key: requestKey,
+          p_key: moderatorAppState.ownerRequestKey,
         });
 
         if (error) {
@@ -11414,29 +11520,20 @@ function renderAppContent(appId, mode = 'normal') {
         }
 
         const result = Array.isArray(data) ? data[0] : data;
-        const creditedAmount = Number(result?.amount ?? rawAmount);
-        const balanceAfter = Number(result?.balance_after ?? Number(profileState.private?.balance ?? 0) + creditedAmount);
-        const resultLabel = result?.result === 'duplicate_request'
-          ? 'This adjustment was already recorded.'
-          : `Citizen balance adjustment applied successfully. Credited ${formatCurrency(creditedAmount)}. Updated balance: ${formatCurrency(balanceAfter)}.`;
-
-        moderatorAppState.ownerHistory = [{
-          targetCitizenId,
-          amount: creditedAmount,
-          balanceAfter,
-          result: result?.result || 'adjusted',
-        }, ...moderatorAppState.ownerHistory].slice(0, 5);
-
-        moderatorAppState.ownerMessage = resultLabel;
+        const targetCitizenId = moderatorAppState.ownerTargetCitizenId;
+        moderatorAppState.ownerMessage = `Adjustment ${result?.reference} completed for ${Number(result?.affected_count || 0).toLocaleString()} citizen(s).`;
         moderatorAppState.ownerError = null;
         moderatorAppState.ownerAmount = '';
         moderatorAppState.ownerReason = '';
+        moderatorAppState.ownerPreview = null;
+        moderatorAppState.ownerConfirmed = false;
+        moderatorAppState.ownerRequestKey = null;
         clearOwnerCitizenLookup();
 
         if (targetCitizenId === profileState.citizen?.id) {
           profileState.private = {
             ...(profileState.private || {}),
-            balance: balanceAfter,
+          balance: Number(profileState.private?.balance ?? 0),
           };
           applyCitizenProfile(profileState.citizen);
           renderPlayerDetails();
@@ -11444,6 +11541,7 @@ function renderAppContent(appId, mode = 'normal') {
         }
 
         renderOwnerBalancePanel();
+        await loadOwnerBalanceHistory();
         await loadOwnerAccessForApp();
         return result;
       } catch (error) {
@@ -11750,6 +11848,8 @@ function renderAppContent(appId, mode = 'normal') {
           if (citizen && moderatorAppState.ownerAccess) {
             moderatorAppState.ownerTargetCitizenId = citizen.citizen_id;
             moderatorAppState.ownerTargetCitizenName = citizen.public_name;
+            moderatorAppState.ownerPreview = null;
+            moderatorAppState.ownerConfirmed = false;
             moderatorAppState.ownerSearchTerm = citizen.public_name;
             moderatorAppState.ownerSearchResults = [];
             moderatorAppState.ownerSearchComplete = false;
@@ -11764,12 +11864,31 @@ function renderAppContent(appId, mode = 'normal') {
           return;
         }
 
+        if (event.target.closest('[data-action="owner-preview-balance"]')) {
+          if (moderatorAppState.ownerAccess && !moderatorAppState.ownerSubmitting) await handleOwnerBalancePreview();
+          return;
+        }
+
+        const auditButton = event.target.closest('[data-owner-audit-reference]');
+        if (auditButton && moderatorAppState.ownerAccess) {
+          await inspectOwnerBalanceAdjustment(auditButton.dataset.ownerAuditReference);
+          return;
+        }
+
+        if (event.target.closest('[data-action="owner-audit-more"]')) {
+          moderatorAppState.ownerAuditItemsLimit += 100;
+          renderOwnerBalancePanel();
+          return;
+        }
+
         const citizenButton = event.target.closest('[data-owner-citizen-id]');
         if (citizenButton && moderatorAppState.ownerAccess && !moderatorAppState.ownerSubmitting) {
           const citizen = moderatorAppState.ownerSearchResults.find((row) => row.citizen_id === citizenButton.dataset.ownerCitizenId);
           if (citizen) {
             moderatorAppState.ownerTargetCitizenId = citizen.citizen_id;
             moderatorAppState.ownerTargetCitizenName = citizen.public_name;
+            moderatorAppState.ownerPreview = null;
+            moderatorAppState.ownerConfirmed = false;
             moderatorAppState.ownerSearchResults = [];
             moderatorAppState.ownerSearchComplete = false;
             moderatorAppState.ownerError = null;
