@@ -207,7 +207,9 @@ export function buildLife(root, city, opts = {}) {
   out.step = (to, onArrive) => {
     if (state.walking) return false;
     const a = SQUARES[state.square].p, b = SQUARES[to].p, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    state.walking = { a, b, len, t: 0, dur: Math.min(4.5, Math.max(1.8, len / 6)), to }; state.onArrive = onArrive;
+    // Brief, readable walk (≈1.1–2.2 s per square). Reduced motion: a short glide with no gait.
+    const reduced = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    state.walking = { a, b, len, t: 0, dur: reduced ? 0.3 : Math.min(2.2, Math.max(1.1, len / 7)), to, reduced }; state.onArrive = onArrive;
     target.position.x = b[0]; target.position.z = b[1];
     return true;
   };
@@ -261,7 +263,7 @@ export function buildLife(root, city, opts = {}) {
       w.t += realDt; const k = Math.min(1, w.t / w.dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
       player.group.position.set(w.a[0] + (w.b[0] - w.a[0]) * e, Y + Math.abs(Math.sin(w.t * 11)) * 0.05, w.a[1] + (w.b[1] - w.a[1]) * e);
       player.group.rotation.y = Math.atan2(w.b[0] - w.a[0], w.b[1] - w.a[1]);
-      const swing = Math.sin(w.t * 11) * 0.6 * Math.min(1, k * 6, (1 - k) * 6);
+      const swing = w.reduced ? 0 : Math.sin(w.t * 11) * 0.6 * Math.min(1, k * 6, (1 - k) * 6);
       player.legs[0].rotation.x = swing; player.legs[1].rotation.x = -swing; player.arms[0].rotation.x = -swing * 0.8; player.arms[1].rotation.x = swing * 0.8;
       target.material.opacity = 0.75 * Math.min(1, k * 4) * (1 - Math.max(0, (k - 0.85) / 0.15));
       if (k >= 1) { state.square = w.to; state.walking = null; target.material.opacity = 0; for (const l of [...player.legs, ...player.arms]) l.rotation.x = 0; setAt(state.square); if (state.onArrive) state.onArrive(state.square); }

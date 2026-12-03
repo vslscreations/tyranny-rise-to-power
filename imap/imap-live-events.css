@@ -1,29 +1,31 @@
 /* iMap Live Events: compact HUD card and the event board dialog. */
 .imap-live-card {
-  display: grid; gap: 2px;
-  width: min(232px, 62%);
-  margin: 6px 0 0;
-  padding: 7px 10px 8px;
-  border: 1px solid rgba(214, 178, 94, .75);
-  border-radius: 12px;
-  background: linear-gradient(140deg, rgba(32, 38, 48, .94), rgba(11, 16, 24, .94));
+  display: grid; gap: 1px;
+  width: min(192px, 52%);
+  margin: 5px 0 0;
+  padding: 4px 7px 5px;
+  border: 1px solid rgba(214, 178, 94, .6);
+  border-radius: 10px;
+  background: rgba(11, 16, 24, .86);
   color: #f7e5b8;
   text-align: left;
   font: inherit;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .3);
   cursor: pointer;
   min-height: 44px;
 }
 .imap-live-card[hidden] { display: none; }
 .imap-live-card:focus-visible { outline: 3px solid #f5c451; outline-offset: 2px; }
-.imap-live-card small { font-size: .55rem; letter-spacing: .08em; text-transform: uppercase; color: #d6b25e; }
-.imap-live-card > strong { font-size: .74rem; letter-spacing: .02em; }
-.imap-live-card ol { list-style: none; margin: 2px 0 0; padding: 0; font-size: .62rem; line-height: 1.35; }
-.imap-live-card li { display: flex; justify-content: space-between; gap: 8px; }
+.imap-live-card > strong { display: flex; align-items: center; gap: 4px; font-size: .64rem; letter-spacing: .04em; color: #f5c451; }
+.imap-live-card > strong span { margin-left: auto; color: #d6b25e; font-weight: 400; }
+.imap-live-dot { width: 6px; height: 6px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 5px #4ade80; flex: none; }
+.imap-live-dot.is-off { background: #8a8f99; box-shadow: none; }
+.imap-live-card ol { list-style: none; margin: 0; padding: 0; font-size: .58rem; line-height: 1.24; }
+.imap-live-card li { display: flex; justify-content: space-between; gap: 6px; }
 .imap-live-card li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .imap-live-card li b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .imap-live-card li.is-self { color: #ffe08a; }
-.imap-live-card-note, .imap-live-card-me { font-size: .6rem; color: #c9bfa6; }
+.imap-live-card-note, .imap-live-card-me { font-size: .56rem; color: #c9bfa6; }
 .imap-live-card-me { color: #ffe08a; }
 
 .imap-live-dialog {
@@ -67,6 +69,5 @@
   .imap-live-row { grid-template-columns: 38px 1fr auto; font-size: .85rem; gap: 5px; }
 }
 @media (max-height: 640px) {                                   /* short screens: still the top five, tighter */
-  .imap-live-card { padding: 5px 9px 6px; gap: 1px; }
-  .imap-live-card ol { line-height: 1.22; font-size: .6rem; }
+  .imap-live-card ol { line-height: 1.18; }
 }

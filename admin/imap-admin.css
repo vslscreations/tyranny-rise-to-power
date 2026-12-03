@@ -1,4 +1,5 @@
 /* iMap Control Center (owner only). Matches the iMap palette in imap/imap.css. */
+.imap-zoom .imap-admin-entry { position: static; left: auto; top: auto; z-index: auto; }
 .imap-admin-entry {
   position: absolute; left: 10px; top: 58px; z-index: 5;
   width: 38px; height: 38px; border-radius: 12px;

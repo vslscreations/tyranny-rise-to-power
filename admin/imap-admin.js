@@ -323,7 +323,8 @@
         const scr = d.getElementById('imap-screen');
         if (!scr) return false;
         if (!scr.querySelector('.imap-admin-entry')) {
-          scr.appendChild(h(d, 'button', { type: 'button', class: 'imap-admin-entry', 'aria-label': 'Open iMap Control Center', text: '⚙',
+          // Right-hand control column, directly under zoom / overview / recenter (same size and spacing).
+          (scr.querySelector('.imap-zoom') || scr).appendChild(h(d, 'button', { type: 'button', class: 'imap-admin-entry', 'aria-label': 'Open iMap Control Center', text: '⚙',
             onclick: async () => {
               const ok = await a.open();       // re-checks ownership on the server every time
               if (!ok && my === gen) { removeEntry(); entry = 'denied'; }

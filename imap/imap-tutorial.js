@@ -98,7 +98,7 @@
       const w = doc.documentElement.clientWidth || root.innerWidth, h = doc.documentElement.clientHeight || root.innerHeight;
       const visible = (node) => {
         if (!node?.isConnected) return null;
-        const style = root.getComputedStyle?.(node);
+        const style = typeof Element !== 'undefined' && node instanceof Element ? root.getComputedStyle?.(node) : null;
         if (style && (style.visibility === 'hidden' || style.display === 'none' || style.opacity === '0')) return null;
         return usableRect(node.getBoundingClientRect(), w, h);
       };

@@ -50,6 +50,7 @@ const CSS = `
 .tcr-root{position:absolute;inset:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;contain:strict}
 .tcr-root[hidden]{display:none}
 .tcr-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tcr-lbl.peer i{display:block;width:9px;height:9px;margin:-4px 0 0 -4px;border-radius:50%;background:#7fd3ff;border:2px solid rgba(10,14,20,.85);box-shadow:0 0 6px rgba(127,211,255,.8)}
 .tcr-labels{position:absolute;inset:0;pointer-events:none;color:#f4f1ea;font:13px -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,system-ui,sans-serif}
 .tcr-lbl{position:absolute;left:0;top:0;will-change:transform;transition:opacity .25s;white-space:nowrap}
 .tcr-lbl.landmark .pin{position:relative;display:inline-flex;align-items:center;gap:6px;transform:translate(-50%,-100%);padding:4px 10px 4px 4px;border-radius:999px;background:rgba(14,18,26,.78);border:1px solid rgba(227,184,102,.55);box-shadow:0 6px 18px rgba(0,0,0,.35);pointer-events:auto;cursor:pointer}
@@ -135,6 +136,28 @@ function buildCore(canvas, labelLayer, cfg0, st, emit) {
     const R = ENCAMPMENT, geos = [[0.2, 0.45], [0.5, 0.62], [0.78, 0.4], [0.35, 0.8], [0.66, 0.85]].map(([fx, fz]) => new THREE.PlaneGeometry(7, 7).rotateX(-Math.PI / 2).translate(R.x0 + (R.x1 - R.x0) * fx, 0.22, R.z0 + (R.z1 - R.z0) * fz));
     const p = new THREE.Mesh(mergeGeometries(geos), m); p.renderOrder = 2; world.add(p); for (const g of geos) g.dispose();
   }
+  const routeLights = [];
+  {
+    const n = Object.keys(SQUARES).length, W = 1.1, y = SIDEWALK_Y + 0.045, geos = [];
+    for (let i = 1; i <= n; i++) {
+      const a = SQUARES[i].p, b = SQUARES[nextSquare(i)].p, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (!len) continue;
+      geos.push(new THREE.PlaneGeometry(W, len + W).rotateX(-Math.PI / 2).rotateY(Math.atan2(b[0] - a[0], b[1] - a[1])).translate((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2));
+    }
+    const stripMat = new THREE.MeshBasicMaterial({ color: 0xffc35c, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false, toneMapped: false, fog: false, opacity: 0 });
+    const strip = new THREE.Mesh(mergeGeometries(geos), stripMat); strip.renderOrder = 2; strip.name = 'route-night-strip'; world.add(strip); for (const g of geos) g.dispose();
+    city.night.push({ mat: stripMat, prop: 'opacity', day: 0, night: 0.8 }); routeLights.push(strip);
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 31); gr.addColorStop(0, 'rgba(255,214,140,1)'); gr.addColorStop(0.35, 'rgba(255,196,107,0.55)'); gr.addColorStop(1, 'rgba(255,196,107,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    const glowTex = new THREE.CanvasTexture(c); glowTex.colorSpace = THREE.SRGBColorSpace;
+    const glowMat = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, opacity: 0 });
+    const glows = new THREE.InstancedMesh(new THREE.PlaneGeometry(5.2, 5.2).rotateX(-Math.PI / 2), glowMat, n); glows.renderOrder = 2; glows.name = 'route-night-glows'; glows.frustumCulled = false;
+    const m = new THREE.Matrix4();
+    for (let i = 1; i <= n; i++) { const p = SQUARES[i].p; glows.setMatrixAt(i - 1, m.makeTranslation(p[0], y + 0.002, p[1])); }
+    glows.instanceMatrix.needsUpdate = true; world.add(glows);
+    city.night.push({ mat: glowMat, prop: 'opacity', day: 0, night: 0.75 }); routeLights.push(glows);
+  }
   const buildMs = Math.round(performance.now() - t0);
   // Optional: compile every material's program before the first frame. With
   // KHR_parallel_shader_compile the driver compiles off the main thread; frames are skipped (not
@@ -183,6 +206,7 @@ function buildCore(canvas, labelLayer, cfg0, st, emit) {
     return { key, lm, el };
   });
   const youLabel = cfg.labels === false ? null : mkLabel('you', '<span></span>');
+  const peerLabels = cfg.labels === false ? [] : Array.from({ length: 8 }, () => { const el = mkLabel('peer', '<i></i>'); el.style.opacity = '0'; el.setAttribute('aria-hidden', 'true'); return el; });
   if (youLabel) youLabel.querySelector('span').textContent = st.youText;
   const v = new THREE.Vector3();
   function project(p, el, show = true) {
@@ -224,7 +248,19 @@ function buildCore(canvas, labelLayer, cfg0, st, emit) {
     home.target.copy(t); home.zoom = zoom; controls.minZoom = zoom;
     placeCamera(prevT, Math.max(zoom, prevZ));
   }
-  function layout() { resize(); computeHome(); shadowDirty = true; }
+  // Camera target that shows world point p at the centre of the usable (HUD-free) viewport.
+  const focusUp = new THREE.Vector3();
+  function focusTarget(p, out = new THREE.Vector3()) {
+    camera.updateMatrixWorld();
+    const ppu = (size.w * camera.zoom) / (camera.right - camera.left);
+    const dy = ((st.safeArea.top || 0) - (st.safeArea.bottom || 0)) / 2 / ppu;   // usable centre sits this far below screen centre
+    focusUp.setFromMatrixColumn(camera.matrixWorld, 1);
+    out.set(p.x, p.y, p.z).addScaledVector(focusUp, dy);
+    return out.addScaledVector(camDir, -out.y / camDir.y);
+  }
+  const focused = () => camera.zoom > home.zoom * 1.015;
+  // A hidden container (iMap closed) measures 0×0: keep the last real layout and the citizen's zoom.
+  function layout() { const r = canvas.parentElement.getBoundingClientRect(); if (r.width < 40 || r.height < 40) return; resize(); computeHome(); shadowDirty = true; }
   resize(); computeHome();
   if (st.camera) placeCamera(new THREE.Vector3(st.camera.x, 0, st.camera.z), Math.max(home.zoom, st.camera.zoom)); else placeCamera(home.target, home.zoom);
 
@@ -274,7 +310,9 @@ function buildCore(canvas, labelLayer, cfg0, st, emit) {
     st.snapDarkness = false;
     const view = viewRect();
     for (const u of updaters) u(elapsed, dt, view, realDt);   // view-limited; nothing runs while closed or hidden
-    if (st.follow) { const p = life.player.group.position; const tgt = new THREE.Vector3(p.x, 0, p.z - 30); const d = tgt.sub(controls.target).multiplyScalar(Math.min(1, realDt * 2.2)); controls.target.add(d); camera.position.add(d); if (d.length() < 0.01 && !life.state.walking) st.follow = false; }
+    // Follow stays on (citizen centred at every zoom level) until the citizen pans/pinches the map or
+    // asks for the overview; zooming in or Recenter turns it back on.
+    if (st.follow && !homing && focused()) { const d = focusTarget(life.player.group.position).sub(controls.target).multiplyScalar(Math.min(1, realDt * 4)); controls.target.add(d); camera.position.add(d); }
     if (homing) {
       const k = Math.min(1, realDt * 4); const d = home.target.clone().sub(controls.target).multiplyScalar(k);
       controls.target.add(d); camera.position.add(d); camera.zoom += (home.zoom - camera.zoom) * k; camera.updateProjectionMatrix();
@@ -300,6 +338,12 @@ function buildCore(canvas, labelLayer, cfg0, st, emit) {
     for (const L of labels) { const c = compact || !!L.lm.billboard; L.el.classList.toggle('compact', c); const p = L.lm.label; project(compact && !L.lm.billboard ? [p[0], p[1] + 16, p[2]] : p, L.el, true); }
     { const s = Math.max(1, 1.6 / camera.zoom * 0.5); life.ring.scale.setScalar(s); }
     if (youLabel) project([pp.x, 2.7, pp.z], youLabel, st.playerVisible);
+    if (peerLabels.length) {
+      const near = life.others.length > peerLabels.length
+        ? [...life.others].sort((a, b) => Math.hypot(a.group.position.x - pp.x, a.group.position.z - pp.z) - Math.hypot(b.group.position.x - pp.x, b.group.position.z - pp.z))
+        : life.others;
+      peerLabels.forEach((el, i) => { const o = near[i]; if (o) { const q = o.group.position; project([q.x, 2.35, q.z], el, true); } else el.style.opacity = '0'; });
+    }
     st.camera = { x: controls.target.x, z: controls.target.z, zoom: camera.zoom };
     // visible-sector cadence is wall-clock so the presence subscription does not lag on slow frames
     sectorT += realDt; if (sectorT > 0.25) { sectorT = 0; const sv = visibleSectors(), key = sv.join(','); if (key !== lastSectors) { lastSectors = key; emit('visibleSectors', sv); } }
@@ -321,7 +365,7 @@ function buildCore(canvas, labelLayer, cfg0, st, emit) {
     life.teleport(n); return 'snapped';
   }
   function stats() {
-    return { resizes: adaptive.resizes, shadowMapSize: SM, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, programs: renderer.info.programs?.length, fps, frameMs: +frameMs.toFixed(1), cpuMs: +cpuMs.toFixed(2), dpr, quality, shadowRenders, rendered, buildMs, phases: city.phases, ...life.stats(), ...dressing.counts, buildings: city.buildingsInfo.length };
+    return { resizes: adaptive.resizes, shadowMapSize: SM, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, programs: renderer.info.programs?.length, fps, frameMs: +frameMs.toFixed(1), cpuMs: +cpuMs.toFixed(2), dpr, quality, shadowRenders, rendered, buildMs, phases: city.phases, ...life.stats(), ...dressing.counts, buildings: city.buildingsInfo.length, routeLights: routeLights.map((m) => ({ name: m.name, opacity: +m.material.opacity.toFixed(2), visible: m.visible, inScene: !!m.parent?.parent })) };
   }
   function dispose(contextLost) {
     canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointerup', onUp);
@@ -355,9 +399,37 @@ function buildCore(canvas, labelLayer, cfg0, st, emit) {
     setPlayerVisible: (v) => life.setPlayerVisible(v),
     setYouText: (t) => { if (youLabel) youLabel.querySelector('span').textContent = t; },
     home: () => { st.follow = false; homing = true; }, homeNow: () => { homing = false; placeCamera(home.target, home.zoom); }, homeInfo: () => ({ zoom: home.zoom, target: home.target.toArray() }),
-    zoomBy: (f) => { camera.zoom = THREE.MathUtils.clamp(camera.zoom * f, controls.minZoom, controls.maxZoom); camera.updateProjectionMatrix(); controls.update(); },
+    zoomBy: (f) => {
+      homing = false;
+      camera.zoom = THREE.MathUtils.clamp(camera.zoom * f, controls.minZoom, controls.maxZoom); camera.updateProjectionMatrix();
+      if (f > 1) st.follow = true;                          // zooming in centres the citizen
+      if (!focused()) { st.follow = false; homing = true; }  // fully zoomed out: the whole-city overview
+      controls.update();
+    },
+    // Reopening iMap: zoomed in → the remembered zoom, centred on the citizen's authoritative square;
+    // zoomed out (or nothing remembered) → the whole-city overview. Never an unrelated location.
+    restoreView: () => {
+      homing = false; life.state.walking && life.teleport(life.state.walking.to);
+      if (focused()) { st.follow = true; placeCamera(focusTarget(life.player.group.position), camera.zoom); }
+      else { st.follow = false; placeCamera(home.target, home.zoom); }
+      return focused() ? 'focused' : 'overview';
+    },
+    focusState: () => {
+      const q = life.player.group.position; v.set(q.x, q.y + 0.9, q.z).project(camera);   // body centre
+      return { focused: focused(), follow: !!st.follow, zoom: +camera.zoom.toFixed(3), homeZoom: +home.zoom.toFixed(3),
+        player: { x: Math.round((v.x * 0.5 + 0.5) * size.w), y: Math.round((-v.y * 0.5 + 0.5) * size.h) },
+        usableCentre: { x: Math.round(size.w / 2), y: Math.round((st.safeArea.top + size.h - st.safeArea.bottom) / 2) } };
+    },
     view: (x, z, zoom) => placeCamera(new THREE.Vector3(x, 0, z), Math.max(home.zoom, zoom || camera.zoom)),
-    recenter: () => { st.follow = true; },
+    recenter: () => { homing = false; st.follow = true; if (!focused()) { camera.zoom = Math.min(controls.maxZoom, home.zoom * 2.2); camera.updateProjectionMatrix(); } },
+    // Screen rectangle (canvas px) of the nearest visible other citizen, or null (tutorial highlight).
+    peerRect: () => {
+      const pp = life.player.group.position; let best = null, bd = Infinity;
+      for (const o of life.others) { const d = Math.hypot(o.group.position.x - pp.x, o.group.position.z - pp.z); if (d < bd) { const q = o.group.position; v.set(q.x, q.y + 0.9, q.z).project(camera); const x = (v.x * 0.5 + 0.5) * size.w, y = (-v.y * 0.5 + 0.5) * size.h; if (v.z < 1 && x > 8 && x < size.w - 8 && y > 8 && y < size.h - 8) { bd = d; best = { x, y }; } } }
+      if (!best) return null;
+      const h = Math.max(18, pxPerM() * 2.1), w = Math.max(12, h * 0.55);
+      return { left: best.x - w / 2, top: best.y - h / 2, width: w, height: h };
+    },
     renderNow: () => { lastFrame = 0; tick(performance.now()); },
   };
 }
@@ -580,6 +652,7 @@ export function createCityRenderer(options = {}) {
 
     /* camera */
     home: () => core?.home(), zoomBy: (f) => core?.zoomBy(f), recenter: () => core?.recenter(),
+    restoreView: () => core?.restoreView() || null, focusState: () => core?.focusState() || null, peerRect: () => core?.peerRect() || null,
     visibleSectors: () => (core ? core.visibleSectors() : []),
 
     /* read-only geometry + diagnostics */

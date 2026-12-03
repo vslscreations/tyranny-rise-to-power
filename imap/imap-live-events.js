@@ -20,6 +20,8 @@
   const FALLBACK_MS = 60000;
 
   const money = (n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(Number(n) || 0);
+  // Compact HUD title: "RACE TO $1,000,000" → "RACE TO $1M". The dialog keeps the full title.
+  const shortTitle = (t) => String(t ?? '').replace(/\$\s?(\d{1,3}),000,000\b/g, (_, n) => `$${n}M`);
   const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const paragraphs = (text) => String(text || '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
 
@@ -87,7 +89,7 @@
         : `<span class="imap-live-card-note">${top ? 'No eligible citizens yet.' : 'Loading leaderboard…'}</span>`;
       const mine = top?.personal && !rows.some((r) => r.is_self)
         ? `<span class="imap-live-card-me">You: #${escapeHtml(top.personal.rank)} · ${escapeHtml(money(top.personal.balance))}</span>` : '';
-      card.innerHTML = `<small>${escapeHtml(status)} <span aria-hidden="true">↗</span></small><strong>${escapeHtml(event.title)}</strong>${list}${mine}`;
+      card.innerHTML = `<strong><i class="imap-live-dot${event.status === 'active' ? '' : ' is-off'}" aria-hidden="true"></i>${escapeHtml(shortTitle(event.title))} <span aria-hidden="true">↗</span></strong>${list}${mine}`;
       card.setAttribute('aria-label', `${event.title}. ${status}. Open the leaderboard and event details.`);
     }
 
@@ -239,7 +241,7 @@
     };
   }
 
-  const api = { create, featuredEvent, nextReloadDelay, pageLabel, escapeHtml, paragraphs, TOPIC, MIN_INTERVAL_MS, JITTER_MS };
+  const api = { create, shortTitle, featuredEvent, nextReloadDelay, pageLabel, escapeHtml, paragraphs, TOPIC, MIN_INTERVAL_MS, JITTER_MS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.TyrannyLiveEvents = api;
 })(typeof window !== 'undefined' ? window : globalThis);

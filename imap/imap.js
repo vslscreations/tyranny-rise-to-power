@@ -1587,7 +1587,10 @@
     // Keep the whole walking loop clear of the existing HUD (top bar + chips, bottom step bar).
     const r = root?.getBoundingClientRect(), top = root?.querySelector('.imap-hud-top')?.getBoundingClientRect(), bottom = root?.querySelector('.imap-hud-bottom')?.getBoundingClientRect();
     if (!r || !r.height || !top || !bottom) return { top: 150, bottom: 104, side: 10 };
-    return { top: Math.max(60, Math.round(top.bottom - r.top + 8)), bottom: Math.max(60, Math.round(r.bottom - bottom.top + 8)), side: 10 };
+    // The Tips & Tricks strip sits above the walking controls: keep it out of the framing too.
+    const tips = root.querySelector('.imap-tips:not([hidden])')?.getBoundingClientRect();
+    const low = tips && tips.height ? Math.min(bottom.top, tips.top) : bottom.top;
+    return { top: Math.max(60, Math.round(top.bottom - r.top + 8)), bottom: Math.max(60, Math.round(r.bottom - low + 8)), side: 10 };
   }
   function billboardImageBase() {
     try {
@@ -2324,8 +2327,8 @@
       const release = () => { if (state.moving) { state.moving = false; done?.(); } };
       if (result === 'walking') {
         pendingWalk3d && clearTimeout(pendingWalk3d.timer);
-        pendingWalk3d = { to, done: null, timer: setTimeout(() => { pendingWalk3d = null; }, 8000) };
-        setTimeout(release, 450);
+        // Released on arrival (walkComplete), or after a safety timeout if frames stop (hidden tab).
+        pendingWalk3d = { to, done: release, timer: setTimeout(() => { pendingWalk3d = null; release(); }, 3500) };
       } else release();
       return;
     }
@@ -2378,12 +2381,32 @@
     });
     return encView;
   }
+  // While the citizen is walking to the confirmed square, a newly arrived encounter is held back and
+  // shown on arrival (or after a safety timeout). The server has already settled the step; only the
+  // panel's appearance waits. A restored encounter (reload, reopen) is shown at once.
+  let heldEncounterView = null;
   function onEncounterChange(v) {
+    if (state.arriving && v.active && v.phase === 'open') { heldEncounterView = v; renderWalk(); return; }
+    heldEncounterView = null;
     ensureEncounterView()?.render(v);
     root?.classList.toggle('has-encounter', v.active);
     renderWalk();
   }
+  function beginArrival() {
+    state.arriving = true;
+    clearTimeout(state.arrivalTimer);
+    state.arrivalTimer = setTimeout(endArrival, 4000);       // never hold an encounter longer than this
+  }
+  function endArrival() {
+    clearTimeout(state.arrivalTimer); state.arrivalTimer = null;
+    if (!state.arriving) return;
+    state.arriving = false;
+    const held = heldEncounterView; heldEncounterView = null;
+    if (held) onEncounterChange(encounter ? encounter.view?.() || held : held);
+    renderWalk();
+  }
   function stopEncounter() {
+    heldEncounterView = null; state.arriving = false; clearTimeout(state.arrivalTimer);
     encounter?.stop();
     encView?.render({ phase: 'hidden', active: false, encounter: null });
     root?.classList.remove('has-encounter');
@@ -2436,7 +2459,7 @@
       text = 'Walking unavailable'; small = 'Tap to try again'; disabled = false;
     } else if (v.mode === 'loading' || !st) {
       text = 'Loading your walk…';
-    } else if (v.pending || state.moving) {
+    } else if (v.pending || state.moving || state.arriving) {
       text = 'Walking…';
     } else if (v.unresolved) {
       text = 'Retry step'; small = 'Connection problem'; disabled = false;
@@ -2472,10 +2495,15 @@
   function onWalkMove(from, to, result) {
     // An accepted step that triggered an encounter shows it straight away (the panel fades in
     // after the step animation); no extra request is needed.
-    if (result?.encounter) encounter?.present(result.encounter);
     state.liveSquare = to;
-    if (to === GEO.nextSquare(from)) animateStep(from, to, renderWalk);
-    else placeAvatar(to, false);
+    if (to === GEO.nextSquare(from)) {
+      beginArrival();
+      if (result?.encounter) encounter?.present(result.encounter);   // held until arrival
+      animateStep(from, to, () => { endArrival(); renderWalk(); });
+    } else {
+      placeAvatar(to, false);
+      if (result?.encounter) encounter?.present(result.encounter);
+    }
     renderWalk();
   }
 
@@ -2557,7 +2585,12 @@
       case 'phone': return root.querySelector('[data-imap-action="phone"]');
       case 'walk': return q('stepbtn');
       case 'people': return root.querySelector('[data-imap-action="people"]');
-      case 'peer': return mode3d && city3d ? null : (peerAvatarLayer?.firstElementChild || null);   // 3D peers have no screen element
+      case 'peer': {
+        if (!(mode3d && city3d)) return peerAvatarLayer?.firstElementChild || null;
+        const r = city3d.peerRect?.(); if (!r) return null;
+        const host = root.querySelector('.tcr-root') || root, hr = host.getBoundingClientRect();
+        return { isConnected: true, getBoundingClientRect: () => ({ left: hr.left + r.left, top: hr.top + r.top, width: r.width, height: r.height, right: hr.left + r.left + r.width, bottom: hr.top + r.top + r.height }) };
+      }
       case 'store': return landmark('store');
       case 'tower': return landmark('townhall');
       case 'race': return root.querySelector('.imap-live-card');
@@ -2672,6 +2705,7 @@
       city3d.setSafeArea(safeArea3d());
       city3d.setPlayerSquare(currentSquare(), { animate: false });
       if (!city3d.open()) fallbackTo2D(city3d.state());  // fallback() normally fires first
+      else city3d.restoreView?.();
     }
     if (!mode3d) {
       if (!state.positioned) { requestAnimationFrame(() => { fitNeighborhood(); state.positioned = true; syncAmbientNpcs(); }); }
@@ -2680,7 +2714,7 @@
     refreshHud();
     startLiveEvents();
     ensureTutorialParts();
-    void tips?.load();
+    void tips?.load().then(() => { if (state.open && mode3d && city3d) city3d.setSafeArea(safeArea3d()); });
     scheduleTutorial();
     window.TyrannyWorldClock?.start();
     observePlayerHud();
@@ -2716,6 +2750,7 @@
     try { window.TyrannyBillboards?.stop(); } catch { /* not loaded */ }
     try { board3d?.stop(); } catch { /* ignore */ }
     if (pendingWalk3d) { clearTimeout(pendingWalk3d.timer); pendingWalk3d = null; }
+    state.moving = false; state.arriving = false; clearTimeout(state.arrivalTimer); heldEncounterView = null;
     city3d?.close();                          // stops rendering and decorative animation; keeps the session cache
   }
   // Sign-out / memory pressure: free the 3D renderer's GPU and CPU resources (rebuilt on next open).
@@ -2741,6 +2776,7 @@
     // Building labels are dynamic and independent of the artwork.
     setLabel: (key, text) => { if (state.built) setLabelText(key, text); city3d?.setLandmarkName(key, text); },
     // 3D renderer status: { mode: '3d' | '2d', status, reason, stats } (diagnostics only).
+    cameraView: () => city3d?.focusState?.() || null,
     renderer: () => ({ mode: state.renderer, status: city3d ? city3d.state() : null, reason: state.rendererReason, stats: city3d ? city3d.stats() : null }),
     release: (reason) => release3D(reason),
     // Debugging: which artwork loaded and which slots are still on vector fallback.

@@ -129,7 +129,7 @@
 .imap-title small { font-size: .6rem; color: #d9cfb5; }
 .imap-wallet { display: grid; justify-items: end; gap: 2px; font-size: .7rem; }
 .imap-wallet > span { white-space: nowrap; }
-.imap-coin { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 3px; border-radius: 50%; background: #2ea043; color: #fff; font-size: .6rem; }
+.imap-coin { display: inline-block; margin-right: 2px; background: none; color: #3fbf5f; font-weight: 800; font-size: .95em; line-height: 1; }
 .imap-wallet b[aria-hidden] { color: #4fb0ff; font-size: .55rem; }
 
 .imap-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) 26px; gap: 4px; margin-top: 7px; }

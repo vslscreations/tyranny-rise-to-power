@@ -64,6 +64,8 @@ const board = (n) => ({ rows: Array.from({ length: n }, (_, i) => ({ citizen_id:
   total: n, personal: n > 6 ? { rank: 7, balance: 994 } : null, next_offset: null });
 
 test('card: hidden with no published event; shows title, top five and own rank; reloads on signals with pacing; cleans up', async () => {
+  const realNow = Date.now; const frozenNow = realNow(); Date.now = () => frozenNow;   // deterministic pacing (no wall-clock drift)
+  try {
   const { doc, host } = fakeDom(); const win = fakeWin();
   let events = []; const calls = []; let unsubscribed = 0; let handlers = null; let topic = null;
   const rpc = async (name, args) => { calls.push(name); return name === 'imap_events_read' ? { data: events } : { data: board(8) }; };
@@ -79,7 +81,8 @@ test('card: hidden with no published event; shows title, top five and own rank; 
   handlers.event_changed();
   win.runTimeouts(); await tick(); await tick();
   assert.equal(card.hidden, false);
-  assert.match(card.innerHTML, /RACE TO \$1,000,000/);
+  assert.match(card.innerHTML, /RACE TO \$1M </);                    // compact HUD title (dialog keeps the full one)
+  assert.doesNotMatch(card.innerHTML, /1,000,000/);
   assert.equal((card.innerHTML.match(/<li/g) || []).length, 5, 'top five');
   assert.match(card.innerHTML, /Citizen &lt;0&gt;/, 'names are escaped');
   assert.match(card.innerHTML, /You: #7/, 'own rank shown when outside the top five');
@@ -101,6 +104,7 @@ test('card: hidden with no published event; shows title, top five and own rank; 
   ui.destroy();
   assert.equal(unsubscribed, 1); assert.equal(host.children.length, 0); assert.equal(win.timers.size, 0);
   assert.equal((doc.listeners.visibilitychange || []).length, 0);
+  } finally { Date.now = realNow; }
 });
 
 test('board: tapping a citizen closes the board and opens that profile', async () => {
@@ -116,4 +120,11 @@ test('board: tapping a citizen closes the board and opens that profile', async (
   dialog.fire('click', { target: { closest: () => button } });
   assert.equal(opened, 'c2'); assert.equal(dialog.open, false);
   ui.destroy();
+});
+
+test('compact HUD title: millions shorten to "$NM"; other titles are unchanged', () => {
+  assert.equal(L.shortTitle('RACE TO $1,000,000'), 'RACE TO $1M');
+  assert.equal(L.shortTitle('Race to $25,000,000 cup'), 'Race to $25M cup');
+  assert.equal(L.shortTitle('Spring cup $5,000'), 'Spring cup $5,000');
+  assert.equal(L.shortTitle(null), '');
 });
