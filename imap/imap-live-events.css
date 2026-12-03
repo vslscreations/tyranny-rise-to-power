@@ -66,6 +66,7 @@
   .imap-live-dialog { padding: 12px; }
   .imap-live-row { grid-template-columns: 38px 1fr auto; font-size: .85rem; gap: 5px; }
 }
-@media (max-height: 640px) {
-  .imap-live-card ol li:nth-child(n+4) { display: none; }      /* short screens: top three in the card */
+@media (max-height: 640px) {                                   /* short screens: still the top five, tighter */
+  .imap-live-card { padding: 5px 9px 6px; gap: 1px; }
+  .imap-live-card ol { line-height: 1.22; font-size: .6rem; }
 }
