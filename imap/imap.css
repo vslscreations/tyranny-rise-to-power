@@ -108,7 +108,9 @@
   position: absolute;
   top: 0; left: 0; right: 0;
   padding: max(8px, env(safe-area-inset-top)) 8px 10px;
-  background: linear-gradient(180deg, rgba(8, 11, 17, .96) 0%, rgba(8, 11, 17, .82) 75%, rgba(8, 11, 17, 0) 100%);
+  /* Shading only behind the stats rows (not the Race card below), fading out before the camera controls. */
+  background: linear-gradient(180deg, rgba(8, 11, 17, .94) 0%, rgba(8, 11, 17, .82) 62%, rgba(8, 11, 17, .4) 82%, rgba(8, 11, 17, 0) 100%)
+    top / 100% calc(max(8px, env(safe-area-inset-top)) + 92px) no-repeat;
   pointer-events: none;
 }
 .imap-hud-top > * { pointer-events: auto; }

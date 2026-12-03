@@ -51,3 +51,10 @@ Branch `feature/progressive-loading`, from `999ecd5`. Not deployed.
 ## Verification
 - Renderer check and tests 53/53 (bundle isolation still clean). Pages build and production preflight passed.
 - Full suite: 510/511. The one failure, the atlas prewarm parity test, was caused by a browser-only `HTMLCanvasElement` check in the new code. It was fixed with an explicit flag, and that test now passes (2/2). The full suite was not re-run after this one-line fix.
+
+## Final release pass
+- **Top shadow:** the HUD gradient used to cover the whole top HUD, down to the bottom of the Race card (y≈211), and painted over the camera controls. It now covers only the stats rows (safe-area + 92 px). It fades smoothly from 0.94 → 0.82 → 0.4 → 0 and ends at y=124, above the Zoom In button (y=128). It is still click-through. No z-index changes.
+- **Camera controls:** all four pass hit-tests at 320×568, 390×600, 375×667 and 375×812. Real clicks work: zoom in, zoom out, whole route and center.
+- **Cache:** created and reused. A stale key is rejected and regenerated, then overwritten. There is a single record, so nothing accumulates. New tests cover no IndexedDB, open errors, a stale key and a quota failure.
+- **Gameplay on TEST:** a walk consumed a server step, a trivia encounter resolved correctly ($6, +2 XP), the live leaderboard updated, the tutorial highlights resolved (peer step falls back to People as designed), and 8 peers rendered.
+- **Tests:** full suite 513/513, renderer 53/53, Pages build and production preflight passed.
