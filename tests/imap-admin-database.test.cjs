@@ -13,6 +13,7 @@ test('iMap admin core (database)', async (t) => {
   const db = await PGlite.create();
   t.after(() => db.close());
   for (const sql of adminSchemaSql()) await db.exec(sql);
+  await db.exec(require('node:fs').readFileSync(require('node:path').join(__dirname,'..','supabase/migrations/20261203000014_conflict_errcode_pt409.sql'),'utf8'));   // conflicts raise PT409
 
   const as = async (role, user, sql, params = []) => {
     await db.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [user || '']);
@@ -123,7 +124,7 @@ test('iMap admin core (database)', async (t) => {
       [first.id, first.version, JSON.stringify({ title: 'Town hall tonight', ends_at: null }), REASON, rid()]);
     assert.equal(r.ad.title, 'Town hall tonight'); assert.equal(r.ad.version, first.version + 1);
     await assert.rejects(owner('public.imap_admin_ad_update($1::uuid, $2, $3::jsonb, $4, $5::uuid)',
-      [first.id, first.version, JSON.stringify({ title: 'Stale edit' }), REASON, rid()]), code('40001'));
+      [first.id, first.version, JSON.stringify({ title: 'Stale edit' }), REASON, rid()]), code('PT409'));
     const a = (await audits()).find((x) => x.audit_id === r.audit_id || x.id === r.audit_id);
     assert.equal(a.before.title, 'Town hall meeting'); assert.equal(a.after.title, 'Town hall tonight');
     assert.equal(a.action, 'ad.update'); assert.equal(a.reason, REASON); assert.equal(a.actor_citizen_id, IDS.A);
@@ -136,7 +137,7 @@ test('iMap admin core (database)', async (t) => {
     const ids = l.ads.map((x) => x.id).reverse();
     await assert.rejects(owner('public.imap_admin_ads_reorder($1::uuid[], $2, $3, $4::uuid)', [ids.slice(1), l.list_etag, REASON, rid()]), code('22023'));
     await assert.rejects(owner('public.imap_admin_ads_reorder($1::uuid[], $2, $3, $4::uuid)', [[ids[0], ...ids.slice(0, -1)], l.list_etag, REASON, rid()]), code('22023'));
-    await assert.rejects(owner('public.imap_admin_ads_reorder($1::uuid[], $2, $3, $4::uuid)', [ids, 'stale', REASON, rid()]), code('40001'));
+    await assert.rejects(owner('public.imap_admin_ads_reorder($1::uuid[], $2, $3, $4::uuid)', [ids, 'stale', REASON, rid()]), code('PT409'));
     const r = await owner('public.imap_admin_ads_reorder($1::uuid[], $2, $3, $4::uuid)', [ids, l.list_etag, REASON, rid()]);
     assert.deepEqual((await list()).ads.map((x) => x.id), ids);
     assert.deepEqual((await list()).ads.map((x) => x.sort_order), ids.map((_, i) => i + 1));
@@ -163,14 +164,14 @@ test('iMap admin core (database)', async (t) => {
       await assert.rejects(owner("public.imap_admin_config_propose('billboards', $1::jsonb, $2, $3, $4::uuid)", [JSON.stringify(bad), cur.version_id, REASON, rid()]), code('22023'), JSON.stringify(bad));
     }
     await assert.rejects(owner("public.imap_admin_config_propose('economy', '{}'::jsonb, 1, $1, $2::uuid)", [REASON, rid()]), code('22023'), 'unregistered domain');
-    await assert.rejects(owner("public.imap_admin_config_propose('billboards', '{\"rotation_seconds\":20}'::jsonb, 999, $1, $2::uuid)", [REASON, rid()]), code('40001'), 'stale base');
+    await assert.rejects(owner("public.imap_admin_config_propose('billboards', '{\"rotation_seconds\":20}'::jsonb, 999, $1, $2::uuid)", [REASON, rid()]), code('PT409'), 'stale base');
     const p = await owner("public.imap_admin_config_propose('billboards', '{\"rotation_seconds\":20}'::jsonb, $1, $2, $3::uuid)", [cur.version_id, REASON, rid()]);
     assert.deepEqual(p.current, { rotation_seconds: 12 }); assert.deepEqual(p.proposed, { rotation_seconds: 20 });
     assert.equal((await pub()).rotation_seconds, 12, 'nothing changes before confirmation');
     const p2 = await owner("public.imap_admin_config_propose('billboards', '{\"rotation_seconds\":30}'::jsonb, $1, $2, $3::uuid)", [cur.version_id, REASON, rid()]);
     await owner('public.imap_admin_config_apply($1, $2, $3::uuid)', [p.proposal_id, REASON, rid()]);
     assert.equal((await pub()).rotation_seconds, 20);
-    await assert.rejects(owner('public.imap_admin_config_apply($1, $2, $3::uuid)', [p2.proposal_id, REASON, rid()]), code('40001'), 'competing proposal on an old base is refused');
+    await assert.rejects(owner('public.imap_admin_config_apply($1, $2, $3::uuid)', [p2.proposal_id, REASON, rid()]), code('PT409'), 'competing proposal on an old base is refused');
     await assert.rejects(owner('public.imap_admin_config_apply($1, $2, $3::uuid)', [p.proposal_id, REASON, rid()]), code('22023'), 'proposal cannot be applied twice');
     const cur2 = await owner("public.imap_admin_config_get('billboards')");
     const p3 = await owner("public.imap_admin_config_propose('billboards', '{\"rotation_seconds\":15}'::jsonb, $1, $2, $3::uuid)", [cur2.version_id, REASON, rid()]);

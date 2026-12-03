@@ -312,3 +312,8 @@ test('a mutation answered after an account switch triggers no follow-up requests
   assert.deepEqual(s.client.calls.slice(mark).map((c) => c.fn), [], 'old closure made no new requests under the new account');
   assert.equal(refreshes, 0, 'no public billboard refresh from the stale response');
 });
+
+test('conflicts: PT409 (current) and 40001 (legacy) are both recognised and show the server message', () => {
+  assert.ok(A.isConflict({ code: 'PT409' }) && A.isConflict({ code: '40001' }) && !A.isConflict({ code: '42501' }) && !A.isConflict(null));
+  assert.equal(A.errorMessage({ code: 'PT409', message: 'This tip was changed by someone else. Reload before saving.' }), 'This tip was changed by someone else. Reload before saving.');
+});

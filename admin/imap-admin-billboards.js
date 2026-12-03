@@ -98,7 +98,7 @@
           try {
             const r = await c.rpc(fn, { ...args, p_request_id: c.newRequestId() });
             say(done); c.refreshPublicBillboards(); await reload(); return r;
-          } catch (e) { say(c.errorMessage(e), true); if (e && e.code === '40001') await reload(); return null; }
+          } catch (e) { say(c.errorMessage(e), true); if (c.isConflict(e)) await reload(); return null; }
         }
 
         function preview(fields) {
@@ -173,7 +173,7 @@
                   p_reason: reason, p_request_id: c.newRequestId(),
                 });
                 say(`${label} billboard image removed.`); c.refreshPublicBillboards(); await reload();
-              } catch (error) { say(c.errorMessage(error), true); if (error && error.code === '40001') await reload(); }
+              } catch (error) { say(c.errorMessage(error), true); if (c.isConflict(error)) await reload(); }
             }, !imagePath);
             return h('div', { class: 'imap-admin-image-control', 'data-image-variant': variant },
               h('strong', { text: `${label} artwork: ${imagePath ? 'set' : 'not set'}` }), input, attach, remove);

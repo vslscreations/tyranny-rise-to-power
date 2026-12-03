@@ -20,7 +20,7 @@ test('external destinations reject unsafe URLs before navigation and never consu
 test('owner allowlist is audited, versioned, private, and resolved only for live approved ads', async t => {
   const db = await PGlite.create(); t.after(() => db.close());
   for (const sql of adminSchemaSql()) await db.exec(sql);
-  for (const n of ['20261202000005_imap_catalog.sql', '20261202000054_imap_billboard_destinations.sql', '20261202000057_imap_external_destinations.sql']) await db.exec(read(n));
+  for (const n of ['20261202000005_imap_catalog.sql', '20261202000054_imap_billboard_destinations.sql', '20261202000057_imap_external_destinations.sql', '20261203000014_conflict_errcode_pt409.sql']) await db.exec(read(n));
   async function as(user, sql, args = []) {
     await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user || '']); await db.exec('SET ROLE authenticated');
     try { return (await db.query(`SELECT ${sql} AS v`, args)).rows[0].v; } finally { await db.exec('RESET ROLE'); }
@@ -34,7 +34,7 @@ test('owner allowlist is audited, versioned, private, and resolved only for live
   const request = randomUUID(); const approved = await save(IDS.UA, 'https://example.com/help', 0, true, request);
   assert.equal(approved.destination.version, 1);
   const replay = await save(IDS.UA, 'https://example.com/help', 0, true, request); assert.equal(replay.replayed, true);
-  await assert.rejects(save(IDS.UA, 'https://example.com/changed', 0), code('40001'));
+  await assert.rejects(save(IDS.UA, 'https://example.com/changed', 0), code('PT409'));
   const ad = (await as(IDS.UA, 'public.imap_admin_ad_create($1::jsonb,$2,$3,$4)', [JSON.stringify({ kind: 'announcement', title: 'City help', body: '', starts_at: new Date(Date.now()-3600000).toISOString(), ends_at: null }), true, 'Create website link ad', randomUUID()])).ad;
   await as(IDS.UA, 'public.imap_admin_ad_destination_set($1,$2,$3,$4,$5,$6)', [ad.id, ad.version, 'external', 'city-help', 'Link approved help website', randomUUID()]);
   const resolve = () => as(IDS.UB, 'public.imap_resolve_external_destination($1)', [ad.id]);

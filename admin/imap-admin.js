@@ -41,10 +41,13 @@
     return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
   }
   function validReason(r) { const t = String(r ?? '').trim(); return t.length >= REASON_MIN && t.length <= REASON_MAX ? t : null; }
+  // Conflict ("changed by someone else"): PT409 from the server (HTTP 409, never retried); 40001 kept
+  // for compatibility with databases that have not yet applied the PT409 migration.
+  const isConflict = (e) => !!e && (e.code === 'PT409' || e.code === '40001');
   function errorMessage(e) {
     const code = e && e.code;
     if (code === '42501' || code === '28000') return 'You do not have access to this.';
-    if (code === '40001') return (e.message || 'Someone else changed this.') + '';
+    if (isConflict(e)) return (e.message || 'Someone else changed this.') + '';
     if (code === '22023' || code === 'P0002') return String(e.message || 'That change is not valid.');
     return 'Something went wrong. Nothing was changed.';
   }
@@ -116,7 +119,7 @@
 
     function ctx(myEpoch, myView) {
       return {
-        doc, h: (...a) => h(doc, ...a), rpc: (fn, args) => call(fn, args, myEpoch, myView), newRequestId, validReason, errorMessage,
+        doc, h: (...a) => h(doc, ...a), rpc: (fn, args) => call(fn, args, myEpoch, myView), newRequestId, validReason, errorMessage, isConflict,
         storage: typeof opts.getStorage === 'function' ? opts.getStorage() : (opts.storage || null),
         refreshPublicBillboards: opts.refreshPublicBillboards || (() => {}),
         onCleanup: (fn) => cleanup.push(fn),
@@ -378,7 +381,7 @@
     return api;
   }
 
-  const exported = { createAdmin, wireBrowser, sectionStates, newRequestId, validReason, errorMessage, isAccessLost, overviewSection, auditSection, SECTIONS, h };
+  const exported = { createAdmin, wireBrowser, sectionStates, newRequestId, validReason, errorMessage, isConflict, isAccessLost, overviewSection, auditSection, SECTIONS, h };
   if (typeof module === 'object' && module.exports) module.exports = exported;
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (window.TyrannyIMapAdmin && window.TyrannyIMapAdmin.__wired) return;   // loaded twice: keep the first wiring

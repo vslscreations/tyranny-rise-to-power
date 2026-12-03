@@ -20,6 +20,7 @@ test('iMap billboard images (database)', async (t) => {
   t.after(() => db.close());
   for (const sql of adminSchemaSql()) await db.exec(sql);
   await db.exec(SQL);
+  await db.exec(require('node:fs').readFileSync(require('node:path').join(__dirname,'..','supabase/migrations/20261203000014_conflict_errcode_pt409.sql'),'utf8'));   // conflicts raise PT409
 
   const as = async (role, user, sql, params = []) => {
     await db.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [user || '']);
@@ -115,7 +116,7 @@ test('iMap billboard images (database)', async (t) => {
     const retry = await attach(IDS.UA, ad.id, ad.version, 'day', IMG_RETRY, '89999999-9999-4999-8999-999999999999');
     assert.equal(retry.rows[0].v.replayed, true);
     assert.equal(retry.rows[0].v.audit_id, first.rows[0].v.audit_id);
-    await assert.rejects(attach(IDS.UA, ad.id, ad.version, 'day', null, '8aaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), (e) => e.code === '40001');
+    await assert.rejects(attach(IDS.UA, ad.id, ad.version, 'day', null, '8aaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), (e) => e.code === 'PT409');
     await assert.rejects(as('authenticated', IDS.UB, 'SELECT public.imap_admin_ad_attach_image(NULL,NULL,NULL,NULL,NULL,NULL)'), (e) => e.code === '42501');
     const fn = (await db.query("SELECT prosecdef, proconfig, proacl FROM pg_proc WHERE proname='imap_admin_ad_attach_image'")).rows[0];
     assert.equal(fn.prosecdef, true); assert.deepEqual(fn.proconfig, ['search_path=""']);

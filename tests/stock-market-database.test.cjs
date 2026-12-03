@@ -28,6 +28,7 @@ test('stock market quote, portfolio, fees, wallet security and retry handling',a
     ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon,authenticated,service_role;
     ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon,authenticated,service_role;`);
   await db.exec(migration);
+  await db.exec(require('node:fs').readFileSync(require('node:path').join(__dirname,'..','supabase/migrations/20261203000014_conflict_errcode_pt409.sql'),'utf8'));   // conflicts raise PT409
   const q=async(sql,params=[])=>db.query(sql,params);
   const value=async(sql,params=[])=>((await q(sql,params)).rows[0]||{}).value;
   const as=async(role,sql,params=[])=>{await db.exec(`SET ROLE ${role}`);try{return await q(sql,params);}finally{await db.exec('RESET ROLE');}};
@@ -69,7 +70,7 @@ test('stock market quote, portfolio, fees, wallet security and retry handling',a
   });
   await t.test('stale quotes, low balances, forged prices and unrelated citizens cannot change the wallet',async()=>{
     await assert.rejects(as('authenticated','SELECT trade_stock($1,$2,$3,$4,$5)',[
-      'CIV','buy',1,99,'30000000-0000-0000-0000-000000000004']),e=>e.code==='40001');
+      'CIV','buy',1,99,'30000000-0000-0000-0000-000000000004']),e=>e.code==='PT409');
     await assert.rejects(as('authenticated','SELECT trade_stock($1,$2,$3,$4,$5)',[
       'CIV','buy',1000,42,'30000000-0000-0000-0000-000000000005']),e=>e.code==='23514');
     assert.equal(Number(await value('SELECT balance AS value FROM citizen_private WHERE citizen_id=$1',[owner])),497);

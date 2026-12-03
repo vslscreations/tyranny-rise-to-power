@@ -52,13 +52,13 @@ async function main() {
     assert.deepEqual(orders, Array.from({ length: N + 1 }, (_, i) => i + 1));
     ok('concurrent creates → unique, gap-free order');
 
-    // 3. 12 conflicting edits on the same version → exactly one wins, the rest get 40001.
+    // 3. 12 conflicting edits on the same version → exactly one wins, the rest get PT409.
     const target = many[0].v.ad;
     const edits = await Promise.all(owners.map((c, i) => call(c, 'public.imap_admin_ad_update($1::uuid, $2, $3::jsonb, $4, $5::uuid)',
       [target.id, target.version, JSON.stringify({ title: `Edit ${i}` }), REASON, rid()])));
     assert.equal(edits.filter((r) => r.ok).length, 1);
-    assert.ok(edits.filter((r) => !r.ok).every((r) => r.code === '40001'), JSON.stringify(edits.filter((r) => !r.ok).map((r) => r.code)));
-    ok('conflicting edits → one winner, others refused (40001)');
+    assert.ok(edits.filter((r) => !r.ok).every((r) => r.code === 'PT409'), JSON.stringify(edits.filter((r) => !r.ok).map((r) => r.code)));
+    ok('conflicting edits → one winner, others refused (PT409)');
 
     // 4. Reorders racing edits/enables → final order is always a permutation 1..n; stale reorders refused.
     for (let round = 0; round < 5; round++) {
@@ -68,7 +68,7 @@ async function main() {
         ? call(c, 'public.imap_admin_ads_reorder($1::uuid[], $2, $3, $4::uuid)', [ids, l.list_etag, REASON, rid()])
         : call(c, 'public.imap_admin_ad_set_enabled($1::uuid, $2, $3, $4, $5::uuid)', [l.ads[i].id, l.ads[i].version, i % 2 === 0, REASON, rid()])));
       const r = await Promise.all(ops);
-      assert.ok(r.every((x) => x.ok || ['40001'].includes(x.code)), JSON.stringify(r.filter((x) => !x.ok)));
+      assert.ok(r.every((x) => x.ok || ['PT409'].includes(x.code)), JSON.stringify(r.filter((x) => !x.ok)));
       assert.ok(r.filter((x, i) => i % 3 === 0 && x.ok).length <= 1, 'at most one reorder per list version');
       const o = (await admin.query('SELECT sort_order FROM public.imap_ads WHERE deleted_at IS NULL ORDER BY sort_order')).rows.map((x) => x.sort_order);
       assert.deepEqual(o, Array.from({ length: o.length }, (_, i) => i + 1));

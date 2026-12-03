@@ -101,3 +101,37 @@ test('iMap building occupancy and chat', async (t) => {
   summary = await rpc(UA, 'imap_building_summary');
   assert.equal(summary.items.find((x) => x.key === 'townhall').occupants, 0);
 });
+test('building occupants are hidden from the street presence feed (snapshot and live batches)', async (t) => {
+  const db = await PGlite.create();
+  t.after(() => db.close());
+  for (const sql of [environmentSql(), migrationSql(), encounterPlatformSql(), realtimeMigrationSql(), encounterMigrationSql(),
+    catalogMigration, townhallNameMigration, phase5Category, presenceMigration, notificationSetup, socialMigration,
+    `CREATE FUNCTION public.is_newsroom_moderator_for_authenticated_user() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;`,
+    buildingsMigration, read('../supabase/migrations/20261203000015_imap_presence_hide_building_occupants.sql')]) await db.exec(sql);
+  const as = async (user, sql, params = []) => {
+    await db.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [user || '']);
+    await db.exec('SET ROLE authenticated');
+    try { return await db.query(sql, params); } finally { await db.exec('RESET ROLE'); }
+  };
+  const rpc = async (user, fn, args = []) => (await as(user, `SELECT public.${fn}(${args.map((_, i) => `$${i + 1}`).join(',')}) AS value`, args)).rows[0].value;
+  const outbox = async () => (await db.query('SELECT o.event_kind, o.current_square, o.version FROM public.imap_presence_outbox o JOIN public.imap_presence p USING (presence_id) WHERE p.citizen_id = $1', [A])).rows[0];
+
+  const a = await rpc(UA, 'imap_presence_join');
+  await rpc(UB, 'imap_presence_join');
+  assert.equal((await rpc(UB, 'imap_presence_snapshot')).members.length, 1, 'A on the street is visible to B');
+  const v0 = (await outbox()).version;
+
+  await rpc(UA, 'imap_enter_building', [a.session_id, 'townhall']);
+  assert.equal((await rpc(UB, 'imap_presence_snapshot')).members.length, 0, 'A inside a building is not on the street');
+  let o = await outbox();
+  assert.equal(o.event_kind, 'leave'); assert.equal(o.current_square, null); assert.ok(Number(o.version) > Number(v0), 'leave is ordered after the join');
+
+  await db.query("UPDATE public.imap_presence_sessions SET last_seen_at = now() - interval '40 seconds' WHERE citizen_id = $1", [A]);
+  await rpc(UA, 'imap_presence_heartbeat', [a.session_id]);
+  assert.equal((await outbox()).event_kind, 'leave', 'heartbeats while inside never re-show the citizen');
+
+  await rpc(UA, 'imap_leave_building', [a.session_id]);
+  o = await outbox();
+  assert.equal(o.event_kind, 'upsert'); assert.ok(Number(o.current_square) >= 1, 'back on the street at the authoritative square');
+  assert.equal((await rpc(UB, 'imap_presence_snapshot')).members.length, 1);
+});
