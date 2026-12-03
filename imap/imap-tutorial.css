@@ -1,0 +1,94 @@
+/* iMap Tutorial (cinematic cards + spotlight) and Tips & Tricks carousel. Pre-beta Phase 1. */
+
+/* ---------------- Tutorial ---------------- */
+.imap-tut { position: absolute; inset: 0; z-index: 90; pointer-events: auto; touch-action: none;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, system-ui, sans-serif; }
+.imap-tut [hidden] { display: none !important; }
+.imap-tut-shade { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, rgba(4, 6, 11, .35), rgba(4, 6, 11, .78)); }
+.imap-tut-spot { position: absolute; display: block; padding: 0; margin: 0; cursor: pointer; background: transparent;
+  border: 2px solid #f2c460; border-radius: 16px;
+  box-shadow: 0 0 0 200vmax rgba(4, 6, 11, .66), 0 0 0 6px rgba(242, 196, 96, .18), 0 0 28px 4px rgba(242, 196, 96, .55);
+  transition: left .45s cubic-bezier(.2, .8, .2, 1), top .45s cubic-bezier(.2, .8, .2, 1), width .45s cubic-bezier(.2, .8, .2, 1), height .45s cubic-bezier(.2, .8, .2, 1);
+  animation: imap-tut-pulse 2.4s ease-in-out infinite; }
+.imap-tut-spot-wide { border-color: rgba(242, 196, 96, .45); border-radius: 28px; animation: none;
+  box-shadow: 0 0 0 200vmax rgba(4, 6, 11, .32), inset 0 0 80px rgba(4, 6, 11, .35); }
+.imap-tut-spot:focus-visible { outline: 3px solid #fff3c9; outline-offset: 3px; }
+@keyframes imap-tut-pulse { 50% { box-shadow: 0 0 0 200vmax rgba(4, 6, 11, .66), 0 0 0 10px rgba(242, 196, 96, .08), 0 0 40px 8px rgba(242, 196, 96, .7); } }
+
+.imap-tut-arrow { position: absolute; width: 0; height: 0; margin-left: -11px; pointer-events: none;
+  border-left: 11px solid transparent; border-right: 11px solid transparent;
+  transition: left .45s cubic-bezier(.2, .8, .2, 1), top .45s cubic-bezier(.2, .8, .2, 1); filter: drop-shadow(0 0 8px rgba(242, 196, 96, .8)); }
+.imap-tut-arrow[data-dir="down"] { border-top: 16px solid #f2c460; animation: imap-tut-bob-down 1.2s ease-in-out infinite; }
+.imap-tut-arrow[data-dir="up"] { border-bottom: 16px solid #f2c460; animation: imap-tut-bob-up 1.2s ease-in-out infinite; }
+@keyframes imap-tut-bob-down { 50% { transform: translateY(6px); } }
+@keyframes imap-tut-bob-up { 50% { transform: translateY(-6px); } }
+
+.imap-tut-card { position: absolute; left: 50%; width: min(440px, calc(100% - 24px)); transform: translateX(-50%);
+  box-sizing: border-box; padding: 18px 20px 16px; color: #f4ecd8;
+  background: linear-gradient(160deg, rgba(22, 20, 16, .97), rgba(9, 10, 14, .97));
+  border: 1px solid rgba(242, 196, 96, .55); border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 233, 170, .15); }
+.imap-tut-card::before { content: ""; position: absolute; left: 20px; right: 20px; top: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, #f2c460, transparent); }
+.imap-tut-card[data-place="bottom"] { bottom: max(16px, env(safe-area-inset-bottom)); }
+.imap-tut-card[data-place="top"] { top: max(16px, env(safe-area-inset-top)); }
+.imap-tut-card[data-place="center"] { top: 50%; transform: translate(-50%, -50%); }
+.imap-tut-enter .imap-tut-card { animation: imap-tut-in .5s cubic-bezier(.2, .8, .2, 1); }
+.imap-tut-enter .imap-tut-card[data-place="center"] { animation-name: imap-tut-in-center; }
+@keyframes imap-tut-in { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes imap-tut-in-center { from { opacity: 0; transform: translate(-50%, calc(-50% + 10px)); } to { opacity: 1; transform: translate(-50%, -50%); } }
+
+.imap-tut-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.imap-tut-chapter { font-size: .7rem; letter-spacing: .18em; text-transform: uppercase; color: #d9b158; font-weight: 700; }
+.imap-tut-skip { background: none; border: 0; color: rgba(244, 236, 216, .62); font-size: .78rem; padding: 8px 4px; min-height: 36px; cursor: pointer; }
+.imap-tut-skip:hover { color: #f4ecd8; }
+.imap-tut-card h2 { margin: 6px 0 8px; font-family: "Georgia", "Times New Roman", serif; font-size: clamp(1.35rem, 5.4vw, 1.75rem);
+  line-height: 1.12; font-weight: 800; letter-spacing: .01em; color: #fff4d6; text-shadow: 0 2px 14px rgba(242, 196, 96, .25); outline: none; }
+.imap-tut-text p { margin: 0 0 8px; font-size: .95rem; line-height: 1.45; color: rgba(244, 236, 216, .9); }
+.imap-tut-text p.imap-tut-fallback { font-size: .82rem; color: rgba(244, 236, 216, .7); border-left: 2px solid rgba(242, 196, 96, .5); padding-left: 8px; }
+.imap-tut-dots { display: flex; gap: 6px; list-style: none; padding: 0; margin: 10px 0 12px; }
+.imap-tut-dots li { width: 16px; height: 3px; border-radius: 2px; background: rgba(244, 236, 216, .2); }
+.imap-tut-dots li.done { background: rgba(242, 196, 96, .5); }
+.imap-tut-dots li.on { width: 28px; background: #f2c460; }
+.imap-tut-controls { display: flex; gap: 10px; justify-content: space-between; }
+.imap-tut-controls button { min-height: 44px; border-radius: 12px; font-weight: 700; font-size: .95rem; padding: 0 18px; cursor: pointer; }
+.imap-tut-back { background: transparent; color: #f4ecd8; border: 1px solid rgba(244, 236, 216, .3); }
+.imap-tut-next { margin-left: auto; color: #241600; border: 1px solid #ffd77a; background: linear-gradient(180deg, #f7cd62, #d99a24);
+  box-shadow: 0 6px 18px rgba(217, 154, 36, .35); }
+.imap-tut-next.imap-tut-start { flex: 1; min-height: 52px; font-size: 1.08rem; letter-spacing: .04em; text-transform: uppercase; }
+.imap-tut-controls button:focus-visible, .imap-tut-skip:focus-visible { outline: 3px solid #fff3c9; outline-offset: 2px; }
+.imap-tut[data-card="journey"] .imap-tut-card h2 { font-size: clamp(1.6rem, 7vw, 2.1rem); text-align: center; }
+.imap-tut[data-card="journey"] .imap-tut-text p { text-align: center; }
+.imap-tut[data-card="journey"] .imap-tut-text p:last-child { font-family: "Georgia", serif; font-style: italic; color: #f2c460; font-size: 1.1rem; }
+
+/* While the tutorial is open the Tips carousel steps aside. */
+.imap-tutorial-active .imap-tips { visibility: hidden; }
+
+.imap-tut-card { max-height: calc(100% - 24px); overflow-y: auto; }
+@media (max-height: 700px) {
+  .imap-tut-card { padding: 12px 14px 10px; }
+  .imap-tut-card h2 { margin: 4px 0 6px; }
+  .imap-tut-text p { font-size: .84rem; line-height: 1.35; margin-bottom: 5px; }
+  .imap-tut-dots { margin: 6px 0 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .imap-tut-spot, .imap-tut-arrow, .imap-tut-enter .imap-tut-card { animation: none !important; transition: none !important; }
+}
+
+/* ---------------- Tips & Tricks ---------------- */
+.imap-tips { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 66px);
+  width: min(380px, calc(100% - 140px)); min-width: 220px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 4px; padding: 3px 4px; pointer-events: auto; touch-action: pan-y;
+  background: rgba(10, 12, 18, .78); border: 1px solid rgba(242, 196, 96, .35); border-radius: 12px;
+  color: #f4ecd8; font-size: .74rem; line-height: 1.25; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 3; }
+.imap-tips[hidden] { display: none; }
+.imap-tips-body { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.imap-tips-body b { color: #f2c460; margin-right: 4px; }
+.imap-tips-pos { font-size: .62rem; color: rgba(244, 236, 216, .55); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.imap-tips-nav { flex: none; width: 28px; height: 32px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .06);
+  color: #f2c460; font-size: 1.1rem; line-height: 1; cursor: pointer; padding: 0; }
+.imap-tips-nav:disabled { opacity: .3; cursor: default; }
+.imap-tips-nav:focus-visible { outline: 2px solid #f2c460; outline-offset: 1px; }
+@media (max-width: 400px) {
+  .imap-tips { width: calc(100% - 24px); min-width: 0; font-size: .7rem; }
+}

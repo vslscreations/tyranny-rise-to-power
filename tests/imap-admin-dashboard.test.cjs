@@ -57,7 +57,7 @@ test('owner shell lists every section; unfinished sections are marked unavailabl
   const m = mockAdmin({ imap_admin_whoami: OWNER, imap_admin_overview: { ads: { live: 2, scheduled: 1, disabled: 0, expired: 0 }, rotation_seconds: 12, audit_entries: 4 } });
   assert.equal(await m.admin.open(), true);
   const tabs = m.d.body.querySelectorAll('[data-section]');
-  assert.deepEqual(tabs.map((t) => t.getAttribute('data-section')), ['overview', 'encounters', 'economy', 'walking', 'citizens', 'buildings', 'billboards', 'events', 'analytics', 'audit']);
+  assert.deepEqual(tabs.map((t) => t.getAttribute('data-section')), ['overview', 'encounters', 'economy', 'walking', 'citizens', 'buildings', 'billboards', 'events', 'tips', 'analytics', 'audit']);
   assert.deepEqual(tabs.filter((t) => !t.matches('.unavailable')).map((t) => t.getAttribute('data-section')), ['overview', 'billboards', 'audit']);
   assert.match(m.d.body.querySelector('[data-section-body="overview"]').textContent, /Live ads2/);
   for (const id of ['encounters', 'economy', 'walking', 'citizens', 'buildings', 'analytics']) {

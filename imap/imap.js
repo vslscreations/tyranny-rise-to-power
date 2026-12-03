@@ -1508,8 +1508,8 @@
     </div>
     <div class="imap-hud-bottom">
       <button type="button" class="imap-side-btn" data-imap-action="people" aria-label="People in the Neighborhood">👥<small>People</small></button>
-      <button type="button" class="imap-step-btn" data-imap-action="step" data-imap="stepbtn"><span data-imap="steplabel">Take a Step</span><small data-imap="stepsub">Preview · not saved</small></button>
-      <button type="button" class="imap-side-btn" data-imap-action="phone" aria-label="Return to Phone">📱<small>Phone</small></button>
+      <button type="button" class="imap-step-btn" data-imap-action="step" data-imap="stepbtn"><span data-imap="steplabel">Go for a Walk</span><small data-imap="stepsub">Preview · not saved</small></button>
+      <button type="button" class="imap-side-btn" data-imap-action="phone" aria-label="Open your phone">📱<small>Phone</small></button>
     </div>
     <div class="imap-sheet" role="dialog" aria-modal="false" aria-hidden="true" data-imap="sheet">
       <button type="button" class="imap-sheet-close" data-imap-action="closesheet" aria-label="Close">×</button>
@@ -2196,6 +2196,7 @@
     const btn = e.target.closest('[data-imap-action]');
     if (!btn) return;
     const a = btn.getAttribute('data-imap-action');
+    if (tutorial?.active()) return;                         // the tutorial overlay owns all input
     const { vw, vh } = viewSize();
     if (mode3d && city3d && ['zoomin', 'zoomout', 'recenter', 'home'].includes(a)) {
       if (a === 'zoomin') city3d.zoomBy(1.3);
@@ -2422,7 +2423,7 @@
     if (state.walkMode === 'preview') {
       q('laps').textContent = 'Preview';
       q('steps').textContent = 'Preview';
-      label.textContent = 'Take a Step'; sub.textContent = 'Preview · not saved';
+      label.textContent = 'Go for a Walk'; sub.textContent = 'Preview · not saved';
       btn.disabled = state.moving;
       return;
     }
@@ -2430,7 +2431,7 @@
     const st = v.state;
     q('laps').textContent = st ? `${st.laps_today} / ${st.max_laps} laps` : '— / 2 laps';
     q('steps').textContent = st ? `${st.steps_remaining} / ${st.max_steps}` : '— / 80';
-    let text = 'Take a Step', small = '', disabled = true;
+    let text = 'Go for a Walk', small = '', disabled = true;
     if (state.walkMode === 'unavailable' || v.mode === 'unavailable') {
       text = 'Walking unavailable'; small = 'Tap to try again'; disabled = false;
     } else if (v.mode === 'loading' || !st) {
@@ -2545,6 +2546,68 @@
     await Promise.all([walk.start(uid), encounter?.start(uid), presence?.start(uid)]);
   }
 
+  /* ---- Tutorial + Tips & Tricks (pre-beta Phase 1) ---- */
+  let tutorial = null, tips = null, tutorialAutoToken = 0;
+  function tutorialTarget(name) {
+    if (!root) return null;
+    const landmark = (key) => (mode3d && city3d ? root.querySelector(`.tcr-lbl.landmark[data-key="${key}"]`) : labels[key]?.g) || null;
+    switch (name) {
+      case 'city': return viewport;
+      case 'you': return (mode3d && city3d ? root.querySelector('.tcr-lbl.you') : avatarG) || null;
+      case 'phone': return root.querySelector('[data-imap-action="phone"]');
+      case 'walk': return q('stepbtn');
+      case 'people': return root.querySelector('[data-imap-action="people"]');
+      case 'peer': return mode3d && city3d ? null : (peerAvatarLayer?.firstElementChild || null);   // 3D peers have no screen element
+      case 'store': return landmark('store');
+      case 'tower': return landmark('townhall');
+      case 'race': return root.querySelector('.imap-live-card');
+      default: return null;
+    }
+  }
+  function tutorialCamera(kind) {
+    if (kind === 'home') { if (mode3d && city3d) city3d.home(); else fitNeighborhood(); }
+    else if (kind === 'player') {
+      if (mode3d && city3d) city3d.recenter();
+      else { const s = GEO.squares[currentSquare() - 1]; if (s) centerOn(s.x, s.y, Math.max(state.scale, 0.8)); }
+    }
+  }
+  function tutorialContext() {
+    try { return typeof getIMapTutorialContext === 'function' ? getIMapTutorialContext() : null; } catch { return null; }
+  }
+  function ensureTutorialParts() {
+    const client = () => (typeof getAuthClient === 'function' ? getAuthClient() : null);
+    const rpc = async (name, args) => {
+      const c = client(); if (!c?.rpc) throw new Error('offline');
+      const { data, error } = await c.rpc(name, args || {});
+      if (error) throw error;
+      return data;
+    };
+    if (!tutorial && window.TyrannyIMapTutorial) {
+      tutorial = window.TyrannyIMapTutorial.createController({
+        host: root, target: tutorialTarget, camera: tutorialCamera, rpc, ready: () => state.open,
+        onOpen: () => closeSheet(),
+      });
+    }
+    if (!tips && window.TyrannyIMapTips) {
+      tips = window.TyrannyIMapTips.create({ host: root, before: root.querySelector('.imap-hud-bottom'), rpc, paused: () => !!tutorial?.active() });
+    }
+  }
+  // Auto-start once the city is on screen (never during an app launch screen).
+  function scheduleTutorial() {
+    const token = ++tutorialAutoToken;
+    void whenReady().then((ok) => {
+      if (!ok || token !== tutorialAutoToken || !state.open || tutorial?.active()) return;
+      const ctx = tutorialContext();
+      if (ctx) void tutorial?.auto(ctx);
+    });
+  }
+  function startTutorial({ replay = true } = {}) {
+    ensureTutorialParts();
+    const ctx = tutorialContext();
+    if (!tutorial || !ctx || !state.open) return false;
+    return tutorial.start(ctx, { replay });
+  }
+
   /* ---- Public API ---- */
   // Live events (imap-live-events.js): compact card in the HUD, board on tap. Created on open and
   // destroyed on close, so its Realtime channel exists only while iMap is open.
@@ -2596,6 +2659,7 @@
     });
   }
   function open() {
+    if (state.open && root?.classList.contains('open')) return;   // already open: no second initialization
     build();
     root.classList.add('open');
     state.open = true;
@@ -2615,6 +2679,9 @@
     }
     refreshHud();
     startLiveEvents();
+    ensureTutorialParts();
+    void tips?.load();
+    scheduleTutorial();
     window.TyrannyWorldClock?.start();
     observePlayerHud();
     clearInterval(state.clockTimer);
@@ -2632,6 +2699,7 @@
     closeSheet();
     root.classList.remove('open');
     liveEvents?.destroy(); liveEvents = null;
+    tutorialAutoToken++; tutorial?.stop();
     state.open = false;
     renderedPresenceKey = null; peerAvatarLayer?.replaceChildren();
     hudObserver?.disconnect();
@@ -2665,7 +2733,8 @@
   window.addEventListener('online', () => { if (state.open && walk) void walk.retryNow(); });
 
   return (window.TyrannyIMap = {
-    open, close, whenReady, openEventBoard: () => !!liveEvents?.openBoard(), isOpen: () => state.open, refresh: refreshHud, geometry: GEO, clock: CLOCK,
+    open, close, whenReady, startTutorial, tutorialView: () => tutorial?.view() || null, tipsView: () => tips?.view() || null,
+    openEventBoard: () => !!liveEvents?.openBoard(), isOpen: () => state.open, refresh: refreshHud, geometry: GEO, clock: CLOCK,
     openBuilding: (key) => { if (!GEO.LOCATIONS[key]) return false; open(); openLocation(key); return true; },
     walkView: () => ({ walkMode: state.walkMode, square: currentSquare(), ...(walk ? walk.view() : {}) }),
     encounterView: () => (encounter ? encounter.view() : null),

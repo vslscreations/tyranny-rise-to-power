@@ -20,7 +20,7 @@ function fixture({ adminScripts = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pages-fixture-'));
   const put = (rel, data = 'x') => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), data); };
   const scripts = ['asset-version.js', 'supabase-config.js', 'supabase-client.js', 'activity-center.js', 'creator-notifications.js', 'notifications.js', 'live-balance.js', 'leveling.js',
-    'onboarding.js', 'tutorials.js', 'push-notifications.js', 'stock-market.js', 'app.js', 'imap/imap.js', ...(adminScripts ? ['admin/imap-admin.js'] : [])];
+    'tutorials.js', 'push-notifications.js', 'stock-market.js', 'app.js', 'imap/imap.js', ...(adminScripts ? ['admin/imap-admin.js'] : [])];
   put('index.html', `<!doctype html><html><head>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./scipt.css" /><link rel="stylesheet" href="./imap/imap.css" />

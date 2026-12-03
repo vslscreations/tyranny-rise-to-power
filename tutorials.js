@@ -11,7 +11,7 @@
         'This is the beta experience: the first taste of a much bigger world. Today, explore social discussions and available rewards, work toward your diploma and available assets, build relationships, read the news, and take part in civic polls. Check each app for its current rules and availability.',
         'Tyranny is about people as much as progress. Debate ideas, gain a following, make friends, meet rivals, and discover that other citizens have ambitions of their own. Every new player adds another personality and another unpredictable element to society.',
         'The broader vision includes expanded careers, entrepreneurship, campaigns for office, a presidency with economic and taxation powers, and darker paths through crime and corruption. These are future ambitions for the game, not a list of systems already playable in this beta.',
-        'More features are coming soon. Expect unfinished areas and changes as Tyranny develops. Start with the interactive tutorial, explore what is available now, and help bring this growing society to life.',
+        'More features are coming soon. Expect unfinished areas and changes as Tyranny develops. Start with the iMap Tutorial, explore what is available now, and help bring this growing society to life.',
       ], tip: 'In Tyranny, power is earned, negotiated, taken, and sometimes lost. Your rise starts with your next move.',
     },
     {
@@ -155,7 +155,7 @@
   }[char]));
 
   function render(root, context) {
-    const tourButton = '<button type="button" class="tutorial-restart-tour">↻ Restart interactive tutorial</button>';
+    const tourButton = '<button type="button" class="tutorial-restart-tour" aria-label="Replay the iMap Tutorial">▶ iMap Tutorial</button>';
     const bindTour = () => root.querySelector('.tutorial-restart-tour')?.addEventListener('click', () => context.restartTour?.());
     const article = articles.find((item) => item.id === selectedId);
     const icon = (item) => {

@@ -5770,7 +5770,7 @@ function renderAssetMapPageMarkup() {
   return `
     <main class="asset-map-page">
       <header class="asset-map-header">
-        <button type="button" class="asset-map-back" data-asset-map-home aria-label="Back to home">‹</button>
+        <button type="button" class="asset-map-back" data-asset-map-home aria-label="Back to iMap">‹</button>
         <div>
           <span>Citizen inventory</span>
           <h2>Asset Map</h2>
@@ -5822,7 +5822,7 @@ function bindAssetMapControls(root = document) {
       renderAppContent('mylife');
       return;
     }
-    returnHome();
+    goHome();
   });
 
   root.querySelector('[data-asset-map-refresh]')?.addEventListener('click', () => {
@@ -6271,7 +6271,7 @@ function renderStoreApp() {
   appBody.innerHTML = `
     <div class="store-shell">
       <div class="store-header">
-        <button type="button" class="store-back-affordance" aria-label="Back to home" data-store-home>‹</button>
+        <button type="button" class="store-back-affordance" aria-label="Back to iMap" data-store-home>‹</button>
         <label class="store-search" for="storeSearchInput">
           <span class="store-search-icon" aria-hidden="true">⌕</span>
           <input id="storeSearchInput" type="search" value="${escapeHtml(storeState.searchTerm)}" placeholder="Search Tyranny Store" />
@@ -6442,7 +6442,7 @@ function renderStoreApp() {
 
   const homeButton = appBody.querySelector('[data-store-home]');
   homeButton?.addEventListener('click', () => {
-    returnHome();
+    goHome();
   });
 
   const retryButton = appBody.querySelector('[data-store-retry]');
@@ -8185,7 +8185,7 @@ function renderAppContent(appId, mode = 'normal') {
     window.TyrannyTutorial.render(body, {
       catalog: appCatalog,
       canModerate: moderatorAppState.visible,
-      restartTour: () => window.TyrannyOnboarding.restart(getCitizenTourContext()),
+      restartTour: () => replayIMapTutorial(),
       openApp: (target) => openApp(target, appCatalog[target]?.locked ? 'locked' : 'normal'),
     });
     return;
@@ -12465,27 +12465,45 @@ function renderAppContent(appId, mode = 'normal') {
   }
 }
 
-function getCitizenTourContext() {
+// iMap Tutorial (imap/imap-tutorial.js). Citizens who already had money or a few days of play see
+// introductory wording adapted to an established citizen.
+function getIMapTutorialContext() {
   if (!authState.ready || !profileState.citizen?.id) return null;
+  const created = Date.parse(profileState.citizen.created_at || '');
+  const balance = Number(profileState.private?.balance) || 0;
   return {
     citizenId: profileState.citizen.id,
-    userId: profileState.citizen.auth_user_id,
-    canModerate: moderatorAppState.visible,
-    home: () => {
-      window.TyrannyNotifications?.close();
-      returnHome();
-    },
-    open: (id, section) => {
-      if (id === 'moderator' && !moderatorAppState.visible) return;
-      if (id === 'mylife') {
-        profileState.isEditing = false;
-        renderAppContent('mylife');
-      }
-      if (id === 'social') closeSocialProfileView();
-      openApp(id, appCatalog[id]?.locked ? 'locked' : 'normal');
-      if (section) document.querySelector(`#app-mylife [data-category="${section}"]`)?.click();
-    },
+    established: balance > 0 || (Number.isFinite(created) && Date.now() - created > 2 * 24 * 3600 * 1000),
   };
+}
+
+// Home is iMap. The phone home screen stays one tap away (iMap's Phone button → returnHome()).
+function goHome() {
+  if (!window.TyrannyIMapLoader && !window.TyrannyIMap) { returnHome(); return; }
+  returnHome();
+  openApp('imap');
+}
+
+function replayIMapTutorial() {
+  window.TyrannyNotifications?.close?.();
+  returnHome();
+  imapReturnNav()?.clear();
+  void Promise.resolve(openIMapWithLaunch())
+    .then((ok) => (ok === false ? false : window.TyrannyIMap?.whenReady?.()))
+    .then((ok) => { if (ok !== false) window.TyrannyIMap?.startTutorial?.({ replay: true }); });
+}
+
+// Opens iMap once per citizen and page load after sign-in (and after citizen creation). Token
+// refreshes and repeated session events never reopen it or pull the citizen out of an app.
+let autoIMapOpenedFor = null;
+function openIMapAfterSignIn() {
+  const id = profileState.citizen?.id;
+  if (!id || autoIMapOpenedFor === id) return;
+  autoIMapOpenedFor = id;
+  if (activeAppId || window.TyrannyIMap?.isOpen?.()) return;
+  lockScreen.classList.add('hidden');
+  lockVisible = false;
+  openApp('imap');
 }
 
 function openCreatorNotificationTarget(item) {
@@ -12904,7 +12922,6 @@ async function bootstrapAuthSession() {
       window.TyrannyActivityCenter?.reset();
       window.TyrannyCreatorNotifications?.stop();
       window.TyrannyLiveBalance?.stop();
-      window.TyrannyOnboarding?.stop();
       cancelIMapPreload();
       window.TyrannyNotifications?.stop();
       diagnostics.sessionExists = false;
@@ -12975,7 +12992,7 @@ async function bootstrapAuthSession() {
     window.TyrannyNotifications?.start(profileState.citizen?.id);
     window.TyrannyCreatorNotifications?.start(profileState.citizen?.id);
     window.TyrannyLiveBalance?.start(profileState.citizen);
-    window.TyrannyOnboarding?.ready(getCitizenTourContext());
+    openIMapAfterSignIn();
     scheduleIMapPreload();
   } catch (error) {
     console.error('session handling failed', error);
@@ -13223,7 +13240,6 @@ async function handleCitizenSetup(event) {
     lockScreen.classList.remove('hidden');
     setCitizenSetupMessage('', '');
     setAuthMessage('Citizen profile created successfully.', 'success');
-    window.TyrannyOnboarding?.created(session.user.id);
     await handleAuthSession();
   } catch (error) {
     console.error('citizen setup failed', error);
@@ -13393,7 +13409,7 @@ function initializeAuthUi() {
         document.querySelectorAll('.app-window').forEach(node => node.remove());
         moderatorAppState.visible = false;
         renderAppGrid();
-        window.TyrannyOnboarding?.stop();
+        autoIMapOpenedFor = null;
         void window.TyrannyPush?.stop();
         moderatorAppState.announcement = { title: '', body: '', preview: false, busy: false, requestId: null, error: '', message: '' };
         window.TyrannyNotifications?.stop();
@@ -13508,8 +13524,8 @@ function initializePhone() {
   });
 
   document.getElementById('floatingHome').addEventListener('click', () => {
-    returnHome();
     authScreen.classList.add('hidden');
+    goHome();
   });
 
   document.getElementById('dockMessages').addEventListener('click', () => {

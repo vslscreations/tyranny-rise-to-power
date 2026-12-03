@@ -178,7 +178,7 @@ function buildCore(canvas, labelLayer, cfg0, st, emit) {
   const esc = (t) => String(t).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const labels = cfg.labels === false ? [] : Object.entries(LANDMARKS).map(([key, lm]) => {
     const el = mkLabel('landmark', `<span class="pin"><i>${esc(lm.icon || '')}</i><b></b></span>`);
-    el.querySelector('b').textContent = st.labelText[key] ?? lm.name;
+    el.dataset.key = key; el.querySelector('b').textContent = st.labelText[key] ?? lm.name;
     el.querySelector('.pin').addEventListener('click', (e) => { e.stopPropagation(); emit('landmarkTap', key, 'label'); });
     return { key, lm, el };
   });
