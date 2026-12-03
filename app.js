@@ -11513,6 +11513,7 @@ function renderAppContent(appId, mode = 'normal') {
           p_include_owner: moderatorAppState.ownerIncludeOwner,
           p_reason: reason,
           p_key: moderatorAppState.ownerRequestKey,
+          p_expected_preview: moderatorAppState.ownerPreview,
         });
 
         if (error) {
@@ -11546,6 +11547,11 @@ function renderAppContent(appId, mode = 'normal') {
         return result;
       } catch (error) {
         console.error('Owner balance adjustment failed:', error);
+        if (error?.code === 'PT409' || error?.status === 409) {
+          moderatorAppState.ownerPreview = null;
+          moderatorAppState.ownerConfirmed = false;
+          moderatorAppState.ownerRequestKey = null;
+        }
         moderatorAppState.ownerError = error?.message || 'Unable to apply the balance adjustment.';
         moderatorAppState.ownerMessage = null;
       } finally {

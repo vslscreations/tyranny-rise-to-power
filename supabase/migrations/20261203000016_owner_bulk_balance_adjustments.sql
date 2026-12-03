@@ -1,5 +1,6 @@
 -- Owner balance adjustment: preview, atomic execution, per-citizen ledger, and inspection.
--- Migration 20261203000013 is reserved for tutorial and Tips & Tricks.
+-- Release-candidate migrations 00013–00015 are assigned to tutorial/Tips, conflict handling,
+-- and presence privacy. This unapplied feature migration is sequenced at 00016.
 BEGIN;
 
 CREATE TABLE public.owner_bulk_balance_adjustments (
@@ -70,7 +71,7 @@ END $$;
 
 CREATE FUNCTION public.owner_bulk_balance_apply(
   p_scope text, p_target_citizen_id uuid, p_mode text, p_amount numeric, p_include_owner boolean,
-  p_reason text, p_key text
+  p_reason text, p_key text, p_expected_preview jsonb
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE
   v_owner uuid; v_preview jsonb; v_row record; v_after numeric(12,2); v_adjustment uuid;
@@ -86,8 +87,16 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtext(v_owner::text),hashtext(p_key));
   SELECT * INTO v_existing FROM owner_bulk_balance_adjustments
    WHERE owner_citizen_id=v_owner AND idempotency_key=p_key;
-  IF FOUND THEN RETURN to_jsonb(v_existing); END IF;
+  IF FOUND THEN
+    IF v_existing.scope IS DISTINCT FROM p_scope OR v_existing.target_citizen_id IS DISTINCT FROM p_target_citizen_id
+       OR v_existing.mode IS DISTINCT FROM p_mode OR v_existing.amount IS DISTINCT FROM p_amount
+       OR v_existing.include_owner IS DISTINCT FROM p_include_owner OR v_existing.reason IS DISTINCT FROM v_reason THEN
+      RAISE EXCEPTION 'Request key was already used for a different balance adjustment' USING ERRCODE='PT409';
+    END IF;
+    RETURN to_jsonb(v_existing);
+  END IF;
   IF char_length(v_reason) NOT BETWEEN 5 AND 500 THEN RAISE EXCEPTION 'Enter a reason of 5–500 characters' USING ERRCODE='22023'; END IF;
+  IF p_expected_preview IS NULL THEN RAISE EXCEPTION 'A reviewed impact preview is required' USING ERRCODE='22023'; END IF;
 
   -- Lock the complete target set in stable order before recalculating preview.
   PERFORM cp.citizen_id FROM citizen_private cp
@@ -95,6 +104,9 @@ BEGIN
       OR (p_scope='citizen' AND cp.citizen_id=p_target_citizen_id AND (p_include_owner OR cp.citizen_id<>v_owner))
    ORDER BY cp.citizen_id FOR UPDATE;
   v_preview:=owner_bulk_balance_preview(p_scope,p_target_citizen_id,p_mode,p_amount,p_include_owner);
+  IF v_preview IS DISTINCT FROM p_expected_preview THEN
+    RAISE EXCEPTION 'Balances changed after preview. Refresh the impact and confirm again.' USING ERRCODE='PT409';
+  END IF;
   IF (v_preview->>'insufficient')::integer>0 THEN RAISE EXCEPTION 'Insufficient funds: no citizens were changed' USING ERRCODE='23514'; END IF;
   IF (v_preview->>'affected')::integer=0 THEN RAISE EXCEPTION 'No citizens are eligible for this adjustment' USING ERRCODE='22023'; END IF;
   IF (v_preview->>'total_after')::numeric < 0 THEN RAISE EXCEPTION 'Adjustment exceeds supported balance limits' USING ERRCODE='23514'; END IF;
@@ -155,14 +167,14 @@ BEGIN
 END $$;
 
 ALTER FUNCTION public.owner_bulk_balance_preview(text,uuid,text,numeric,boolean) OWNER TO postgres;
-ALTER FUNCTION public.owner_bulk_balance_apply(text,uuid,text,numeric,boolean,text,text) OWNER TO postgres;
+ALTER FUNCTION public.owner_bulk_balance_apply(text,uuid,text,numeric,boolean,text,text,jsonb) OWNER TO postgres;
 ALTER FUNCTION public.owner_bulk_balance_history(integer,integer) OWNER TO postgres;
 ALTER FUNCTION public.owner_bulk_balance_inspect(uuid) OWNER TO postgres;
 REVOKE ALL ON FUNCTION public.owner_bulk_balance_preview(text,uuid,text,numeric,boolean),
-  public.owner_bulk_balance_apply(text,uuid,text,numeric,boolean,text,text),
+  public.owner_bulk_balance_apply(text,uuid,text,numeric,boolean,text,text,jsonb),
   public.owner_bulk_balance_history(integer,integer),public.owner_bulk_balance_inspect(uuid)
   FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION public.owner_bulk_balance_preview(text,uuid,text,numeric,boolean),
-  public.owner_bulk_balance_apply(text,uuid,text,numeric,boolean,text,text),
+  public.owner_bulk_balance_apply(text,uuid,text,numeric,boolean,text,text,jsonb),
   public.owner_bulk_balance_history(integer,integer),public.owner_bulk_balance_inspect(uuid) TO authenticated;
 COMMIT;
