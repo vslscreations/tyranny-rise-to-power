@@ -63,3 +63,17 @@ test('capture_game_notification: purchases, settings and casino are silent; foll
   const titles = (await db.query('SELECT title FROM public.sent ORDER BY title')).rows.map((r) => r.title);
   assert.deepEqual(titles, ['Account status updated', 'New follower', 'New message', 'Purchase reversed']);
 });
+
+test('previously generated non-social notifications are hidden from the feed and badge', async (t) => {
+  const HIDE = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000021_hide_retired_notifications.sql'), 'utf8');
+  const db = await PGlite.create(); t.after(() => db.close());
+  await db.exec(HIDE.slice(0, HIDE.indexOf('REVOKE')));
+  const hidden = async (k, title) => (await db.query('SELECT public.game_notification_retired($1, $2) h', [k, title])).rows[0].h;
+  for (const k of ['casino:x:r', 'purchase:x:r', 'stock-trade:1:r', 'reward:x:r', 'clock-in:x:r', 'level-reward:x:r', 'settings:x:y:r']) assert.equal(await hidden(k, 't'), true, k);
+  assert.equal(await hidden('profile:x:y:r', 'Citizen profile updated'), true);
+  for (const k of ['message:x:r', 'follow:x:r', 'purchase-reversed:x:r', 'adjustment:x:r', 'welcome:x:r', 'moneytree-review:x:approved:r', 'imap-social-gift:x:r', 'reaction:x:r'])
+    assert.equal(await hidden(k, 't'), false, k);
+  assert.equal(await hidden('profile:x:y:r', 'Account status updated'), false);
+  assert.match(HIDE, /AND NOT public\.game_notification_retired\(n\.event_key, n\.title\)\n\s+AND NOT EXISTS/, 'unread badge filters');
+  assert.match(HIDE, /AND NOT public\.game_notification_retired\(n\.event_key, n\.title\)\n\s+\), page/, 'feed filters');
+});
