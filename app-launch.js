@@ -57,14 +57,19 @@
       if (isImage(app.icon)) icon.style.backgroundImage = `url("${assetUrl(app.icon)}")`;
       else icon.textContent = app.icon || '';
       icon.style.setProperty('--launch-color', app.color || '#d3b06a');
-      node.querySelector('[data-launch-name]').textContent = app.name || '';
+      const nameEl = node.querySelector('[data-launch-name]');
+      nameEl.textContent = '';
+      // Brand title: "Tyranny: Rise To Power" set as two lines (wordmark), built from text nodes only.
+      const parts = app.brand ? String(app.name || '').split(/(?<=:)\s+/) : [app.name || ''];
+      parts.forEach((part) => { const line = doc.createElement('span'); line.textContent = part; nameEl.appendChild(line); });
       node.querySelector('[data-launch-bar]').hidden = true;
       node.querySelector('[data-launch-fill]').style.transform = 'scaleX(0)';
-      node.querySelector('[data-launch-text]').textContent = 'Loading…';
+      node.querySelector('[data-launch-text]').textContent = app.brand ? 'Loading...' : 'Loading…';
       node.querySelector('[data-launch-actions]').hidden = true;
       node.querySelector('[data-launch-spinner]').hidden = false;
       node.classList.remove('is-failed');
       node.classList.toggle('is-immediate', !!app.immediate);
+      node.classList.toggle('is-brand', !!app.brand);   // game title screen (iMap): wordmark, no app icon
       node.setAttribute('aria-label', `Loading ${app.name || 'app'}`);
       node.hidden = false;
 

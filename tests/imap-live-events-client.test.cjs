@@ -81,7 +81,8 @@ test('card: hidden with no published event; shows title, top five and own rank; 
   handlers.event_changed();
   win.runTimeouts(); await tick(); await tick();
   assert.equal(card.hidden, false);
-  assert.match(card.innerHTML, /RACE TO \$1M </);                    // compact HUD title (dialog keeps the full one)
+  assert.match(card.innerHTML, /RACE TO \$1M<span class="imap-live-chevron"/);                    // compact HUD title (dialog keeps the full one)
+  assert.doesNotMatch(card.innerHTML, /↗/); assert.match(card.innerHTML, /<svg viewBox="0 0 10 10"/);   // vector chevron, no emoji
   assert.doesNotMatch(card.innerHTML, /1,000,000/);
   assert.equal((card.innerHTML.match(/<li/g) || []).length, 5, 'top five');
   assert.match(card.innerHTML, /Citizen &lt;0&gt;/, 'names are escaped');

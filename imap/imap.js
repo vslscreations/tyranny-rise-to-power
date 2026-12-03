@@ -168,6 +168,8 @@
       }
     }
     // These row/column identifiers belong to the server catalog. Visual addresses use the streets above.
+    // Stock Exchange glyph (vector; matches the phone's stock-market.svg chart). Static markup, never user data.
+    const STOCK_ICON_SVG = '<svg class="ic-stock" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="M4 20h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".55"/><path d="M5.5 17.5v-4h3v4zM10.5 17.5v-7h3v7zM15.5 17.5V8h3v9.5z" fill="currentColor" opacity=".8"/><path d="m4.5 11 4-3.2 3.4 1.2L19.5 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.6 4h3.9v3.9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const LOCATIONS = {
       fakebook:   { name: 'Fakebook',        col: 0, row: 0, appId: 'social',    icon: 'f',  purpose: 'Social media — share posts, follow citizens and chat.' },
       townhall:   { name: 'Presidential Tower', col: 1, row: 0, appId: 'voting', icon: '⚖', purpose: 'Voting Booth and political activity. Public chat is planned.' },
@@ -178,7 +180,7 @@
       moneytree:  { name: 'MoneyTree',       col: 0, row: 2, appId: 'moneytree', icon: '♣',  purpose: 'Earn money by contributing to discussions.' },
       park:       { name: 'Community Park',  col: 1, row: 2, appId: null,        icon: '❀',  purpose: 'Public gathering and social interaction.', soon: true },
       nightclub:  { name: 'Club Tyranny',    col: 2, row: 2, appId: null,        icon: '♫',  purpose: 'Social gatherings and public chat.', soon: true },
-      stocks:     { name: 'Stock Exchange',  col: 0, row: 3, appId: 'stockmarket', icon: '↗',  purpose: 'Buy and sell shares in city companies.' },
+      stocks:     { name: 'Stock Exchange',  col: 0, row: 3, appId: 'stockmarket', icon: '', iconSvg: STOCK_ICON_SVG,  purpose: 'Buy and sell shares in city companies.' },
       commboard:  { name: 'Community Billboard', col: 1, row: 3, appId: null,    icon: '✦',  purpose: 'Community advertising, managed by administrators.' },
       apartments: { name: 'Apartment Building', col: 2, row: 3, appId: null,     icon: '⌂',  purpose: 'Residential building. Functionality is still being designed.', soon: true },
     };
@@ -2113,7 +2115,7 @@
         </div>
       </section>` : '';
     openSheet(`
-      <div class="imap-loc-head"><span class="imap-loc-icon">${esc(loc.icon)}</span><div><h3>${esc(loc.name)}</h3><p>${esc(loc.purpose)}</p></div></div>
+      <div class="imap-loc-head"><span class="imap-loc-icon">${loc.iconSvg || esc(loc.icon)}</span><div><h3>${esc(loc.name)}</h3><p>${esc(loc.purpose)}</p></div></div>
       <ul class="imap-loc-facts">
         ${buildingKey ? '' : '<li><span>Citizens here</span><b>—</b></li>'}
         ${appName ? `<li><span>App</span><b>${esc(appName)}</b></li>` : ''}
@@ -2475,6 +2477,7 @@
       small = `${st.steps_remaining} step${st.steps_remaining === 1 ? '' : 's'} left today`; disabled = false;
     }
     label.textContent = text; sub.textContent = small; btn.disabled = disabled;
+    if (st && !disabled && state.open && !state.interactiveMarked) { state.interactiveMarked = true; try { performance.mark('tyr:interactive'); } catch { /* timing unavailable */ } }
     // Keep the 1-second countdown ticking only while it is shown.
     const needTick = st?.reason === 'daily_limit' && state.open;
     if (needTick && !state.walkTicker) state.walkTicker = setInterval(renderWalk, 1000);
@@ -2687,7 +2690,7 @@
         if (!state.open) { resolve(false); return; }
         if (!mode3d || !city3d) { resolve(true); return; }
         const rendered = city3d.stats()?.rendered || 0;
-        if (rendered > readyBaseline || Date.now() - started > timeoutMs) { resolve(true); return; }
+        if (rendered > readyBaseline || Date.now() - started > timeoutMs) { if (rendered > readyBaseline) try { performance.mark('tyr:first-frame'); } catch { /* timing unavailable */ } resolve(true); return; }
         requestAnimationFrame(check);
       };
       requestAnimationFrame(check);
@@ -2695,7 +2698,9 @@
   }
   function open() {
     if (state.open && root?.classList.contains('open')) return;   // already open: no second initialization
+    try { performance.mark('tyr:imap-open'); } catch { /* timing unavailable */ }
     build();
+    try { performance.mark('tyr:imap-built'); } catch { /* timing unavailable */ }
     root.classList.add('open');
     state.open = true;
     const fh = document.getElementById('floatingHome');

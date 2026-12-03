@@ -72,7 +72,7 @@ test('owner tips form: validates plain text and builds audited requests', () => 
 
 test('iMap is home: sign-in opens iMap once, Home returns to iMap, Phone still opens the phone', () => {
   const app = read('app.js'), imap = read('imap/imap.js'), html = read('index.html');
-  assert.match(app, /window\.TyrannyLiveBalance\?\.start\(profileState\.citizen\);\n\s+openIMapAfterSignIn\(\);/);
+  assert.match(app, /window\.TyrannyLiveBalance\?\.start\(profileState\.citizen\);\n(?:\s+try \{ performance\.mark\('tyr:profile'\); \} catch \{[^}]*\}\n)?\s+openIMapAfterSignIn\(\);/);
   assert.match(app, /if \(!id \|\| autoIMapOpenedFor === id\) return;/);
   assert.match(app, /getElementById\('floatingHome'\)\.addEventListener\('click', \(\) => \{\n\s+authScreen\.classList\.add\('hidden'\);\n\s+goHome\(\);/);
   assert.match(imap, /a === 'phone'\) \{ close\(\); if \(typeof returnHome === 'function'\) returnHome\(\); \}/);

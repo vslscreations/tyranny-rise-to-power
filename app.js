@@ -12621,6 +12621,15 @@ function replayIMapTutorial() {
 // Opens iMap once per citizen and page load after sign-in (and after citizen creation). Token
 // refreshes and repeated session events never reopen it or pull the citizen out of an app.
 let autoIMapOpenedFor = null;
+// iMap opens automatically after sign-in, so its scripts start downloading and its procedural
+// textures/atlas are prepared in idle slices while the citizen's profile request is in flight
+// (the same gated preload as before: skipped on data saver, 2G, low memory and forced 2D).
+function prepareIMapDuringSignIn() {
+  const loader = window.TyrannyIMapLoader;
+  if (!loader || window.TyrannyIMap?.isOpen?.()) return;
+  void loader.load().catch(() => { /* openApp('imap') reports load errors with Retry */ });
+  imapPreloadRun = loader.preload();
+}
 function openIMapAfterSignIn() {
   const id = profileState.citizen?.id;
   if (!id || autoIMapOpenedFor === id) return;
@@ -12675,16 +12684,17 @@ function openIMapWithLaunch() {
     return Promise.resolve(true);
   }
   const cold = !launchedApps.has('imap');
-  const splash = showAppLaunch('imap', { immediate: cold });
+  const splash = showAppLaunch('imap', { immediate: cold, name: 'Tyranny: Rise To Power', brand: true });
   imapLaunchPromise = (async () => {
     try {
       const needsScripts = !loader.isLoaded?.();
-      await loader.load(needsScripts ? (f) => splash.progress(f * 0.6, 'Loading the city…') : undefined);
+      await loader.load(needsScripts ? (f) => splash.progress(f * 0.6, 'Loading...') : undefined);
+      try { performance.mark('tyr:imap-scripts'); } catch { /* timing unavailable */ }
       if (!splash.active) return false;                     // the player left before it finished
-      if (cold) { splash.progress(0.65, 'Building the city…'); await nextPaint(); }
+      if (cold) { splash.progress(0.65, 'Loading...'); await nextPaint(); }
       if (!splash.active) return false;
       window.TyrannyIMap.open();
-      if (cold) splash.progress(0.95, 'Almost there…');
+      if (cold) splash.progress(0.95, 'Loading...');
       await window.TyrannyIMap.whenReady?.();
       launchedApps.add('imap');
       splash.ready();
@@ -13077,8 +13087,10 @@ async function bootstrapAuthSession() {
       return;
     }
 
+    try { performance.mark('tyr:session'); } catch { /* timing unavailable */ }
     const citizenStatus = await checkCitizenRecord(session);
     if (epoch !== authBootstrapEpoch) return;
+    if (citizenStatus) prepareIMapDuringSignIn();
     if (citizenStatus === null) {
       showAuthView('login');
       authState.initializing = false;
@@ -13117,6 +13129,7 @@ async function bootstrapAuthSession() {
     window.TyrannyNotifications?.start(profileState.citizen?.id);
     window.TyrannyCreatorNotifications?.start(profileState.citizen?.id);
     window.TyrannyLiveBalance?.start(profileState.citizen);
+    try { performance.mark('tyr:profile'); } catch { /* timing unavailable */ }
     openIMapAfterSignIn();
     scheduleIMapPreload();
   } catch (error) {

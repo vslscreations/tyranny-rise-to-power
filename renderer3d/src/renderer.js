@@ -200,7 +200,7 @@ function buildCore(canvas, labelLayer, cfg0, st, emit) {
   const mkLabel = (cls, html) => { const el = labelLayer.ownerDocument.createElement('div'); el.className = `tcr-lbl ${cls}`; el.innerHTML = html; labelLayer.appendChild(el); labelEls.push(el); return el; };
   const esc = (t) => String(t).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const labels = cfg.labels === false ? [] : Object.entries(LANDMARKS).map(([key, lm]) => {
-    const el = mkLabel('landmark', `<span class="pin"><i>${esc(lm.icon || '')}</i><b></b></span>`);
+    const el = mkLabel('landmark', `<span class="pin"><i>${lm.iconSvg || esc(lm.icon || '')}</i><b></b></span>`);
     el.dataset.key = key; el.querySelector('b').textContent = st.labelText[key] ?? lm.name;
     el.querySelector('.pin').addEventListener('click', (e) => { e.stopPropagation(); emit('landmarkTap', key, 'label'); });
     return { key, lm, el };

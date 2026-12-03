@@ -50,6 +50,7 @@ test('all required city locations exist, with Stock Exchange open', () => {
   ]);
   assert.equal(GEO.LOCATIONS.stocks.locked, undefined);
   assert.equal(GEO.LOCATIONS.stocks.appId, 'stockmarket');
+  assert.match(GEO.LOCATIONS.stocks.iconSvg, /^<svg class="ic-stock"/); assert.equal(/\p{Extended_Pictographic}|↗/u.test(GEO.LOCATIONS.stocks.icon + GEO.LOCATIONS.stocks.iconSvg), false, 'vector icon, no emoji');
 });
 
 test('functional buildings point at existing phone apps', () => {

@@ -89,7 +89,7 @@
         : `<span class="imap-live-card-note">${top ? 'No eligible citizens yet.' : 'Loading leaderboard…'}</span>`;
       const mine = top?.personal && !rows.some((r) => r.is_self)
         ? `<span class="imap-live-card-me">You: #${escapeHtml(top.personal.rank)} · ${escapeHtml(money(top.personal.balance))}</span>` : '';
-      card.innerHTML = `<strong><i class="imap-live-dot${event.status === 'active' ? '' : ' is-off'}" aria-hidden="true"></i>${escapeHtml(shortTitle(event.title))} <span aria-hidden="true">↗</span></strong>${list}${mine}`;
+      card.innerHTML = `<strong><i class="imap-live-dot${event.status === 'active' ? '' : ' is-off'}" aria-hidden="true"></i>${escapeHtml(shortTitle(event.title))}<span class="imap-live-chevron" aria-hidden="true"><svg viewBox="0 0 10 10" width="9" height="9" focusable="false"><path d="M3.4 1.6 6.8 5 3.4 8.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></strong>${list}${mine}`;
       card.setAttribute('aria-label', `${event.title}. ${status}. Open the leaderboard and event details.`);
     }
 
