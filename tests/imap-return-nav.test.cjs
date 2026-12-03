@@ -74,7 +74,7 @@ test('sign-out and account switches drop the context', () => {
 test('works for every functional iMap building', () => {
   const imap = require('../imap/imap.js');
   const apps = Object.values(imap.GEO.LOCATIONS).filter((l) => l.appId && !l.locked).map((l) => l.appId).sort();
-  assert.deepEqual(apps, ['localnews', 'lucky7', 'moneytree', 'social', 'store', 'voting']);
+  assert.deepEqual(apps, ['localnews', 'lucky7', 'moneytree', 'social', 'stockmarket', 'store', 'voting']);
   for (const appId of apps) {
     const { nav, env, log } = harness();
     nav.noteAppOpened(appId, 'imap');

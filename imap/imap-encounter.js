@@ -101,6 +101,11 @@
         } else if (r.result === 'invalid_choice') {
           writePending(null); enc = r.encounter || enc; phase = 'open'; selected = null;
           error = { kind: 'invalid', text: 'That choice is not available. Please choose again.' };
+        } else if (r.result === 'insufficient_funds' || r.result === 'no_recipient' || r.result === 'choice_locked') {
+          writePending(null); enc = r.encounter || enc; phase = 'open'; selected = null;
+          error = { kind: 'invalid', text: r.result === 'insufficient_funds' ? 'You need at least $50 to give a gift. Choose another option.'
+            : r.result === 'no_recipient' ? 'There is no eligible citizen to receive a gift. Choose another option.'
+            : 'Scam a Citizen is locked. It unlocks once you acquire the Criminal Handbook.' };
         } else if (r.result === 'question_unavailable') {
           writePending(null); enc = r.encounter || enc; phase = 'error';
           error = { kind: 'unavailable', text: 'This MoneyTree question is unavailable. Walking remains paused while it is reviewed.' };
@@ -474,9 +479,17 @@
         const on = v.selected === c.key;
         b.setAttribute('aria-checked', String(on));
         b.classList.toggle('is-selected', on);
-        b.disabled = v.phase === 'submitting';
+        const social = e.category === 'social';
+        const scamLocked = social && c.key === 'scam';
+        const noRecipient = social && c.key === 'gift' && !e.target?.public_name;
+        b.disabled = v.phase === 'submitting' || scamLocked || noRecipient;
+        if (scamLocked || noRecipient) b.classList.add('is-locked');
         b.appendChild(el('span', 'imap-enc-radio'));
         b.appendChild(el('span', 'imap-enc-choice-label', c.label));
+        if (social && c.key === 'gift') b.appendChild(el('small', 'imap-enc-choice-note', noRecipient
+          ? 'Unavailable: there is no eligible citizen to receive a gift.'
+          : 'Show another citizen an act of generosity by giving them $50.'));
+        if (scamLocked) b.appendChild(el('small', 'imap-enc-choice-note', 'Not every citizen earns their money honestly. Learn the art of deception by acquiring the Criminal Handbook. Locked: unlocks with the Criminal Handbook (coming soon).'));
         list.appendChild(b);
       }
       card.appendChild(list);

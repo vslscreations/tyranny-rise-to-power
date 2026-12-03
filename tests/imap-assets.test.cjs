@@ -81,7 +81,7 @@ test('approved Batch 2B landmarks are registered without changing geometry or fu
   const expected = {
     localnews: { file: 'landmarks/local-news.webp', appId: 'localnews' },
     park: { file: 'landmarks/community-park.webp', appId: null },
-    stocks: { file: 'landmarks/stock-exchange.webp', appId: null },
+    stocks: { file: 'landmarks/stock-exchange.webp', appId: 'stockmarket' },
   };
   for (const [key, approved] of Object.entries(expected)) {
     const file = approved.file;

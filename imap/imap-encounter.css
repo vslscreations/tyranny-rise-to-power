@@ -83,3 +83,7 @@
 @media (prefers-reduced-motion: reduce) {
   .imap-enc, .imap-enc-card { animation: none; }
 }
+/* Social choices: locked preview and descriptions. */
+.imap-enc-choice.is-locked { opacity: .55; cursor: not-allowed; }
+.imap-enc-choice-note { display: block; flex-basis: 100%; margin-top: 3px; font-size: .68rem; line-height: 1.3; color: #c9c3b4; font-weight: 400; }
+.imap-enc-choice:has(.imap-enc-choice-note) { flex-wrap: wrap; }

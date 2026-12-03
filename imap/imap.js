@@ -178,7 +178,7 @@
       moneytree:  { name: 'MoneyTree',       col: 0, row: 2, appId: 'moneytree', icon: '♣',  purpose: 'Earn money by contributing to discussions.' },
       park:       { name: 'Community Park',  col: 1, row: 2, appId: null,        icon: '❀',  purpose: 'Public gathering and social interaction.', soon: true },
       nightclub:  { name: 'Club Tyranny',    col: 2, row: 2, appId: null,        icon: '♫',  purpose: 'Social gatherings and public chat.', soon: true },
-      stocks:     { name: 'Stock Exchange',  col: 0, row: 3, appId: null,        icon: '↗',  purpose: 'The stock market is not open yet.', locked: true },
+      stocks:     { name: 'Stock Exchange',  col: 0, row: 3, appId: 'stockmarket', icon: '↗',  purpose: 'Buy and sell shares in city companies.' },
       commboard:  { name: 'Community Billboard', col: 1, row: 3, appId: null,    icon: '✦',  purpose: 'Community advertising, managed by administrators.' },
       apartments: { name: 'Apartment Building', col: 2, row: 3, appId: null,     icon: '⌂',  purpose: 'Residential building. Functionality is still being designed.', soon: true },
     };
@@ -2060,6 +2060,7 @@
   function openSheet(html) {
     q('sheetbody').innerHTML = html;
     q('sheet').classList.add('open');
+    root?.classList.add('has-sheet');
     q('sheet').setAttribute('aria-hidden', 'false');
     requestAnimationFrame(() => {
       q('sheet').querySelector('button:not(.imap-sheet-close):not(:disabled)')?.focus?.({ preventScroll: true });
@@ -2068,6 +2069,7 @@
   }
   function closeSheet() {
     q('sheet').classList.remove('open'); q('sheet').setAttribute('aria-hidden', 'true');
+    root?.classList.remove('has-sheet');
     root.scrollTop = 0; root.scrollLeft = 0;
   }
   let toastTimer = null;
@@ -2098,9 +2100,9 @@
     const room = buildingKey ? `
       <ul class="imap-loc-facts">
         <li><span>Citizens here</span><b data-building-count>${summary?.occupants ?? '—'}</b></li>
-        <li><span>Public chat</span><b data-building-chat-state>${summary ? (summary.chat_enabled ? 'Available inside' : 'Not enabled') : 'Checking…'}</b></li>
       </ul>
-      <button type="button" class="imap-primary imap-enter-building" data-imap-action="enter-building" data-building="${esc(buildingKey)}" ${!buildingController || presenceView.state !== 'live' ? 'disabled' : ''}>Enter</button>
+      <!-- Enter Building was removed from the popup (beta refinements). The room/chat markup and the
+           building presence controller remain; with no Enter button they are not reachable from iMap. -->
       <section class="imap-building-room" data-building-room="${esc(buildingKey)}" hidden>
         <h4>Citizens inside</h4><ul class="imap-room-occupants" data-building-occupants></ul>
         <button type="button" class="imap-secondary" data-imap-action="leave-building">Leave building</button>

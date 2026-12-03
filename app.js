@@ -5978,7 +5978,7 @@ function getStoreEligibilityStatus(product, quote = null) {
     };
   }
 
-  const required = Number(eligibility?.required_approved_contributions ?? 200);
+  const required = Number(eligibility?.required_approved_contributions ?? product.requirements?.moneytree_approved_contributions ?? 50);
   const approved = Number(eligibility?.approved_contributions ?? 0);
   const isEligible = Boolean(eligibility?.is_eligible ?? approved >= required);
   const remainingRequired = Math.max(0, required - approved);
@@ -6647,7 +6647,7 @@ async function handleStorePurchase(productId) {
         storeState.checkoutError = 'This one-time item has already been purchased.';
       } else if (normalized.includes('not purchasable') || normalized.includes('not visible') || normalized.includes('locked')) {
         storeState.checkoutError = 'This item is unavailable for purchase.';
-      } else if (normalized.includes('requires 200 approved')) {
+      } else if (/requires \d+ approved/.test(normalized)) {
         storeState.checkoutError = 'You do not meet the required approval threshold for this item.';
       } else if (normalized.includes('duplicate') || normalized.includes('idempotency')) {
         storeState.checkoutError = 'This purchase request is already in progress.';

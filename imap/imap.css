@@ -269,3 +269,12 @@
 .imap-overlay.imap-3d-mode .imap-stage { display: none; }
 .imap-overlay.imap-3d-mode .imap-viewport { touch-action: none; cursor: grab; }
 .imap-overlay .imap-3d .tcr-labels { font-family: inherit; }
+
+/* Beta refinements — popup layering. Order inside .imap-overlay (lowest → highest):
+   map (0) → HUD (5) → Tips carousel (6) → building/app sheet (20) → encounter panel (40) → tutorial (90). */
+.imap-overlay .imap-hud-top, .imap-overlay .imap-hud-bottom { z-index: 5; }
+.imap-overlay .imap-tips { z-index: 6; }
+.imap-overlay .imap-sheet { z-index: 20; }
+/* While a popup or encounter is up, background controls are not interactive. */
+.imap-overlay.has-sheet .imap-tips, .imap-overlay.has-encounter .imap-tips { visibility: hidden; pointer-events: none; }
+.imap-overlay.has-encounter .imap-hud-bottom { pointer-events: none; }

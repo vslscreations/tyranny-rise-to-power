@@ -11,6 +11,7 @@ const { buildLocal, diffCatalogs } = require('../imap/imap-catalog.js');
 
 const ROOT = path.join(__dirname, '..');
 const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261202000005_imap_catalog.sql'), 'utf8');
+const STOCK_LANDMARK_SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261203000018_imap_stock_exchange_landmark.sql'), 'utf8');
 const DISPLAY_NAME_SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261202000006_imap_townhall_display_name.sql'), 'utf8');
 const CLUB_NAME_SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261202000060_imap_nightclub_display_name.sql'), 'utf8');
 const STOCK_MARKET_SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261203000003_stock_market_imap_catalog.sql'), 'utf8');
@@ -33,6 +34,7 @@ test('iMap shared catalog (database)', async (t) => {
   await db.exec(DISPLAY_NAME_SQL);
   await db.exec(CLUB_NAME_SQL);
   await db.exec(STOCK_MARKET_SQL);
+  await db.exec(STOCK_LANDMARK_SQL.replace(/NOTIFY[^;]*;/g, ''));
   const as = async (role, user, sql, params = []) => {
     await db.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [user || '']);
     await db.exec(`SET ROLE ${role}`);
@@ -49,7 +51,7 @@ test('iMap shared catalog (database)', async (t) => {
     assert.deepEqual(c.apps.map((a) => a.key).sort(), APPS);
     const by = Object.fromEntries(c.buildings.map((b) => [b.key, b]));
     assert.equal(by.townhall.app_key, 'voting'); assert.equal(by.fakebook.app_key, 'social');
-    assert.equal(by.stocks.availability, 'locked'); assert.equal(by.park.availability, 'coming_soon');
+    assert.equal(by.stocks.availability, 'open'); assert.equal(by.stocks.app_key, 'stockmarket'); assert.equal(by.park.availability, 'coming_soon');
     assert.equal(by.presboard.availability, 'display'); assert.equal(by.commboard.kind, 'billboard');
     assert.ok(c.buildings.every((b) => b.destination_allowed === false) && c.apps.every((a) => a.destination_allowed === false), 'navigation off (D16)');
     assert.deepEqual(by.townhall.features, { chat: 'planned', occupancy: 'planned' });
@@ -71,7 +73,7 @@ test('iMap shared catalog (database)', async (t) => {
     const local = buildLocal(GEO.LOCATIONS, appCatalogFromAppJs());
     assert.deepEqual(diffCatalogs(local, await get()), []);
     const tampered = JSON.parse(JSON.stringify(await get()));
-    tampered.buildings.find((b) => b.key === 'stocks').availability = 'open';
+    tampered.buildings.find((b) => b.key === 'stocks').availability = 'locked';
     assert.ok(diffCatalogs(local, tampered).some((x) => /stocks\.availability/.test(x)), 'drift is detected');
   });
 
@@ -102,8 +104,8 @@ test('iMap shared catalog (database)', async (t) => {
     assert.equal(await valid('app', 'store'), true, 'boundary works once an owner allows a destination');
     await db.query(`UPDATE public.imap_apps SET destination_allowed = false WHERE key = 'store'`);
     await assert.rejects(db.query(`UPDATE public.imap_apps SET destination_allowed = true WHERE key = 'darkweb'`), /check/i, 'locked app cannot be a destination');
-    await assert.rejects(db.query(`UPDATE public.imap_buildings SET destination_allowed = true WHERE key = 'stocks'`), /check/i, 'locked building cannot be a destination');
-    await assert.rejects(db.query(`UPDATE public.imap_buildings SET availability = 'open' WHERE key = 'stocks'`), /check/i, 'open requires an app');
+    await assert.rejects(db.query(`UPDATE public.imap_buildings SET availability = 'locked', app_key = NULL, destination_allowed = true WHERE key = 'stocks'`), /check/i, 'locked building cannot be a destination');
+    await assert.rejects(db.query(`UPDATE public.imap_buildings SET app_key = NULL WHERE key = 'stocks'`), /check/i, 'open requires an app');
     for (const [col, v] of [['key', 'Bad Key'], ['key', 'javascript:x'], ['name', '<script>x</script>'], ['name', 'line\nbreak']]) {
       await assert.rejects(db.query(`INSERT INTO public.imap_apps (key, name, availability) VALUES ($1, $2, 'open')`,
         col === 'key' ? [v, 'Name'] : ['safekey', v]), /check/i, `${col}=${v}`);

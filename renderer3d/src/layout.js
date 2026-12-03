@@ -56,7 +56,7 @@ export const CAMERA = { azimuthDeg: 22, elevationDeg: 50 };
 // hit = tap volume; label = pin anchor. Everything else in the district is ordinary infill.
 export const LANDMARKS = {
   townhall:  { name: 'Presidential Tower', appId: 'voting', icon: '⚖', purpose: 'Voting Booth and political activity. Public chat is planned.', site: { x0: -40, x1: 16, z0: -100, z1: -36 }, hit: { x0: -34, x1: 10, z0: -98, z1: -50, h: 112 }, label: [-12, 26, -64] },
-  stocks:    { name: 'Stock Exchange', appId: null, icon: '↗', purpose: 'The stock market is not open yet.', locked: true, site: { x0: -83, x1: -52, z0: -60, z1: -12.5 }, hit: { x0: -81, x1: -54, z0: -58, z1: -18, h: 24 }, label: [-67, 25, -24] },
+  stocks:    { name: 'Stock Exchange', appId: 'stockmarket', icon: '↗', purpose: 'Buy and sell shares in city companies.', site: { x0: -83, x1: -52, z0: -60, z1: -12.5 }, hit: { x0: -81, x1: -54, z0: -58, z1: -18, h: 24 }, label: [-67, 25, -24] },
   apartments:{ name: 'Apartment Building', appId: null, icon: '⌂', purpose: 'Residential building. Functionality is still being designed.', soon: true, site: { x0: -83, x1: -52, z0: -120, z1: -88 }, hit: { x0: -81, x1: -54, z0: -118, z1: -90, h: 30 }, label: [-67, 31, -92] },
   fakebook:  { name: 'Fakebook', appId: 'social', icon: 'f', purpose: 'Social media — share posts, follow citizens and chat.', site: { x0: 50, x1: 90, z0: -62, z1: -12.5 }, hit: { x0: 52, x1: 88, z0: -60, z1: -20, h: 58 }, label: [70, 60, -26] },
   localnews: { name: 'Local News', appId: 'localnews', icon: '▤', purpose: 'Read the latest stories from around the city.', site: { x0: 50, x1: 90, z0: -126, z1: -86 }, hit: { x0: 52, x1: 86, z0: -122, z1: -88, h: 48 }, label: [69, 50, -90] },

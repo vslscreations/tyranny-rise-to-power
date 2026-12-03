@@ -49,7 +49,7 @@ test('navigation boundary: off by default; only allowed, open, known destination
   assert.equal(on.canNavigate({ type: 'app', key: 'store' }), true);
   assert.equal(on.canNavigate({ type: 'app', key: 'moneytree' }), false, 'not allowed by server');
   assert.equal(on.canNavigate({ type: 'app', key: 'darkweb' }), false, 'locked app never');
-  assert.equal(on.canNavigate({ type: 'building', key: 'stocks' }), false, 'locked building never');
+  assert.equal(on.canNavigate({ type: 'building', key: 'stocks' }), true, 'Stock Exchange is open');
   assert.equal(on.canNavigate({ type: 'building', key: 'park' }), true);
   for (const bad of [{ type: 'url', key: 'https://evil.example' }, { type: 'app', key: 'javascript:alert(1)' }, { type: 'app', key: '../store' }, null, 'store', { type: 'app' }]) {
     assert.equal(on.canNavigate(bad), false, JSON.stringify(bad));

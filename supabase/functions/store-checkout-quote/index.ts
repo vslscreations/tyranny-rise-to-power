@@ -261,7 +261,7 @@ serve(async (req) => {
     };
 
     if (product.product_key === 'high_school_diploma') {
-      const requiredApprovedContributions = 200;
+      const requiredApprovedContributions = 50; // Must match purchase_store_item (migration 20261203000019).
       const { count, error: approvedError } = await adminClient
         .from('moneytree_contributions')
         .select('id', { count: 'exact', head: true })
