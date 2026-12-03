@@ -90,3 +90,33 @@ test('textures generated ahead of time are identical to textures generated durin
   assert.deepEqual(half, cold);
   assert.deepEqual(full, cold);
 });
+
+test('an atlas prepared ahead of time is identical to one built during the first build', async () => {
+  installRecordingCanvas();
+  const tex = await import(pathToFileURL(path.join(__dirname, '../renderer3d/src/textures.js')).href);
+  const atl = await import(pathToFileURL(path.join(__dirname, '../renderer3d/src/atlas.js')).href);
+  const digest = (a) => ({
+    color: createHash('sha1').update(`${a.colorTex.image.width}x${a.colorTex.image.height}\n${a.colorTex.image.__log.join('\n')}`).digest('hex'),
+    normal: createHash('sha1').update(Buffer.from(a.normalTex.image.data)).digest('hex'),
+    emis: createHash('sha1').update(Buffer.from(a.emisTex.image.data)).digest('hex'),
+    rects: JSON.stringify(a.rects), info: JSON.stringify(a.info), size: a.size.join('x'),
+  });
+  tex.resetTextures(); atl.resetAtlas();
+  const direct = digest(atl.takeAtlas());
+
+  tex.resetTextures(); atl.resetAtlas();
+  await tex.prewarmTextures(async () => true);
+  let turns = 0;
+  assert.equal(await atl.prewarmAtlas(async () => ++turns <= 3), false);   // stopped half-way…
+  assert.equal(atl.atlasReady(), false);
+  const half = digest(atl.takeAtlas());                                       // …the build finishes it
+
+  tex.resetTextures(); atl.resetAtlas();
+  assert.equal(await atl.prewarmAtlas(async () => true), true);
+  assert.equal(atl.atlasReady(), true);
+  const full = digest(atl.takeAtlas());
+  assert.equal(atl.atlasReady(), false, 'a prewarmed atlas is used once');
+
+  assert.deepEqual(half, direct);
+  assert.deepEqual(full, direct);
+});

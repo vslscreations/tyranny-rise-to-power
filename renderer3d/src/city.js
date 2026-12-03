@@ -6,7 +6,7 @@ import { mulberry32, range, pick } from './rng.js';
 import { NS, EW, EXTENT, RESERVED, SIDEWALK_Y, PROMENADE, DISTRICT, ENCAMPMENT } from './layout.js';
 import { buildLandmarks } from './landmarks.js';
 import { consolidate } from './consolidate.js';
-import { buildAtlas, atlasMaterial, MAX_EMISSIVE } from './atlas.js';
+import { takeAtlas, atlasMaterial, MAX_EMISSIVE } from './atlas.js';
 
 export const Y = SIDEWALK_Y;
 export const rgb = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
@@ -51,7 +51,7 @@ export function buildCity(root, opts = {}) {
   // handful of merged meshes. District buildings light their windows at night (lit = 1); buildings
   // outside the main district stay dark (lit = 0) so the night view focuses on the centre.
   const phases = {}; let tp = performance.now(); const phase = (k) => { const n = performance.now(); phases[k] = Math.round(n - tp); tp = n; };
-  const atlas = buildAtlas(); phase('atlas');
+  const atlas = takeAtlas(); phase('atlas');
   const aMat = atlasMaterial(atlas, CUT);
   nightOf(aMat, 'emissiveIntensity', 0, MAX_EMISSIVE);
   B.add('atlas', aMat, { atlas: true });                                  // casts shadows

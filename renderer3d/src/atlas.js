@@ -27,7 +27,9 @@ const solid = (hex) => { const c = canvas(4, 4), g = c.getContext('2d'); g.fillS
 const grey = (v) => solid(`rgb(${v},${v},${v})`);
 const FLAT_N = solid('#8080ff');
 
-export function buildAtlas() {
+// Built in steps so the idle-time prewarm can spread the ~0.4 s of canvas work over idle slices;
+// buildAtlas() runs the same steps back to back. Identical output either way.
+function* atlasSteps() {
   const T = textures();
   const cells = [];
   const add = (key, { color, normal = FLAT_N, rough = 1, roughMap = null, metal = 0, emissive = null, emissiveScale = 1 }) => cells.push({ key, color, normal, rough, roughMap, metal, emissive, emissiveScale });
@@ -56,7 +58,9 @@ export function buildAtlas() {
   const E = canvas(hw, hh), eg = E.getContext('2d'), M = canvas(hw, hh), mg = M.getContext('2d');
   eg.fillStyle = '#000'; eg.fillRect(0, 0, hw, hh);
   const rects = {}, info = {};
-  cells.forEach((c, i) => {
+  for (let i = 0; i < cells.length; i++) {
+    if (i % 4 === 0) yield;
+    const c = cells[i];
     const col = i % COLS, row = Math.floor(i / COLS), x = col * CELL, y = row * CELL;
     drawTile(cg, c.color, x, y, CELL, GUT, INNER);
     drawTile(ng, c.normal, x / 2, y / 2, hc, hg, hi);
@@ -68,7 +72,8 @@ export function buildAtlas() {
     rects[c.key] = [(x + GUT) / W, (H - (y + GUT + INNER)) / H, INNER / W, INNER / H];
     // detail = has a normal / roughness texture; other cells skip that fetch and use constants
     info[c.key] = { rough: c.rough, metal: c.metal, detail: c.normal !== FLAT_N || !!c.roughMap, emissive: !!c.emissive };
-  });
+  }
+  yield;
   // pack (normal RGB + roughness A) and (emission RGB + metalness A) without canvas premultiply loss
   const pack = (rgbC, aC) => {
     const a = rgbC.getContext('2d').getImageData(0, 0, hw, hh).data, b = aC.getContext('2d').getImageData(0, 0, hw, hh).data, out = new Uint8Array(hw * hh * 4);
@@ -76,13 +81,42 @@ export function buildAtlas() {
     const t = new THREE.DataTexture(out, hw, hh, THREE.RGBAFormat); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
   };
   const colorTex = new THREE.CanvasTexture(C); colorTex.colorSpace = THREE.SRGBColorSpace; colorTex.anisotropy = 8; colorTex.minFilter = THREE.LinearMipmapLinearFilter;
-  const normalTex = pack(N, R), emisTex = pack(E, M); emisTex.colorSpace = THREE.SRGBColorSpace;
+  const normalTex = pack(N, R);
+  yield;
+  const emisTex = pack(E, M); emisTex.colorSpace = THREE.SRGBColorSpace;
   const bytes = W * H * 4 * 1.33 + 2 * hw * hh * 4 * 1.33;
   // once uploaded, drop the CPU copies (≈ 54 MB of canvas/array memory); GPU copies stay
   for (const t of [colorTex, normalTex, emisTex]) releaseAfterUpload(t);
   // the per-style canvases are no longer needed on the GPU; release their textures
   for (const set of [...Object.values(T.facades), T.storefront]) for (const t of [set.map, set.normalMap, set.roughnessMap, set.emissiveMap]) if (t) { t.dispose(); t.image = null; }   // CPU canvases too
   return { colorTex, normalTex, emisTex, rects, info, size: [W, H], bytes };
+}
+function runSteps(it) { for (;;) { const r = it.next(); if (r.done) return r.value; } }
+export function buildAtlas() { return runSteps(atlasSteps()); }
+
+// Idle-time prewarm: one atlas prepared ahead of the first build, consumed by takeAtlas().
+let PREBUILT = null, BUILDING = null;
+export async function prewarmAtlas(wait) {
+  if (PREBUILT) return true;
+  const it = BUILDING || (BUILDING = atlasSteps());
+  for (;;) {
+    if ((await wait()) === false) return false;
+    if (BUILDING !== it) return !!PREBUILT;            // taken or reset meanwhile
+    const r = it.next();
+    if (r.done) { PREBUILT = r.value; BUILDING = null; return true; }
+  }
+}
+export function atlasReady() { return !!PREBUILT; }
+// The build uses the prewarmed atlas when there is one (finishing a half-built one synchronously).
+export function takeAtlas() {
+  if (PREBUILT) { const a = PREBUILT; PREBUILT = null; return a; }
+  if (BUILDING) { const it = BUILDING; BUILDING = null; return runSteps(it); }
+  return buildAtlas();
+}
+// Dropped with the textures (teardown / context loss): the next build starts from scratch.
+export function resetAtlas() {
+  if (PREBUILT) for (const t of [PREBUILT.colorTex, PREBUILT.normalTex, PREBUILT.emisTex]) t.dispose();
+  PREBUILT = null; BUILDING = null;
 }
 
 // Atlas material: MeshStandardMaterial + per-vertex cell rect, material params, AO, cutaway.

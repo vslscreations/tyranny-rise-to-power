@@ -19,6 +19,7 @@ import { buildDressing } from './dressing.js';
 import { createAdaptive } from './adaptive.js';
 import { buildLife } from './life.js';
 import { setAnisotropy, textures, resetTextures } from './textures.js';
+import { resetAtlas } from './atlas.js';
 import { LANDMARKS, PAN_BOUNDS, SQUARES, ENCAMPMENT, nextSquare, SIDEWALK_Y, CAMERA, PROMENADE } from './layout.js';
 import { NIGHT as NIGHT_UNIFORM } from './consolidate.js';
 
@@ -338,7 +339,7 @@ function buildCore(canvas, labelLayer, cfg0, st, emit) {
     for (const g of geos) g.dispose(); for (const m of mats) m.dispose(); for (const t of texs) t.dispose();
     pmrem.dispose(); sun.shadow.map?.dispose(); sun.dispose(); hemi.dispose();
     scene.clear();
-    resetTextures();
+    resetTextures(); resetAtlas();
     renderer.renderLists.dispose(); renderer.dispose();
     if (!contextLost) renderer.forceContextLoss();
     return { geometries: geos.size, materials: mats.size, textures: texs.size };
