@@ -2561,8 +2561,7 @@
     close();
     openApp('social', 'normal', { source: 'imap' });       // shows the shared "Return to iMap" button
     window.__imapEventProfileReturn = { citizenId: String(citizenId), back: () => { openApp('imap'); reopenEventBoard(); } };
-    if (typeof openSocialProfileView === 'function') openSocialProfileView(citizenId);
-    else void loadSocialProfileView(citizenId);
+    void loadSocialProfileView(citizenId);                   // fetches the profile (openSocialProfileView only shows a loading state)
   }
   function reopenEventBoard() {
     let tries = 0;
