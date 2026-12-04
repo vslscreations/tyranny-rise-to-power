@@ -225,7 +225,7 @@ Correctly formatted requests (allowed origin, correct method and body) were sent
 | Migration consistency | restored files match the applied versions (enforced by a test); 030 equivalence shown above |
 | Pages artifact build | built, 680 files. `admin/tec-citizen-management.js` included; no TEST project reference in the artifact |
 | Production preflight | passed |
-| Renderer | bundle up to date; renderer tests: see the closing summary |
+| Renderer | bundle up to date; renderer tests 53/53 |
 
 **TEST state after cleanup**
 - Temporary owner grant on Test A removed; the original owner is the only owner.
