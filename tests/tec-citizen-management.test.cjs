@@ -5,6 +5,7 @@ const path = require('node:path');
 const { PGlite } = require('@electric-sql/pglite');
 
 const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000022_tec_citizen_management_financial_activity.sql'), 'utf8');
+const workstationMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000023_tec_citizen_management_workstation.sql'), 'utf8');
 const OWNER='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', OWNER_AUTH='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const A='00000000-0000-4000-8000-000000000001', B='00000000-0000-4000-8000-000000000002';
 const UA='cccccccc-cccc-4ccc-8ccc-000000000001';
@@ -15,10 +16,11 @@ async function fixture(t, count = 2) {
     CREATE SCHEMA auth; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
     CREATE SCHEMA citizen_reputation; CREATE TABLE citizen_reputation.accounts(citizen_id uuid primary key,score int);
     CREATE TABLE citizen_reputation.events(id bigint generated always as identity,citizen_id uuid,event_type text,source_id uuid,rule_points int,score_before int,score_after int,applied_at timestamptz default now());
+    CREATE TABLE citizen_reputation.admin_audit(id bigint generated always as identity,actor_user_id uuid,operation text,subject text,reason text,previous_points int,new_points int,recorded_at timestamptz default now());
     CREATE TABLE citizens(id uuid primary key,auth_user_id uuid,public_name text,registration_date timestamptz default now());
     CREATE TABLE citizen_private(citizen_id uuid primary key,balance numeric(12,2) not null,profession text default 'Worker',social_class text default 'Middle',education text default 'No Diploma',account_status text default 'active');
     CREATE TABLE moneytree_owners(citizen_id uuid primary key);
-    CREATE TABLE owner_balance_adjustments(id uuid primary key default gen_random_uuid(),owner_citizen_id uuid,target_citizen_id uuid,amount numeric(12,2),reason text,idempotency_key text,balance_before numeric(12,2),balance_after numeric(12,2));
+    CREATE TABLE owner_balance_adjustments(id uuid primary key default gen_random_uuid(),owner_citizen_id uuid,target_citizen_id uuid,amount numeric(12,2),reason text,idempotency_key text,balance_before numeric(12,2),balance_after numeric(12,2),created_at timestamptz default now());
     CREATE TABLE world_activity(id bigint generated always as identity primary key,occurred_at timestamptz default now(),category text,action text,actor_id uuid,actor_name text,subject_id uuid,subject_name text,entity_type text,entity_id text,summary text,details jsonb default '{}');
     CREATE TABLE citizen_xp(citizen_id uuid primary key,total_xp bigint);
     CREATE TABLE imap_encounters(id uuid primary key,citizen_id uuid,category text,status text,choice_key text,settlement text,assigned_at timestamptz default now(),resolved_at timestamptz);
@@ -30,6 +32,14 @@ async function fixture(t, count = 2) {
     CREATE TABLE moneytree_reward_ledger(id uuid primary key,citizen_id uuid,contribution_key text,reward_category text,amount numeric);
     CREATE TABLE moneytree_clock_in_claims(id uuid primary key,citizen_id uuid,window_start timestamptz,reward_amount numeric);
     CREATE TABLE citizen_level_rewards(citizen_id uuid,level int,amount numeric,xp_event_id bigint);
+    CREATE TABLE citizen_social_handles(citizen_id uuid unique,handle text);
+    CREATE TABLE citizen_inventory(id uuid primary key default gen_random_uuid(),citizen_id uuid,item_name text,quantity int,granted_at timestamptz default now(),purchase_id uuid,is_active boolean default true);
+    CREATE TABLE stock_market_positions(citizen_id uuid,symbol text,shares int,average_cost numeric,updated_at timestamptz default now());
+    CREATE TABLE moneytree_contributions(id uuid primary key default gen_random_uuid(),citizen_id uuid,moderation_state text,moderated_at timestamptz,moderation_reason text,created_at timestamptz default now());
+    CREATE TABLE owner_bulk_balance_adjustment_items(reference uuid,citizen_id uuid,adjustment_id uuid);
+    CREATE TABLE world_activity_settings(singleton boolean primary key default true,recording_started_at timestamptz default now());
+    INSERT INTO world_activity_settings DEFAULT VALUES;
+    CREATE FUNCTION citizen_level_state(uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT jsonb_build_object('level',1) $$;
     INSERT INTO citizens(id,auth_user_id,public_name) VALUES ('${OWNER}','${OWNER_AUTH}','TEC Owner');
     INSERT INTO citizen_private(citizen_id,balance) VALUES ('${OWNER}',500);
     INSERT INTO moneytree_owners VALUES ('${OWNER}');
@@ -38,6 +48,7 @@ async function fixture(t, count = 2) {
     INSERT INTO citizen_reputation.accounts SELECT id,50 FROM citizens;
     INSERT INTO citizen_xp SELECT id,0 FROM citizens;`);
   await db.exec(migration);
+  await db.exec(workstationMigration);
   await db.exec(`SET request.jwt.claim.sub='${OWNER_AUTH}'`);
   return db;
 }
@@ -61,6 +72,8 @@ test('cutover preserves wallets and reconciles every captured balance change', a
   assert.ok(adjustment.settlement_reference);
   const breakdown=(await db.query('SELECT tec_financial_breakdown($1) result',[A])).rows[0].result;
   assert.equal(breakdown.credits,25); assert.equal(breakdown.net,25);
+  const admin=(await db.query('SELECT tec_administrative_history($1) result',[A])).rows[0].result;
+  assert.ok(admin.items.some(x=>x.type==='owner_adjustment' && x.details.reason==='approved adjustment'));
 
   await db.exec('ALTER TABLE citizen_private DISABLE TRIGGER tec_capture_wallet_changes');
   await db.query('UPDATE citizen_private SET balance=balance+7 WHERE citizen_id=$1',[A]);
@@ -101,6 +114,10 @@ test('transfers are conserved, related parties are visible, and private message 
   assert.ok(timeline.some(x=>x.entity_type==='financial_transaction'));
   const related=(await db.query('SELECT tec_related_transfers($1) result',[A])).rows[0].result.items;
   assert.equal(related.length,1); assert.equal(related[0].recipient_citizen_id,B);
+  const groups=(await db.query('SELECT tec_related_transfer_summary($1) result',[A])).rows[0].result.items;
+  assert.equal(groups.length,1); assert.equal(groups[0].related_id,B); assert.equal(Number(groups[0].total_exchanged),50);
+  const filtered=(await db.query("SELECT tec_activity_search($1,NULL,NULL,'imap','citizen_transfer') result",[A])).rows[0].result;
+  assert.ok(filtered.items.some(x=>x.entity_type==='financial_transaction'));
 });
 
 test('existing settlement receipts attribute MoneyTree, iMap, casino, stock, Store, clock-in, level, and admin cash', async t=>{
@@ -128,6 +145,13 @@ test('existing settlement receipts attribute MoneyTree, iMap, casino, stock, Sto
   assert.ok(rows.every(x=>x.settlement_reference));
   assert.equal(rows.find(x=>x.transaction_category==='store_purchase').monetary_effect,'money_removal');
   assert.equal(rows.find(x=>x.transaction_category==='stock_purchase').monetary_effect,'asset_purchase');
+  const finance=(await db.query('SELECT tec_financial_breakdown($1) result',[A])).rows[0].result;
+  assert.equal(Number(finance.gross_gambling_wagers),20); assert.equal(Number(finance.gross_gambling_payouts),35);
+  assert.equal(Number(finance.net_gambling_result),15); assert.equal(finance.realized_stock_profit_available,false);
+  const searched=(await db.query("SELECT tec_financial_transaction_search($1,'casino-1','casino') result",[A])).rows[0].result;
+  assert.equal(searched.items.length,1); assert.equal(searched.items[0].transaction_category,'gambling_net');
+  const inspected=(await db.query('SELECT tec_inspect_financial_transaction($1) result',[searched.items[0].id])).rows[0].result;
+  assert.equal(Number(inspected.detail.wager),20); assert.equal(Number(inspected.detail.payout),35);
 });
 
 test('owner-only search, summaries, access audit, pagination, and 1,000 synthetic citizens', async t=>{
@@ -144,6 +168,16 @@ test('owner-only search, summaries, access audit, pagination, and 1,000 syntheti
   assert.equal((await db.query('SELECT (tec_reconcile_balance($1)->>\'reconciled\')::boolean value',[A])).rows[0].value,true);
   t.diagnostic(`1,000 synthetic wallet writes and change captures: ${elapsed} ms in PGlite`);
   assert.equal((await db.query('SELECT count(*)::int n FROM citizen_private')).rows[0].n,1001);
+  const directoryStarted=performance.now();
+  const directory=(await db.query("SELECT tec_directory_list('Synthetic Citizen','balance','desc',NULL,'reconciled',100,0) result")).rows[0].result;
+  const directoryMs=Math.round(performance.now()-directoryStarted);
+  assert.equal(directory.total,1000); assert.equal(directory.items.length,100);
+  assert.equal(Number(directory.items[0].balance),101); assert.equal(directory.items[0].reconciliation_status,'reconciled');
+  t.diagnostic(`1,000-citizen directory search/sort/filter/page: ${directoryMs} ms in PGlite`);
+  await db.query('INSERT INTO citizen_social_handles(citizen_id,handle) VALUES($1,$2)',[A,'detective']);
+  const profile=(await db.query('SELECT tec_profile_overview($1) result',[A])).rows[0].result;
+  assert.equal(profile.handle,'detective'); assert.equal(profile.assets.store_inventory.length,0);
+  assert.equal(profile.reconciliation.opening_balance,100);
   const pages=await db.query("SELECT tec_search_citizens('Synthetic Citizen',100,900) result");
   assert.equal(pages.rows[0].result.items.length,100);
   await db.query("SELECT set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-000000000002',false)");

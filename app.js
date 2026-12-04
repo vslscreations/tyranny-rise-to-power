@@ -10122,6 +10122,7 @@ function renderAppContent(appId, mode = 'normal') {
           <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="activity" aria-pressed="false"><span aria-hidden="true">◷</span> Activity Center</button>
           <button type="button" class="secondary-button moderator-subpage-button active" data-action="moderator-subpage" data-subpage="queue" aria-pressed="true"><span aria-hidden="true">▤</span> Submission review</button>
           <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="citizens" aria-pressed="false"><span aria-hidden="true">♙</span> Citizen management</button>
+          <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="workstation" aria-pressed="false"><span aria-hidden="true">⌕</span> Investigation workstation</button>
           <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="owner" aria-pressed="false"><span aria-hidden="true">◈</span> Balance adjustments</button>
           <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="polls" aria-pressed="false"><span aria-hidden="true">▥</span> Civic polls</button>
           <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="newsroom" aria-pressed="false"><span aria-hidden="true">▣</span> News publishing</button>
@@ -10145,6 +10146,7 @@ function renderAppContent(appId, mode = 'normal') {
           </div>
           <div id="moderatorCitizensState" aria-live="polite"></div>
         </div>
+        <div class="moneytree-panel moderator-subpage-panel" data-moderator-subpage="workstation"><div id="tecWorkstationMount"></div></div>
 
         <div class="moneytree-panel moderator-subpage-panel" data-moderator-subpage="announcements">
           <div class="moneytree-panel-header">
@@ -10180,6 +10182,7 @@ function renderAppContent(appId, mode = 'normal') {
     const queueCount = document.getElementById('moderatorQueueCount');
     const ownerState = document.getElementById('moderatorOwnerState');
     const citizensState = document.getElementById('moderatorCitizensState');
+    let tecCitizenWorkstation = null;
     const announcementPanel = document.getElementById('moderatorAnnouncementState');
     const pollState = document.getElementById('moderatorPollState');
     const newsroomStateEl = document.getElementById('moderatorNewsroomState');
@@ -11802,6 +11805,21 @@ function renderAppContent(appId, mode = 'normal') {
               if (previousSubpage === 'activity') { void loadModeratorQueueForApp(); void refreshOwnerPanel(); }
             }
             if (nextSubpage === 'citizens' && moderatorAppState.ownerAccess) void loadCitizenDirectory();
+            if (nextSubpage === 'workstation') {
+              const workstationRoot = document.getElementById('tecWorkstationMount');
+              const ownerAllowed = moderatorAppState.ownerAccess || await loadOwnerAccessForApp();
+              if (!ownerAllowed) {
+                tecCitizenWorkstation?.destroy();
+                tecCitizenWorkstation = null;
+                if (workstationRoot) workstationRoot.innerHTML = '<div class="moneytree-empty-state"><strong>Owner access required.</strong><p>Investigation records are available only to the project owner.</p></div>';
+              } else if (!tecCitizenWorkstation && window.TyrannyTecCitizenManagement && workstationRoot) {
+                tecCitizenWorkstation = window.TyrannyTecCitizenManagement.mount(workstationRoot, {
+                  rpc: (name, args) => getAuthClient().rpc(name, args),
+                });
+              } else {
+                void tecCitizenWorkstation?.refresh();
+              }
+            }
           }
           return;
         }
