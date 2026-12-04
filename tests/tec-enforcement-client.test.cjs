@@ -27,7 +27,7 @@ test('security delegates reach only the proposal queue; database and TEST Auth A
   assert.match(admin, /TEC_ENFORCEMENT_ENVIRONMENT/);
   assert.match(admin, /tec_action_session_revoke_begin_server/);
   assert.match(admin, /tec_action_session_revoke_finish_server/);
-  assert.match(admin, /auth\.admin\.signOut\(begin\.auth_user_id,'global'\)/);
+  assert.match(admin, /rpc\('tec_action_session_revoke_sessions_server'/);
   assert.match(admin, /Already-issued access tokens may remain valid until expiry/);
 });
 

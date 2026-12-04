@@ -30,3 +30,14 @@ test('owner adjustments written in a subtransaction are still attributed to thei
 test('MoneyTree clock-in rewards are recognized as verified settlements by the scanner', () => {
   assert.match(mig('20261203000024'), /moneytree_clock_in_claims x WHERE x\.id::text=event_row\.settlement_reference AND x\.citizen_id=p_citizen AND x\.reward_amount=event_row\.amount/);
 });
+
+test('TEST Auth Admin Edge Function parses and revokes by user id through the server-only RPC', () => {
+  const src = read('supabase/functions/tec-enforcement-admin/index.ts');
+  assert.match(src, /'Vary':'Origin'\}\}\)\n    : response\(403/);
+  assert.doesNotMatch(src, /auth\.admin\.signOut\(/);
+  assert.match(src, /rpc\('tec_action_session_revoke_sessions_server'/);
+  const m = mig('20261203000027');
+  assert.match(m, /DELETE FROM auth\.sessions WHERE user_id=target_user/);
+  assert.match(m, /a\.status='started'/);
+  assert.match(m, /REVOKE ALL ON FUNCTION public\.tec_action_session_revoke_sessions_server\(uuid,integer,uuid,uuid\) FROM PUBLIC,anon,authenticated/);
+});

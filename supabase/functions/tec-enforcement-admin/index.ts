@@ -24,7 +24,7 @@ function testProjectAllowed(url: string) {
 Deno.serve(async (req) => {
   const origin=req.headers.get('Origin');
   if (req.method==='OPTIONS') return allowedOrigins.has(origin||'')
-    ? new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':origin||'', 'Access-Control-Allow-Methods':'POST, OPTIONS', 'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info', 'Vary':'Origin'})
+    ? new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':origin||'', 'Access-Control-Allow-Methods':'POST, OPTIONS', 'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info', 'Vary':'Origin'}})
     : response(403,{},origin);
   if (req.method!=='POST') return response(405,{error:'Method not allowed.'},origin);
   const supabaseUrl=Deno.env.get('SUPABASE_URL')||'';
@@ -54,8 +54,11 @@ Deno.serve(async (req) => {
     if (!['started','in_progress'].includes(begin?.status)||!begin?.auth_user_id||!begin?.attempt_id)
       return response(409,{error:'Session revocation was not authorized.'},origin);
     attemptId=begin.attempt_id;
-    const {error:revokeError}=await adminClient.auth.admin.signOut(begin.auth_user_id,'global');
-    const result={status:revokeError?'failed':'revoked',scope:'global_refresh_sessions',
+    // Auth Admin signOut requires the subject's own JWT; revoke server-side by user id instead.
+    const {data:revoked,error:revokeError}=await adminClient.rpc('tec_action_session_revoke_sessions_server',{
+      p_proposal:proposalId,p_version:version,p_attempt:attemptId,p_actor_auth_user_id:user.id,
+    });
+    const result={status:revokeError?'failed':'revoked',scope:'global_refresh_sessions',sessions_revoked:revoked?.sessions_revoked??null,
       limitation:'Already-issued access tokens may remain valid until expiry; the application API gate remains authoritative for suspended citizens.'};
     const {data:finish,error:finishError}=await adminClient.rpc('tec_action_session_revoke_finish_server',{
       p_proposal:proposalId,p_version:version,p_attempt:attemptId,p_success:!revokeError,

@@ -5,7 +5,8 @@
 - **Release status:** not released. Nothing was deployed to Production, merged into `main`, or published to Pages. Production scheduled scanning was not enabled.
 
 ## Verdict
-The database layer and the workstation were accepted on TEST after **5 defects were corrected**, all on this branch. **Edge Functions were not deployed to TEST.** The CLI account returns 403 for the TEST project. Because of that, Edge session revocation and Edge suspension checks are still outstanding. They need someone with TEST project access.
+- **Accepted on TEST**, after **7 defects were corrected** on this branch.
+- **Edge Functions were deployed to TEST** after the CLI was given TEST access. Session revocation and Edge suspension were verified live.
 
 ## Defects found and corrected
 | # | Where | Defect | Effect before the fix |
@@ -14,6 +15,8 @@ The database layer and the workstation were accepted on TEST after **5 defects w
 | 2 | migration `…025`, `tec_enforcement_assert_active` (pre-request hook) | Ran `SELECT … FOR UPDATE` in every request | PostgREST runs GET and read-only RPC requests as READ ONLY. Any citizen with an enforcement row got 405 / 25006 on every read and could not load the app (screenshot 01). The fix reads without a lock, and does the expired-suspension cleanup only in writable transactions. |
 | 3 | migration `…022`, owner-adjustment attribution | `owner_adjust_citizen_balance` writes its ledger row inside an exception block, which gives it a different transaction id (xmin) | Every owner adjustment was recorded as `unclassified`. The fix also accepts the row from the same transaction that has the exact before and after balances. |
 | 4 | migration `…024`, scanner (MoneyTree rule) | Clock-in rewards were not recognized as settlements | Every clock-in reward was flagged as a false positive. |
+| 6 | `tec-enforcement-admin/index.ts` | Syntax error in the OPTIONS response (a missing `}`) | The function could not be bundled, so it had never been deployable. |
+| 7 | `tec-enforcement-admin` + migration `…027` | `auth.admin.signOut(user_id)` was called, but that API requires the subject's own access token | Session revocation could never succeed. Every attempt failed, though safely, recorded as `execution_failed`. A new service-role-only RPC, `tec_action_session_revoke_sessions_server`, deletes the subject's Auth sessions, which also cancels their refresh tokens. It runs only for a started attempt of an owner-approved `revoke_sessions` proposal. |
 | 5 | `admin/tec-citizen-management.js` `render()` | Security sub-views returned markup that was never painted | The Investigations, Approvals, flag detail, case detail, proposal detail and proposal form views did nothing when clicked. |
 
 - **Fixes 1–4** were applied to TEST and re-verified live.
@@ -68,6 +71,36 @@ The database layer and the workstation were accepted on TEST after **5 defects w
 - Screenshots are in `docs/tec-acceptance-screenshots/`.
 - A real desktop width could not be checked: the preview pane is about 396 px wide.
 
+## Edge Functions on TEST
+- **Project ref check:** confirmed as TEST (`lbudrtbplhztjsazbito`) before deploying, and passed explicitly on every command. The CLI's default linked project is Production and was not used.
+- **Deployed:** 11 functions to TEST:
+  - `tec-enforcement-admin`, `create-citizen`, `get-citizen-profile`
+  - `get-moneytree-dashboard`, `get-moneytree-discussions`, `get-moneytree-feed`, `get-moneytree-moderation-queue`
+  - `lucky7-history`, `lucky7-play`
+  - `store-checkout-quote`, `store-checkout-status`
+- **Not deployed:** `web-push` was never on TEST, and deploying it would let the existing cron start sending pushes.
+- **Secrets set on TEST only:** `TEC_ENFORCEMENT_ENVIRONMENT=TEST` and `TEC_ENFORCEMENT_TEST_PROJECT_REF`.
+
+**Session revocation** (subject: Phase Four Test Player)
+- Running revocation directly through the RPC is refused; it can only run through the Edge Function.
+- These callers are refused:
+  - a citizen calling the Edge Function
+  - the service role without an owner actor
+  - an owner JWT calling the server RPC
+- A request with no allowed origin is refused.
+- After the fix, retrying the failed proposal revoked 7 sessions:
+  - the player's refresh token was refused (400)
+  - the player's existing access token was also refused (401)
+  - replaying the same request returned `executed` and `replayed` (idempotent)
+
+**Edge suspension** (two temporary suspensions: 60 s and 45 s)
+- During the suspension, these returned 403 "Account access is suspended":
+  - `get-citizen-profile`
+  - `lucky7-history`
+  - direct REST reads
+- After expiry, access returned and the account status was restored to `active`.
+- `get-moneytree-dashboard` and `store-checkout-quote` were not directly confirmed: my probe requests were rejected for method and body format first. They use the same shared enforcement guard.
+
 ## TEST cleanup (done)
 - **Balances restored** with labeled owner adjustments: "TEC ACCEPTANCE (synthetic) cleanup…".
   - Test A: $38 → $15
@@ -77,6 +110,8 @@ The database layer and the workstation were accepted on TEST after **5 defects w
   - The temporary owner grant on iMap Walk Test A was revoked. The only owner is now the original.
   - No active delegations.
 - **No active restrictions:** Test A's restriction lapsed at 21:04 UTC.
+- **Phase Four Test Player:** active and not suspended. Its sessions were revoked by the test, so it must sign in again.
+- **Local credentials removed:** the TEST key file and the `~/.pgpass` entry were deleted after testing.
 - **Audit kept:** all audit, proposal, flag and scan records are preserved. Synthetic activity is labeled "TEC ACCEPTANCE (synthetic)".
 
 ## Release preparation (for Production, after your approval)
@@ -84,7 +119,7 @@ The database layer and the workstation were accepted on TEST after **5 defects w
 2. **Check drift:** compare `schema_migrations` with the repository. Apply any missing prerequisites from the list above, in order, before 00022–00029.
 3. **Pre-request hook:** confirm no other `pgrst.db_pre_request` hook exists. The chain table `tec_pre_request_hook_chain` preserves an existing one.
 4. **Apply migrations 00022–00029** with the corrected files from this branch. The opening-balance cutover snapshot is taken at apply time.
-5. **Deploy the updated Edge Functions.**
+5. **Deploy the updated Edge Functions.** `tec-enforcement-admin` returns 404 in Production by design, unless the TEST secrets are present.
    - **Do not** set `TEC_ENFORCEMENT_ENVIRONMENT` or `TEC_ENFORCEMENT_TEST_PROJECT_REF` in Production.
 6. **Leave scheduled scanning disabled.** Run scans manually first, review the false-positive rate, then decide.
 7. **Rollback:** restore from the backup. The migrations add tables and functions; reverting means removing the hook setting and redeploying the previous Edge Functions.
@@ -94,6 +129,5 @@ The database layer and the workstation were accepted on TEST after **5 defects w
    - TEC employee integration is limited to the owner, delegates and moderator scopes as implemented.
 
 ## Still needs you
-- **Deploy Edge Functions to TEST:** grant the CLI account TEST access, or deploy them yourself. Then verify session revocation and Edge suspension there.
 - **Optional:** live tests of Store purchases, gifts and encounter rewards.
 - **Review and approve the release.**
