@@ -278,7 +278,8 @@
     }
 
     function render() {
-      if(state.route==='security') return securityView();
+      // Security sub-views return markup; only the dashboard frames itself.
+      if(state.route==='security'){const markup=securityView();if(typeof markup==='string')frame(markup);return;}
       if (state.route==='directory') return directoryView();
       const view=state.section==='finances'?financesView():state.section==='activity'?activityView():state.section==='related'?relatedView():state.section==='admin'?adminView():overviewView();
       frame(view);

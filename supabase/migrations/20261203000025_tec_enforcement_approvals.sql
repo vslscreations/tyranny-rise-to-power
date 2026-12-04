@@ -199,9 +199,21 @@ BEGIN
   IF uid IS NULL THEN RETURN; END IF;
   SELECT c.id INTO citizen FROM public.citizens c WHERE c.auth_user_id=uid;
   IF citizen IS NULL THEN RETURN; END IF;
-  SELECT * INTO state_row FROM public.tec_enforcement_state WHERE citizen_id=citizen FOR UPDATE;
+  -- Read without locking: PostgREST runs GET and read-only RPC requests in READ ONLY transactions,
+  -- where FOR UPDATE (and any write) fails with 25006 and would lock the citizen out of every read.
+  SELECT * INTO state_row FROM public.tec_enforcement_state WHERE citizen_id=citizen;
   IF NOT FOUND OR state_row.suspended_since IS NULL THEN RETURN; END IF;
   IF NOT state_row.suspended_indefinitely AND state_row.suspended_until<=clock_timestamp() THEN
+    -- Expired temporary suspension: access is allowed. Restoring the saved status is a write, so it is
+    -- done only in a writable transaction (the next write request completes it).
+    IF current_setting('transaction_read_only')='on' THEN RETURN; END IF;
+    SELECT * INTO state_row FROM public.tec_enforcement_state WHERE citizen_id=citizen FOR UPDATE;
+    IF state_row.suspended_since IS NULL OR state_row.suspended_indefinitely OR state_row.suspended_until>clock_timestamp() THEN
+      IF state_row.suspended_since IS NOT NULL AND (state_row.suspended_indefinitely OR state_row.suspended_until>clock_timestamp()) THEN
+        RAISE EXCEPTION 'Account access is suspended. Contact support after the restriction period.' USING ERRCODE='42501';
+      END IF;
+      RETURN;
+    END IF;
     SELECT * INTO cp FROM public.citizen_private WHERE citizen_id=citizen FOR UPDATE;
     PERFORM set_config('app.tec_enforcement_authorized','on',true);
     UPDATE public.citizen_private SET account_status=coalesce(state_row.account_status_before,'active') WHERE citizen_id=citizen AND account_status='suspended';
@@ -646,7 +658,7 @@ BEGIN
 END; $$;
 
 -- Session-level suspension affects all authenticated PostgREST operations, including RPC and direct REST.
-CREATE FUNCTION public.imap_realtime_can_receive_city(p_topic text) RETURNS boolean
+CREATE OR REPLACE FUNCTION public.imap_realtime_can_receive_city(p_topic text) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
   SELECT NOT public.tec_enforcement_is_suspended(auth.uid()) AND (p_topic='imap-city:stats' OR p_topic~'^imap-city:[0-7]$')
     AND EXISTS(SELECT 1 FROM public.imap_presence_sessions s JOIN public.citizens c ON c.id=s.citizen_id

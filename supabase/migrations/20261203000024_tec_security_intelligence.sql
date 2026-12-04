@@ -377,6 +377,7 @@ BEGIN
       WHEN 'stock_exchange' THEN EXISTS(SELECT 1 FROM public.stock_market_trades x WHERE x.id::text=event_row.settlement_reference AND x.citizen_id=p_citizen AND (CASE WHEN x.side='buy' THEN -x.net_amount ELSE x.net_amount END)=event_row.amount)
       WHEN 'store' THEN EXISTS(SELECT 1 FROM public.store_purchases x WHERE x.id::text=event_row.settlement_reference AND x.citizen_id=p_citizen AND -x.final_amount=event_row.amount)
       WHEN 'moneytree' THEN EXISTS(SELECT 1 FROM public.moneytree_reward_ledger x WHERE x.id::text=event_row.settlement_reference AND x.citizen_id=p_citizen AND x.amount=event_row.amount)
+        OR EXISTS(SELECT 1 FROM public.moneytree_clock_in_claims x WHERE x.id::text=event_row.settlement_reference AND x.citizen_id=p_citizen AND x.reward_amount=event_row.amount)
       WHEN 'imap' THEN EXISTS(SELECT 1 FROM public.imap_reward_ledger x WHERE x.id::text=event_row.settlement_reference AND x.citizen_id=p_citizen AND (x.cash=event_row.amount OR -x.debit=event_row.amount))
         OR EXISTS(SELECT 1 FROM public.imap_social_gifts x WHERE x.id::text=event_row.settlement_reference AND ((x.giver_citizen_id=p_citizen AND -x.amount=event_row.amount) OR (x.recipient_citizen_id=p_citizen AND x.amount=event_row.amount)))
       WHEN 'leveling' THEN EXISTS(SELECT 1 FROM public.citizen_level_rewards x WHERE x.citizen_id=p_citizen AND x.xp_event_id::text=event_row.settlement_reference AND x.amount=event_row.amount)
