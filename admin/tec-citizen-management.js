@@ -1,4 +1,4 @@
-/* Reusable, read-only Citizen Management workstation. Server RPCs remain the authority boundary. */
+/* Reusable TEC Citizen Management workstation. Server RPCs remain the authority boundary. */
 (function (root) {
   'use strict';
 
@@ -12,6 +12,9 @@
     securityFlag: 'tec_security_flag_inspect', securityEvidence: 'tec_security_flag_evidence', securityReview: 'tec_security_flag_review',
     securityCases: 'tec_security_case_search', securityCaseCreate: 'tec_security_case_create', securityCase: 'tec_security_case_detail',
     securityCaseAppend: 'tec_security_case_append',
+    actionCreate:'tec_action_proposal_create', actionUpdate:'tec_action_proposal_update', actionSubmit:'tec_action_proposal_submit',
+    actionReview:'tec_action_proposal_review', actionSearch:'tec_action_proposal_search', actionDetail:'tec_action_proposal_detail',
+    actionExecute:'tec_action_proposal_execute', sessionRevokeBegin:'tec_action_session_revoke_begin', sessionRevokeFinish:'tec_action_session_revoke_finish',
   });
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   const unavailable = (value) => value === null || value === undefined || value === '' ? 'Unavailable' : String(value);
@@ -26,7 +29,7 @@
     if (!rootNode || !options || typeof options.rpc !== 'function') throw new TypeError('A mount point and RPC adapter are required.');
     const state = {
       route: 'directory', citizenId: null, profile: null, overviewAdmin: [], section: 'overview', error: '', notice: '', loading: false,
-      security: { view:'dashboard', filters:{citizen:'',severity:'',rule:'',status:'open',from:'',to:''}, dashboard:null, scanHistory:[], cases:[], casesTotal:0, casePage:0, flag:null, evidence:null, caseDetail:null, page:0, caseStatus:'all', actorKind:'owner', lastScanMessage:'' },
+      security: { view:'dashboard', filters:{citizen:'',severity:'',rule:'',status:'open',from:'',to:''}, dashboard:null, scanHistory:[], cases:[], casesTotal:0, casePage:0, flag:null, evidence:null, caseDetail:null, page:0, caseStatus:'all', actorKind:'owner', lastScanMessage:'', proposals:[], proposalsTotal:0, proposalStatus:'awaiting_approval', proposal:null, proposalSubject:null, proposalFlag:null, proposalInvestigation:null },
       directory: { query: '', sort: 'name', direction: 'asc', status: '', reconciliation: 'all', offset: 0, total: 0, items: [] },
       finances: { query: '', application: 'all', days: 30, offset: 0, total: 0, breakdown: null, rows: [], expanded: null, inspection: null },
       activity: { application: 'all', type: 'all', days: 30, offset: 0, total: 0, rows: [] },
@@ -81,7 +84,7 @@
     function overviewView() {
       const p=state.profile||{}, r=p.reconciliation||{}, assets=p.assets||{}, prog=p.progression||{};
       const inventory=assets.store_inventory||[], stocks=assets.stock_positions||[];
-      return `<div class="tec-profile-heading"><div><span class="tec-eyebrow">CITIZEN PROFILE</span><h3>${esc(p.public_name)}</h3><p>${p.handle?`@${esc(p.handle)} · `:''}<span class="tec-mono">${esc(p.citizen_id)}</span></p></div><div><button type="button" class="tec-button quiet" data-action="create-case-from-profile">Create investigation</button> <span class="tec-pill">${esc(unavailable(p.account_status))}</span></div></div>
+      return `<div class="tec-profile-heading"><div><span class="tec-eyebrow">CITIZEN PROFILE</span><h3>${esc(p.public_name)}</h3><p>${p.handle?`@${esc(p.handle)} · `:''}<span class="tec-mono">${esc(p.citizen_id)}</span></p></div><div><button type="button" class="tec-button quiet" data-action="create-case-from-profile">Create investigation</button> <button type="button" class="tec-button quiet" data-action="propose-action-from-profile">Propose action</button> <span class="tec-pill">${esc(unavailable(p.account_status))}</span></div></div>
         ${profileTabs()}<div class="tec-card-grid">
           <article class="tec-card"><span>Current balance</span><strong>${esc(money(p.balance))}</strong><small>${esc(r.reconciled?'Reconciled':'Reconciliation '+(r.reconciled===false?'discrepancy':'unavailable'))}</small></article>
           <article class="tec-card"><span>Progression</span><strong>${prog.level?`Level ${esc(prog.level)}`:'Unavailable'}</strong><small>${prog.total_xp?`${esc(prog.total_xp)} XP`:`${esc(p.total_xp??'Unavailable')} XP`}</small></article>
@@ -162,13 +165,16 @@
       if(s.view==='flag'&&s.flag) return securityFlagView();
       if(s.view==='cases') return securityCasesView();
       if(s.view==='case'&&s.caseDetail) return securityCaseView();
+      if(s.view==='approvals'&&!s.proposal) return securityApprovalsView();
+      if(s.view==='proposal'&&s.proposal) return securityProposalView();
+      if(s.view==='proposal-form') return securityProposalFormView();
       const d=s.dashboard||{},counts=d.counts||{},items=d.items||[],last=d.last_completed_scan;
       const rows=items.map(f=>`<tr><td><button class="tec-link-button" data-action="open-security-flag" data-flag="${esc(f.flag_id)}"><strong>${esc(f.rule_key.replaceAll('_',' '))}</strong><small>${esc(f.explanation)}</small></button></td>
         <td><button class="tec-link-button" data-action="open-citizen" data-citizen="${esc(f.citizen_id)}">${esc(f.public_name)}</button></td><td><span class="tec-security-severity ${esc(f.severity)}">${esc(f.severity)}</span></td>
         <td>${esc(f.evidence_quality.replaceAll('_',' '))}</td><td>${esc(date(f.detected_at))}</td><td>${esc(f.status.replaceAll('_',' '))}</td></tr>`).join('');
       const history=(s.scanHistory||[]).slice(0,5).map(x=>`<tr><td>${esc(date(x.started_at))}</td><td>${esc(x.scan_mode)}${x.subject_citizen_id?` · ${esc(x.subject_citizen_id)}`:''}</td><td>${esc(x.status)}</td><td>${esc(x.scanned_citizens)}</td><td>${esc(x.flags_created)}</td></tr>`).join('');
       const f=s.filters;
-      frame(`<div class="tec-security-title"><div><span class="tec-eyebrow">DETERMINISTIC RULE REVIEW</span><h3>Security Intelligence</h3><p>Investigative signals only. Findings do not change balances or account access.</p></div><div class="tec-security-actions"><button type="button" class="tec-button primary" data-action="run-security-scan" ${state.loading?'disabled':''}>${state.loading?'Scanning…':'Run incremental scan'}</button><button type="button" class="tec-button quiet" data-action="show-security-cases">Investigations</button></div></div>
+      frame(`<div class="tec-security-title"><div><span class="tec-eyebrow">DETERMINISTIC RULE REVIEW</span><h3>Security Intelligence</h3><p>Investigative signals only. Findings do not change balances or account access.</p></div><div class="tec-security-actions"><button type="button" class="tec-button primary" data-action="run-security-scan" ${state.loading?'disabled':''}>${state.loading?'Scanning…':'Run incremental scan'}</button><button type="button" class="tec-button quiet" data-action="show-security-cases">Investigations</button><button type="button" class="tec-button quiet" data-action="show-action-approvals">${s.actorKind==='owner'?'Approvals':'My proposals'}</button></div></div>
         ${s.lastScanMessage?`<div class="tec-notice">${esc(s.lastScanMessage)}</div>`:''}
         <div class="tec-card-grid"><article class="tec-card"><span>Open signals</span><strong>${esc(counts.open??'—')}</strong></article><article class="tec-card"><span>Critical</span><strong class="tec-security-critical">${esc(counts.critical??0)}</strong></article><article class="tec-card"><span>Awaiting owner review</span><strong>${esc(counts.awaiting_owner_review??0)}</strong></article><article class="tec-card"><span>Resolved</span><strong>${esc(counts.resolved??0)}</strong></article></div>
         <div class="tec-alert info">${last?`Last completed scan: ${esc(date(last.finished_at))} · ${esc(last.scanned_citizens)} citizens · ${esc(last.flags_created)} new flags`:'No completed scan yet.'} Incremental scans are bounded to 500 citizens per request; scheduling is opt-in and not enabled by this migration.</div>
@@ -192,7 +198,7 @@
       const related=(f.related_citizens||[]).map(id=>`<button class="tec-button quiet" data-action="open-citizen" data-citizen="${esc(id)}">Open ${esc(id)}</button>`).join(' ');
       return `<div class="tec-security-title"><div><span class="tec-eyebrow">SECURITY FLAG</span><h3>${esc(f.rule_key.replaceAll('_',' '))}</h3><p>${esc(f.explanation)}</p></div><span class="tec-security-severity ${esc(f.severity)}">${esc(f.severity)}</span></div>
         <div class="tec-toolbar"><button class="tec-button quiet" data-action="security-dashboard">← Security dashboard</button><button class="tec-button quiet" data-action="open-citizen" data-citizen="${esc(f.citizen_id)}">Open citizen profile</button>
-        <button class="tec-button quiet" data-action="open-flag-finances" ${e.transaction_id?'':'disabled'}>Open financial history</button><button class="tec-button primary" data-action="create-case-from-flag">Create investigation</button></div>
+        <button class="tec-button quiet" data-action="open-flag-finances" ${e.transaction_id?'':'disabled'}>Open financial history</button><button class="tec-button quiet" data-action="create-case-from-flag">Create investigation</button><button class="tec-button primary" data-action="propose-action-from-flag">Propose action for approval</button></div>
         <div class="tec-card-grid"><article class="tec-card"><span>Evidence quality</span><strong>${esc(f.evidence_quality.replaceAll('_',' '))}</strong></article><article class="tec-card"><span>Review status</span><strong>${esc(f.status.replaceAll('_',' '))}</strong></article><article class="tec-card"><span>First detected</span><strong>${esc(date(f.first_detected_at))}</strong></article><article class="tec-card"><span>Most recent</span><strong>${esc(date(f.last_detected_at))}</strong></article></div>
         <div class="tec-panel"><div class="tec-panel-heading"><h4>Evidence summary</h4><span>Rule ${esc(f.rule_version)} · flag ${esc(f.flag_id)}</span></div><p>${esc(f.explanation)}</p><div class="tec-two-column">${refs||'<p class="tec-muted">No structured evidence fields were recorded.</p>'}</div></div>
         <div class="tec-panel"><div class="tec-panel-heading"><h4>Supporting source records</h4><span>${sources.length} records</span></div>${sourceRows||'<p class="tec-muted">Source records are unavailable for this reference. The stored evidence summary remains visible.</p>'}</div>
@@ -211,11 +217,53 @@
       const history=hist.map(x=>`<article class="tec-admin-event"><time>${esc(date(x.occurred_at))}</time><div><span class="tec-eyebrow">${esc(x.event_type.replaceAll('_',' '))} · ${esc(x.actor_kind)}</span><p>${esc(x.content||x.reason||'Status updated')}</p>${x.evidence_refs?.length?`<details><summary>Evidence references</summary><pre>${esc(JSON.stringify(x.evidence_refs,null,2))}</pre></details>`:''}</div></article>`).join('');
       const linked=flags.map(f=>`<button class="tec-link-button" data-action="open-security-flag" data-flag="${esc(f.flag_id)}">${esc(f.severity)} · ${esc(f.rule_key.replaceAll('_',' '))}</button>`).join('<br>');
       return `<div class="tec-security-title"><div><span class="tec-eyebrow">INVESTIGATION CASE</span><h3>${esc(c.public_name)}</h3><p class="tec-mono">${esc(c.case_id)}</p></div><span class="tec-pill">${esc(c.status.replaceAll('_',' '))}</span></div>
-        <div class="tec-toolbar"><button class="tec-button quiet" data-action="show-security-cases">← Investigations</button><button class="tec-button quiet" data-action="open-citizen" data-citizen="${esc(c.subject_citizen_id)}">Open subject profile</button></div>
+        <div class="tec-toolbar"><button class="tec-button quiet" data-action="show-security-cases">← Investigations</button><button class="tec-button quiet" data-action="open-citizen" data-citizen="${esc(c.subject_citizen_id)}">Open subject profile</button><button class="tec-button primary" data-action="propose-action-from-case">Propose action for approval</button></div>
         <div class="tec-two-column"><article class="tec-panel"><h4>Current findings</h4><p>${esc(c.findings||'No findings recorded yet.')}</p><h4>Recommendation</h4><p>${esc(c.recommendation||'No recommendation submitted.')}</p><h4>Associated flags</h4>${linked||'<p class="tec-muted">No flags linked.</p>'}</article>
         <article class="tec-panel"><h4>Case participants</h4><p>Subject: ${esc(c.subject_citizen_id)}</p><p>Related citizens:</p>${(c.related_citizens||[]).map(id=>`<button class="tec-button quiet" data-action="open-citizen" data-citizen="${esc(id)}">${esc(id)}</button>`).join(' ')||'<span class="tec-muted">None</span>'}</article></div>
         <div class="tec-panel"><div class="tec-panel-heading"><h4>Append investigation history</h4><span>History is retained</span></div><div class="tec-toolbar compact"><label><span>Entry type</span><select data-field="case-event-type"><option value="note">Note</option><option value="finding">Finding</option><option value="recommendation">Recommendation for owner review</option>${state.security.actorKind==='owner'?'<option value="status_changed">Change status (owner)</option>':''}</select></label><label><span>New status</span><select data-field="case-new-status" ${state.security.actorKind==='owner'?'':'disabled'}><option value="investigating">Investigating</option><option value="awaiting_owner_review">Awaiting owner review</option><option value="resolved">Resolved</option><option value="dismissed">Dismissed</option></select></label><label class="tec-search"><span>Reason / content</span><textarea data-field="case-content" rows="3" placeholder="Record source-backed findings or explain the status change"></textarea></label><button class="tec-button primary" data-action="append-case-history">Append entry</button></div></div>
         <div class="tec-panel"><h4>Investigation history</h4><div class="tec-admin-timeline">${history||'<p class="tec-muted">No history entries.</p>'}</div></div>`;
+    }
+
+    function securityApprovalsView() {
+      const s=state.security,items=s.proposals||[];
+      const rows=items.map(p=>`<tr><td><button class="tec-link-button" data-action="open-action-proposal" data-proposal="${esc(p.proposal_id)}"><strong>${esc(p.public_name)}</strong><small>${esc(p.action_type.replaceAll('_',' '))} · v${esc(p.version)}</small></button></td><td>${esc(p.status.replaceAll('_',' '))}</td><td>${esc(p.expected_consequences)}</td><td>${esc(date(p.created_at))}</td></tr>`).join('');
+      return `<div class="tec-security-title"><div><span class="tec-eyebrow">OWNER-APPROVED ADMINISTRATIVE ACTIONS</span><h3>${s.actorKind==='owner'?'Approvals':'My action proposals'}</h3><p>Every action requires owner review and is bound to the exact proposal version and parameters.</p></div></div>
+        <nav class="tec-tabs"><button data-action="show-security-dashboard">Security flags</button><button data-action="show-security-cases">Investigations</button><button data-action="show-action-approvals" aria-current="page">${s.actorKind==='owner'?'Approvals':'My proposals'}</button></nav>
+        <div class="tec-toolbar"><label><span>Status</span><select data-field="proposal-status">${[['awaiting_approval','Awaiting approval'],['all','All'],['draft','Draft'],['returned_for_revision','Returned for revision'],['approved','Approved'],['rejected','Rejected'],['executed','Executed'],['execution_failed','Execution failed'],['expired','Expired']].map(([v,l])=>`<option value="${v}" ${s.proposalStatus===v?'selected':''}>${l}</option>`).join('')}</select></label><button class="tec-button primary" data-action="search-action-proposals">Apply</button></div>
+        <div class="tec-panel"><div class="tec-panel-heading"><h4>${s.actorKind==='owner'?'Recommendations for owner review':'Proposals created by this employee'}</h4><span>${esc(s.proposalsTotal)} records</span></div><div class="tec-table-wrap"><table class="tec-table"><thead><tr><th>Subject and action</th><th>Status</th><th>Expected consequences</th><th>Created</th></tr></thead><tbody>${rows||'<tr><td colspan="4" class="tec-empty">No proposals match this status.</td></tr>'}</tbody></table></div></div>`;
+    }
+
+    function securityProposalView() {
+      const p=state.security.proposal,s=state.security,isOwner=s.actorKind==='owner';
+      const decisionControls=isOwner&&p.status==='awaiting_approval'?`<div class="tec-panel"><div class="tec-panel-heading"><h4>Owner decision</h4><span>Review version ${esc(p.version)}</span></div><div class="tec-alert info">Approving records the exact action, subject, parameters, justification, evidence, duration and expiry shown above. Any material edit invalidates approval.</div><div class="tec-toolbar compact"><label><span>Decision</span><select data-field="proposal-decision"><option value="approved">Approve</option><option value="returned_for_revision">Request further investigation / revision</option><option value="rejected">Reject</option></select></label><label class="tec-search"><span>Reason for decision</span><textarea data-field="proposal-decision-reason" rows="3" placeholder="Required decision reason"></textarea></label><button class="tec-button primary" data-action="save-proposal-decision">Record owner decision</button></div></div>`:'';
+      const executionControls=isOwner&&['approved','execution_failed'].includes(p.status)?`<div class="tec-panel"><div class="tec-panel-heading"><h4>${p.status==='execution_failed'?'Retry execution':'Execute approved action'}</h4></div><p><strong>Expected consequences:</strong> ${esc(p.expected_consequences)}</p><p>This executes the stored version ${esc(p.version)} for ${esc(p.public_name)}. No enforcement action runs before this owner step.</p><button class="tec-button primary" data-action="execute-action-proposal">${p.status==='execution_failed'?'Retry this action':'Execute approved action'}</button></div>`:'';
+      const ownerCanSubmit=isOwner&&['draft','returned_for_revision'].includes(p.status);
+      const delegateCanSubmit=!isOwner&&['draft','returned_for_revision'].includes(p.status);
+      return `<div class="tec-security-title"><div><span class="tec-eyebrow">ACTION PROPOSAL · VERSION ${esc(p.version)}</span><h3>${esc(p.action_type.replaceAll('_',' '))}</h3><p class="tec-mono">${esc(p.proposal_id)}</p></div><span class="tec-pill">${esc(p.status.replaceAll('_',' '))}</span></div>
+        <div class="tec-toolbar"><button class="tec-button quiet" data-action="show-action-approvals">← Approvals</button><button class="tec-button quiet" data-action="open-citizen" data-citizen="${esc(p.subject_citizen_id)}">Open citizen profile</button>${p.investigation_id?`<button class="tec-button quiet" data-action="open-proposal-investigation" data-case="${esc(p.investigation_id)}">Open investigation</button>`:''}</div>
+        <div class="tec-two-column"><article class="tec-panel"><h4>Subject and action</h4><p><strong>${esc(p.public_name)}</strong> · ${esc(p.subject_citizen_id)}</p><p><strong>Action:</strong> ${esc(p.action_type.replaceAll('_',' '))}</p><p><strong>Parameters:</strong></p><pre>${esc(JSON.stringify(p.action_parameters,null,2))}</pre><p><strong>Proposed duration:</strong> ${p.proposed_duration_seconds?`${esc(p.proposed_duration_seconds)} seconds`:'Not applicable / indefinite as specified'}</p><p><strong>Proposal expires:</strong> ${esc(date(p.expires_at))}</p></article>
+        <article class="tec-panel"><h4>Review rationale</h4><p><strong>Justification</strong></p><p>${esc(p.justification)}</p><p><strong>Expected consequences</strong></p><p>${esc(p.expected_consequences)}</p><p><strong>Proposed by</strong> ${esc(p.proposed_by)}</p></article></div>
+        <div class="tec-panel"><h4>Supporting evidence references</h4><pre>${esc(JSON.stringify(p.evidence_refs||[],null,2))}</pre></div>
+        ${decisionControls}${executionControls}${ownerCanSubmit||delegateCanSubmit?`<div class="tec-panel"><p>Only an owner can approve or execute administrative actions.</p>${ownerCanSubmit||delegateCanSubmit?`<button class="tec-button primary" data-action="submit-action-proposal">Submit this proposal for owner review</button>`:''}</div>`:''}
+        ${p.decisions?.length?`<div class="tec-panel"><h4>Previous decisions</h4>${p.decisions.map(d=>`<article class="tec-admin-event"><time>${esc(date(d.decided_at))}</time><div><strong>${esc(d.decision.replaceAll('_',' '))} · proposal version ${esc(d.proposal_version)}</strong><p>${esc(d.reason)}</p></div></article>`).join('')}</div>`:''}
+        ${p.executions?.length?`<div class="tec-panel"><h4>Execution attempts</h4>${p.executions.map(a=>`<article class="tec-admin-event"><time>${esc(date(a.started_at))}</time><div><strong>${esc(a.status.replaceAll('_',' '))}</strong><pre>${esc(JSON.stringify(a.outcome||{},null,2))}</pre></div></article>`).join('')}</div>`:''}`;
+    }
+
+    function securityProposalFormView() {
+      const s=state.security,subject=s.proposalSubject||s.flag?.citizen_id||state.profile?.citizen_id;
+      const flagRef=s.proposalFlag||s.flag?.flag_id;
+      return `<div class="tec-security-title"><div><span class="tec-eyebrow">SECURITY RECOMMENDATION</span><h3>Propose an administrative action</h3><p>Submitting creates a recommendation only. Enforcement requires a separate owner approval and execution.</p></div></div>
+        <div class="tec-toolbar"><button class="tec-button quiet" data-action="show-security-dashboard">← Security Intelligence</button>${flagRef?`<button class="tec-button quiet" data-action="open-security-flag" data-flag="${esc(flagRef)}">Return to security flag</button>`:''}</div>
+        <div class="tec-panel"><p><strong>Subject citizen:</strong> ${esc(subject||'Unavailable')}</p><div class="tec-two-column">
+          <label><span>Proposed action</span><select data-field="proposal-action"><option value="official_warning">Official citizen warning</option><option value="financial_restriction">Temporary financial restriction</option><option value="account_suspension">Account suspension</option><option value="remove_financial_restriction">Remove financial restriction</option><option value="restore_account">Restore suspended account</option><option value="balance_adjustment">Balance correction using existing owner adjustment tool</option><option value="revoke_sessions">Revoke active refresh sessions</option></select></label>
+          <label><span>Suspension mode</span><select data-field="proposal-suspension-mode"><option value="temporary">Temporary</option><option value="indefinite">Indefinite</option></select></label>
+          <label><span>Duration in seconds (temporary actions)</span><input type="number" min="1" step="1" data-field="proposal-duration"></label>
+          <label><span>Balance correction amount, if selected</span><input type="number" step="0.01" data-field="proposal-amount"></label>
+          <label><span>Balance correction reason, if selected</span><input data-field="proposal-balance-reason"></label>
+          <label><span>Proposal expires on</span><input type="datetime-local" data-field="proposal-expires"></label>
+          <label class="tec-search"><span>Written justification</span><textarea data-field="proposal-justification" rows="4" placeholder="Explain the evidence and why this action is recommended"></textarea></label>
+          <label class="tec-search"><span>Expected consequences</span><textarea data-field="proposal-consequences" rows="4" placeholder="Describe exactly what the proposed action will change and what remains available"></textarea></label>
+        </div><button class="tec-button primary" data-action="create-and-submit-proposal">Submit recommendation for owner approval</button></div>`;
     }
 
     function pagination(which, offset, total) {
@@ -331,6 +379,70 @@
       catch(error){if(token===activeRequest)state.error=error?.message||'Unable to load investigation cases.';}
       finally{if(token===activeRequest){state.loading=false;render();}}
     }
+    async function loadActionProposals(status=state.security.proposalStatus) {
+      state.security.view='approvals';state.security.proposal=null;state.security.proposalStatus=status;state.loading=true;state.error='';render();const token=++activeRequest;
+      try{const d=await call(RPC.actionSearch,{p_status:status,p_limit:PAGE_SIZE,p_offset:0});if(token!==activeRequest)return;state.security.proposals=d.items||[];state.security.proposalsTotal=Number(d.total||0);state.security.actorKind=d.actor_kind||'delegate';}
+      catch(error){if(token===activeRequest)state.error=error?.message||'Unable to load action proposals.';}
+      finally{if(token===activeRequest){state.loading=false;render();}}
+    }
+    async function loadActionProposal(id) {
+      state.security.view='proposal';state.security.proposal=null;state.loading=true;state.error='';render();const token=++activeRequest;
+      try{const p=await call(RPC.actionDetail,{p_proposal:id});if(token!==activeRequest)return;state.security.proposal=p;}
+      catch(error){if(token===activeRequest)state.error=error?.message||'Unable to load the action proposal.';}
+      finally{if(token===activeRequest){state.loading=false;render();}}
+    }
+    function startActionProposal({citizen,flag=null,investigation=null}) {
+      state.security.proposalSubject=citizen;state.security.proposalFlag=flag;state.security.proposalInvestigation=investigation;
+      state.security.proposal=null;state.security.view='proposal-form';state.route='security';state.error='';render();
+    }
+    async function createAndSubmitProposal() {
+      const s=state.security,action=rootNode.querySelector('[data-field="proposal-action"]')?.value;
+      const durationValue=rootNode.querySelector('[data-field="proposal-duration"]')?.value;
+      const mode=rootNode.querySelector('[data-field="proposal-suspension-mode"]')?.value||'temporary';
+      const justification=rootNode.querySelector('[data-field="proposal-justification"]')?.value.trim();
+      const consequences=rootNode.querySelector('[data-field="proposal-consequences"]')?.value.trim();
+      const expiry=rootNode.querySelector('[data-field="proposal-expires"]')?.value;
+      const duration=Number(durationValue);let params={};let proposedDuration=null;
+      if(action==='financial_restriction'){params={scope:'new_outflows'};proposedDuration=duration;}
+      else if(action==='account_suspension'){params={mode};proposedDuration=mode==='temporary'?duration:null;}
+      else if(action==='balance_adjustment')params={amount:Number(rootNode.querySelector('[data-field="proposal-amount"]')?.value),reason:rootNode.querySelector('[data-field="proposal-balance-reason"]')?.value.trim()};
+      if(!s.proposalSubject||!action||!justification||!consequences||!expiry||!Number.isFinite(new Date(expiry).getTime())||
+        (['financial_restriction'].includes(action)&&(!Number.isInteger(duration)||duration<=0))||
+        (action==='account_suspension'&&mode==='temporary'&&(!Number.isInteger(duration)||duration<=0))||
+        (action==='balance_adjustment'&&(!Number.isFinite(params.amount)||params.amount===0||params.reason.length<5))){
+        state.error='Complete the subject, applicable duration, proposal expiry, justification, expected consequences, and balance correction details.';return render();
+      }
+      const flag=s.flag&&s.flag.flag_id===s.proposalFlag?s.flag:null;
+      const refs=[...(flag?[{type:'security_flag',id:flag.flag_id}]:[]),...(flag?.evidence?.transaction_id?[{type:'financial_transaction',id:flag.evidence.transaction_id}]:[])];
+      state.loading=true;state.error='';render();
+      try{
+        const created=await call(RPC.actionCreate,{p_investigation:s.proposalInvestigation,p_citizen:s.proposalSubject,p_action:action,p_parameters:params,
+          p_evidence_refs:refs,p_justification:justification,p_duration_seconds:proposedDuration,p_consequences:consequences,p_expires_at:new Date(expiry).toISOString()});
+        await call(RPC.actionSubmit,{p_proposal:created.proposal_id});return loadActionProposal(created.proposal_id);
+      }catch(error){state.error=error?.message||'Unable to submit the action proposal.';state.loading=false;render();}
+    }
+    async function saveProposalDecision() {
+      const p=state.security.proposal,decision=rootNode.querySelector('[data-field="proposal-decision"]')?.value;
+      const reason=rootNode.querySelector('[data-field="proposal-decision-reason"]')?.value.trim();
+      if(!p||!decision||!reason){state.error='Enter the owner decision reason.';return render();}
+      try{await call(RPC.actionReview,{p_proposal:p.proposal_id,p_version:p.version,p_decision:decision,p_reason:reason});return loadActionProposal(p.proposal_id);}
+      catch(error){state.error=error?.message||'Unable to record the owner decision.';render();}
+    }
+    async function executeActionProposal() {
+      const p=state.security.proposal;if(!p)return;
+      const summary=`Execute ${p.action_type.replaceAll('_',' ')} for ${p.public_name}?\n\n${p.expected_consequences}\n\nProposal ${p.proposal_id}, version ${p.version}.`;
+      if(typeof root.confirm==='function'&&!root.confirm(summary))return;
+      try{
+        let result;
+        if(p.action_type==='revoke_sessions'){
+          if(typeof options.invoke!=='function')throw new Error('TEST Auth Admin invocation is not configured.');
+          const response=await options.invoke('tec-enforcement-admin',{proposal_id:p.proposal_id,version:p.version});
+          if(response?.error)throw response.error;result=response?.data;
+        }else result=await call(RPC.actionExecute,{p_proposal:p.proposal_id,p_version:p.version});
+        state.security.lastScanMessage=`Action execution status: ${result?.status||'unknown'}.`;
+        return loadActionProposal(p.proposal_id);
+      }catch(error){state.error=error?.message||'Unable to execute the approved action.';render();}
+    }
     async function loadSecurityCase(id) {
       state.route='security';state.security.view='case';state.security.caseDetail=null;state.loading=true;state.error='';render();const token=++activeRequest;
       try{state.security.caseDetail=await call(RPC.securityCase,{p_case:id});if(token!==activeRequest)return;}
@@ -373,6 +485,7 @@
       if(action==='security-dashboard')return loadSecurityDashboard();
       if(action==='show-security-dashboard'){state.security.view='dashboard';return loadSecurityDashboard();}
       if(action==='show-security-cases'){state.security.caseStatus=rootNode.querySelector('[data-field="case-status"]')?.value||state.security.caseStatus;return loadSecurityCases();}
+      if(action==='show-action-approvals'){const selected=rootNode.querySelector('[data-field="proposal-status"]')?.value||state.security.proposalStatus;return loadActionProposals(selected);}
       if(action==='search-security'){
         const s=state.security;s.filters.citizen=rootNode.querySelector('[data-field="security-citizen"]')?.value.trim()||'';
         s.filters.severity=rootNode.querySelector('[data-field="security-severity"]')?.value||'';s.filters.rule=rootNode.querySelector('[data-field="security-rule"]')?.value||'';
@@ -382,6 +495,16 @@
       if(action==='show-scan-history')return loadSecurityDashboard();
       if(action==='open-security-flag')return loadSecurityFlag(target.dataset.flag);
       if(action==='open-security-case')return loadSecurityCase(target.dataset.case);
+      if(action==='open-action-proposal')return loadActionProposal(target.dataset.proposal);
+      if(action==='search-action-proposals')return loadActionProposals(rootNode.querySelector('[data-field="proposal-status"]')?.value||'awaiting_approval');
+      if(action==='propose-action-from-flag'){const f=state.security.flag;if(f)return startActionProposal({citizen:f.citizen_id,flag:f.flag_id,investigation:null});}
+      if(action==='propose-action-from-profile'){if(state.profile)return startActionProposal({citizen:state.profile.citizen_id});}
+      if(action==='propose-action-from-case'){const c=state.security.caseDetail;if(c)return startActionProposal({citizen:c.subject_citizen_id,investigation:c.case_id});}
+      if(action==='open-proposal-investigation')return loadSecurityCase(target.dataset.case);
+      if(action==='create-and-submit-proposal')return createAndSubmitProposal();
+      if(action==='save-proposal-decision')return saveProposalDecision();
+      if(action==='submit-action-proposal'){const p=state.security.proposal;if(p)return (async()=>{try{await call(RPC.actionSubmit,{p_proposal:p.proposal_id});return loadActionProposal(p.proposal_id);}catch(error){state.error=error?.message||'Unable to submit proposal.';return render();}})();}
+      if(action==='execute-action-proposal')return executeActionProposal();
       if(action==='search-cases'){state.security.caseStatus=rootNode.querySelector('[data-field="case-status"]')?.value||'all';state.security.casePage=0;return loadSecurityCases();}
       if(action==='save-flag-review')return saveFlagReview();
       if(action==='create-case-from-profile')return createInvestigation();
@@ -415,7 +538,8 @@
       if(field==='activity-days'){state.activity.days=Number(event.target.value);state.activity.offset=0;void loadActivity();}
     });
     rootNode.addEventListener('keydown',(event)=>{if(event.key==='Enter'&&event.target.dataset.field==='directory-query'){event.preventDefault();rootNode.querySelector('[data-action="search-directory"]')?.click();}});
-    void loadDirectory();
+    if(options.initialRoute==='approvals') void loadActionProposals('all');
+    else if(options.initialRoute==='security') void loadSecurityDashboard(); else void loadDirectory();
     return { state, refresh: loadDirectory, openCitizen: loadProfile, destroy(){rootNode.replaceChildren();} };
   }
 

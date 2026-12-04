@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+import { activeAccountError } from '../_shared/enforcement.ts';
 
 const allowedParties = new Set([
   'Independent',
@@ -170,6 +171,10 @@ serve(async (req) => {
       return jsonResponse(401, {
         error: userError?.message ?? 'User authentication failed.',
       }, origin);
+    }
+
+    if (await activeAccountError(authClient)) {
+      return jsonResponse(403, { error: 'Account access is suspended.' }, origin);
     }
 
     if (!user.email_confirmed_at) {

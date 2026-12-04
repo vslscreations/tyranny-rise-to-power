@@ -7,14 +7,23 @@ const { PGlite } = require('@electric-sql/pglite');
 const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000022_tec_citizen_management_financial_activity.sql'), 'utf8');
 const workstationMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000023_tec_citizen_management_workstation.sql'), 'utf8');
 const securityMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000024_tec_security_intelligence.sql'), 'utf8');
+const enforcementMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000025_tec_enforcement_approvals.sql'), 'utf8');
 const OWNER='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', OWNER_AUTH='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const A='00000000-0000-4000-8000-000000000001', B='00000000-0000-4000-8000-000000000002';
 const UA='cccccccc-cccc-4ccc-8ccc-000000000001';
 
 async function fixture(t, count = 2) {
   const db=await PGlite.create(); t.after(()=>db.close());
-  await db.exec(`CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role;
+  await db.exec(`CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role; CREATE ROLE authenticator;
     CREATE SCHEMA auth; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    CREATE SCHEMA realtime; CREATE TABLE realtime.messages(extension text,topic text);
+    CREATE FUNCTION realtime.topic() RETURNS text LANGUAGE sql STABLE AS $$ SELECT current_setting('realtime.topic',true) $$;
+    CREATE FUNCTION realtime.send(jsonb,text,text,boolean) RETURNS void LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$;
+    CREATE POLICY citizen_receive_own_balance_signal ON realtime.messages FOR SELECT TO authenticated USING (true);
+    CREATE POLICY imap_walk_receive_own_signal ON realtime.messages FOR SELECT TO authenticated USING (true);
+    CREATE POLICY imap_events_receive_live ON realtime.messages FOR SELECT TO authenticated USING (true);
+    CREATE POLICY imap_presence_receive_live_city ON realtime.messages FOR SELECT TO authenticated USING (true);
+    CREATE POLICY imap_building_chat_receive ON realtime.messages FOR SELECT TO authenticated USING (true);
     CREATE SCHEMA citizen_reputation; CREATE TABLE citizen_reputation.accounts(citizen_id uuid primary key,score int);
     CREATE TABLE citizen_reputation.events(id bigint generated always as identity,citizen_id uuid,event_type text,source_id uuid,rule_points int,score_before int,score_after int,applied_at timestamptz default now());
     CREATE TABLE citizen_reputation.admin_audit(id bigint generated always as identity,actor_user_id uuid,operation text,subject text,reason text,previous_points int,new_points int,recorded_at timestamptz default now());
@@ -24,8 +33,21 @@ async function fixture(t, count = 2) {
     CREATE TABLE owner_balance_adjustments(id uuid primary key default gen_random_uuid(),owner_citizen_id uuid,target_citizen_id uuid,amount numeric(12,2),reason text,idempotency_key text,balance_before numeric(12,2),balance_after numeric(12,2),created_at timestamptz default now());
     CREATE TABLE world_activity(id bigint generated always as identity primary key,occurred_at timestamptz default now(),category text,action text,actor_id uuid,actor_name text,subject_id uuid,subject_name text,entity_type text,entity_id text,summary text,details jsonb default '{}');
     CREATE TABLE citizen_xp(citizen_id uuid primary key,total_xp bigint);
-    CREATE TABLE imap_encounters(id uuid primary key,citizen_id uuid,category text,status text,choice_key text,settlement text,assigned_at timestamptz default now(),resolved_at timestamptz);
+    CREATE TABLE imap_encounters(id uuid primary key,citizen_id uuid,category text,status text,choice_key text,settlement text,assigned_at timestamptz default now(),resolved_at timestamptz,
+      definition_id uuid,version integer,presentation jsonb default '{}',target_citizen_id uuid,resolve_request_id uuid,outcome jsonb);
+    CREATE TABLE imap_presence_sessions(session_id uuid,citizen_id uuid,ended_at timestamptz,last_seen_at timestamptz,building_key text,location_kind text);
+    CREATE TABLE imap_buildings(key text);
+    CREATE FUNCTION imap_catalog_feature_enabled(text,text) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
+    CREATE TABLE imap_walk_state(citizen_id uuid primary key,version bigint default 1,walk_day date default current_date,updated_at timestamptz default now());
+    CREATE TABLE imap_walk_blocks(citizen_id uuid,reference_id uuid,resolved_at timestamptz);
+    CREATE TABLE imap_encounter_choices(definition_id uuid,version integer,choice_key text,is_correct boolean,result_text text,outcome jsonb);
+    CREATE TABLE imap_encounter_versions(definition_id uuid,version integer,kind text);
+    CREATE FUNCTION imap_walk_state_json(uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT '{}'::jsonb $$;
+    CREATE FUNCTION imap_encounter_public(imap_encounters) RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT '{}'::jsonb $$;
+    CREATE FUNCTION imap_moneytree_valid_for_citizen(uuid,uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT true $$;
+    CREATE FUNCTION emit_game_notification(uuid,text,text,text,text,uuid,text,uuid,jsonb) RETURNS void LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$;
     CREATE TABLE imap_social_gifts(id uuid primary key,citizen_id uuid, giver_citizen_id uuid,recipient_citizen_id uuid,amount numeric,request_id uuid,giver_balance_after numeric,recipient_balance_after numeric,created_at timestamptz default now());
+    ALTER TABLE imap_social_gifts ADD COLUMN encounter_id uuid UNIQUE;
     CREATE TABLE lucky7_transaction_history(id uuid primary key,citizen_id uuid,game_type text,wager numeric,payout numeric,net_change numeric,status text,idempotency_key text,balance_after numeric,result jsonb default '{}',created_at timestamptz default now());
     CREATE TABLE stock_market_trades(id bigint generated always as identity,citizen_id uuid,symbol text,side text,shares int,unit_price numeric,gross_amount numeric,fee numeric,net_amount numeric,balance_after numeric,created_at timestamptz default now());
     CREATE TABLE store_purchases(id uuid primary key,citizen_id uuid,item_name text,quantity int,original_total numeric,tax_amount numeric,final_amount numeric,status text);
@@ -56,6 +78,7 @@ async function fixture(t, count = 2) {
   await db.exec(migration);
   await db.exec(workstationMigration);
   await db.exec(securityMigration);
+  await db.exec(enforcementMigration);
   await db.exec(`SET request.jwt.claim.sub='${OWNER_AUTH}'`);
   return db;
 }
@@ -261,4 +284,82 @@ test('security scans detect unverified wallet changes, suppress duplicates, and 
   await assert.rejects(db.query("SELECT tec_security_dashboard(NULL,NULL,NULL,'open',NULL,NULL,50,0)"),/access denied/i);
   assert.ok((await db.query('SELECT count(*)::int n FROM tec_security_access_audit')).rows[0].n>=8);
   assert.doesNotMatch(securityMigration,/SELECT\s+cron\.schedule\('tec-security-incremental'/i);
+});
+
+test('approved enforcement proposals are version-bound, owner-only, auditable, and fail closed', async t=>{
+  const db=await fixture(t);
+  await db.exec(`CREATE FUNCTION test_authorized_outflow(uuid,numeric) RETURNS void LANGUAGE plpgsql SECURITY DEFINER AS $$
+    BEGIN PERFORM set_config('app.store_purchase_authorized','on',true); UPDATE citizen_private SET balance=balance-$2 WHERE citizen_id=$1; PERFORM set_config('app.store_purchase_authorized','off',true); END $$;
+    CREATE FUNCTION test_incoming_credit(uuid,numeric) RETURNS void LANGUAGE plpgsql SECURITY DEFINER AS $$
+    BEGIN PERFORM set_config('app.imap_reward_credit','on',true); UPDATE citizen_private SET balance=balance+$2 WHERE citizen_id=$1; PERFORM set_config('app.imap_reward_credit','off',true); END $$;`);
+  const expires=()=>new Date(Date.now()+86400000).toISOString();
+  const proposal=async(action,parameters={},duration=null,consequences='This action changes only the named subject enforcement state.')=>{
+    return (await db.query('SELECT tec_action_proposal_create(NULL,$1,$2,$3,$4,$5,$6,$7,$8) result',[
+      A,action,JSON.stringify(parameters),'[]',`Evidence-backed recommendation to ${action.replaceAll('_',' ')} after investigation.`,duration,consequences,expires(),
+    ])).rows[0].result;
+  };
+  const submit=async(id)=>db.query('SELECT tec_action_proposal_submit($1)',[id]);
+  const approve=async(id,version=1)=>db.query("SELECT tec_action_proposal_review($1,$2,'approved','Owner reviewed evidence and approves this exact action.')",[id,version]);
+
+  await db.query('SELECT tec_security_delegate($1,$2,now()+interval \'1 day\',$3)',[UA,['read_flags','read_evidence','scan','draft_cases','append_findings','submit_actions'],'Phase 4 synthetic proposal access']);
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[UA]);
+  const financial=await proposal('financial_restriction',{scope:'new_outflows'},3600,'Blocks new outgoing activity for one hour; incoming credits and pre-existing pending settlements remain allowed.');
+  await submit(financial.proposal_id);
+  const ownQueue=(await db.query("SELECT tec_action_proposal_search('all',50,0) result")).rows[0].result;
+  assert.equal(ownQueue.total,1); assert.equal(ownQueue.items[0].proposal_id,financial.proposal_id);
+  await assert.rejects(db.query("SELECT tec_action_proposal_review($1,1,'approved','Unauthorized decision attempt.')",[financial.proposal_id]),/Owner access required/i);
+  await assert.rejects(db.query('SELECT tec_action_proposal_execute($1,1)',[financial.proposal_id]),/Owner access required/i);
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[OWNER_AUTH]);
+  await assert.rejects(db.query("SELECT tec_action_proposal_review($1,2,'approved','Stale version.')",[financial.proposal_id]),/stale|expired|awaiting approval/i);
+  await approve(financial.proposal_id);
+  await db.query('UPDATE tec_action_proposals SET action_parameters=$2::jsonb WHERE proposal_id=$1',[financial.proposal_id,JSON.stringify({scope:'all_wallet_changes'})]);
+  await assert.rejects(db.query('SELECT tec_action_proposal_execute($1,1)',[financial.proposal_id]),/Approval is stale/i);
+  await db.query('UPDATE tec_action_proposals SET action_parameters=$2::jsonb WHERE proposal_id=$1',[financial.proposal_id,JSON.stringify({scope:'new_outflows'})]);
+  const applied=(await db.query('SELECT tec_action_proposal_execute($1,1) result',[financial.proposal_id])).rows[0].result;
+  assert.equal(applied.status,'executed');
+  const replay=(await db.query('SELECT tec_action_proposal_execute($1,1) result',[financial.proposal_id])).rows[0].result;
+  assert.equal(replay.replayed,true);
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[UA]);
+  await assert.rejects(db.query('SELECT test_authorized_outflow($1,1)',[A]),/New outgoing financial activity is temporarily restricted/i);
+  const balanceBefore=(await db.query('SELECT balance FROM citizen_private WHERE citizen_id=$1',[A])).rows[0].balance;
+  await db.query('SELECT test_incoming_credit($1,5)',[A]);
+  assert.equal(Number((await db.query('SELECT balance FROM citizen_private WHERE citizen_id=$1',[A])).rows[0].balance),Number(balanceBefore)+5);
+  await assert.doesNotReject(db.query('SELECT tec_enforcement_assert_active()')); // Financial restriction alone does not suspend app access.
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[OWNER_AUTH]);
+
+  const warning=await proposal('official_warning',{},null,'A warning informs the citizen and makes no change to access, balance, or assets.');
+  await submit(warning.proposal_id); await approve(warning.proposal_id);
+  const warningResult=(await db.query('SELECT tec_action_proposal_execute($1,1) result',[warning.proposal_id])).rows[0].result;
+  assert.equal(warningResult.status,'executed'); assert.equal((await db.query('SELECT count(*)::int n FROM tec_official_warnings WHERE proposal_id=$1',[warning.proposal_id])).rows[0].n,1);
+
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[UA]);
+  const suspension=await proposal('account_suspension',{mode:'temporary'},3600,'Blocks all authenticated app API access until restored or the period expires.');
+  await submit(suspension.proposal_id);
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[OWNER_AUTH]); await approve(suspension.proposal_id);
+  const suspended=(await db.query('SELECT tec_action_proposal_execute($1,1) result',[suspension.proposal_id])).rows[0].result;
+  assert.equal(suspended.status,'executed');
+  assert.equal((await db.query('SELECT account_status FROM citizen_private WHERE citizen_id=$1',[A])).rows[0].account_status,'suspended');
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[UA]);
+  await assert.rejects(db.query('SELECT tec_enforcement_assert_active()'),/Account access is suspended/i);
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[OWNER_AUTH]);
+  await db.query("UPDATE tec_enforcement_state SET suspended_until=clock_timestamp()-interval '1 second' WHERE citizen_id=$1",[A]);
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[UA]);
+  await db.query('SELECT tec_enforcement_assert_active()');
+  assert.equal((await db.query('SELECT account_status FROM citizen_private WHERE citizen_id=$1',[A])).rows[0].account_status,'active');
+  assert.ok((await db.query("SELECT count(*)::int n FROM tec_enforcement_audit WHERE operation='suspension_expired'")).rows[0].n===1);
+
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[UA]);
+  const sessions=await proposal('revoke_sessions',{},null,'Globally revokes refresh sessions; existing access tokens can persist until expiration.');
+  await submit(sessions.proposal_id);
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[OWNER_AUTH]); await approve(sessions.proposal_id);
+  const start=(await db.query('SELECT tec_action_session_revoke_begin($1,1) result',[sessions.proposal_id])).rows[0].result;
+  assert.equal(start.status,'started'); assert.equal(start.auth_user_id,UA);
+  const finished=(await db.query('SELECT tec_action_session_revoke_finish($1,1,$2,true,$3::jsonb) result',[
+    sessions.proposal_id,start.attempt_id,JSON.stringify({status:'revoked',scope:'global_refresh_sessions'}),
+  ])).rows[0].result;
+  assert.equal(finished.status,'executed');
+  const sessionReplay=(await db.query('SELECT tec_action_session_revoke_begin($1,1) result',[sessions.proposal_id])).rows[0].result;
+  assert.equal(sessionReplay.replayed,true);
+  assert.ok((await db.query('SELECT count(*)::int n FROM tec_enforcement_audit WHERE operation IN (\'action_executed\',\'sessions_revoked\')')).rows[0].n>=3);
+  assert.match(enforcementMigration,/ALTER ROLE authenticator SET pgrst\.db_pre_request/);
 });

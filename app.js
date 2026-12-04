@@ -11808,13 +11808,11 @@ function renderAppContent(appId, mode = 'normal') {
             if (nextSubpage === 'workstation') {
               const workstationRoot = document.getElementById('tecWorkstationMount');
               const ownerAllowed = moderatorAppState.ownerAccess || await loadOwnerAccessForApp();
-              if (!ownerAllowed) {
-                tecCitizenWorkstation?.destroy();
-                tecCitizenWorkstation = null;
-                if (workstationRoot) workstationRoot.innerHTML = '<div class="moneytree-empty-state"><strong>Owner access required.</strong><p>Investigation records are available only to the project owner.</p></div>';
-              } else if (!tecCitizenWorkstation && window.TyrannyTecCitizenManagement && workstationRoot) {
+              if (!tecCitizenWorkstation && window.TyrannyTecCitizenManagement && workstationRoot) {
                 tecCitizenWorkstation = window.TyrannyTecCitizenManagement.mount(workstationRoot, {
                   rpc: (name, args) => getAuthClient().rpc(name, args),
+                  invoke: (name, body) => getAuthClient().functions.invoke(name, { body }),
+                  initialRoute: ownerAllowed ? 'security' : 'approvals',
                 });
               } else {
                 void tecCitizenWorkstation?.refresh();

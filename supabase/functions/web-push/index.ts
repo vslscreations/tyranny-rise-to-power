@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
+import { activeAccountError } from '../_shared/enforcement.ts';
 
 const origins = new Set(['https://vslscreations.github.io', 'http://localhost:8000', 'http://localhost:3000', 'http://127.0.0.1:5500']);
 // Restrict outbound push requests to known browser push services; never fetch an arbitrary URL.
@@ -72,6 +73,10 @@ Deno.serve(async (req) => {
     if (!token) return reply(401,{error:'Sign in first'});
     const {data:{user},error:authError}=await db.auth.getUser(token);
     if(authError || !user) return reply(401,{error:'Sign in first'});
+    const userClient=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{
+      global:{headers:{Authorization:`Bearer ${token}`}},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+    });
+    if(await activeAccountError(userClient)) return reply(403,{error:'Account access is suspended'});
     const {data:citizen,error:citizenError}=await db.from('citizens').select('id').eq('auth_user_id',user.id).maybeSingle();
     if(citizenError || !citizen) return reply(403,{error:'Citizen account required'});
     const body=await req.json();

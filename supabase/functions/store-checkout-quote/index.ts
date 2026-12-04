@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { activeAccountError } from '../_shared/enforcement.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 
 const allowedOrigins = new Set([
@@ -142,6 +143,7 @@ serve(async (req) => {
         error: userError?.message ?? 'User authentication failed.',
       }, origin);
     }
+    if (await activeAccountError(authClient)) return jsonResponse(403, { error: 'Account access is suspended.' }, origin);
 
     const adminClient = createClient(supabaseUrl, secretKey, {
       auth: {

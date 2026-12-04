@@ -13,6 +13,9 @@ test('workstation exports bounded reusable investigation contracts', () => {
     'tec_security_dashboard', 'tec_security_scan', 'tec_security_scan_history', 'tec_security_flag_inspect',
     'tec_security_flag_evidence', 'tec_security_flag_review', 'tec_security_case_search',
     'tec_security_case_create', 'tec_security_case_detail', 'tec_security_case_append',
+    'tec_action_proposal_create', 'tec_action_proposal_update', 'tec_action_proposal_submit',
+    'tec_action_proposal_review', 'tec_action_proposal_search', 'tec_action_proposal_detail',
+    'tec_action_proposal_execute', 'tec_action_session_revoke_begin', 'tec_action_session_revoke_finish',
   ]);
   assert.throws(() => workstation.mount(null, { rpc() {} }), /mount point/);
   assert.throws(() => workstation.mount({}, {}), /RPC adapter/);
