@@ -166,7 +166,7 @@
 **Inventory**
 - **Non-TEC migrations:** all 61 on the branch that are absent from `main` (`20261130000047` … `20261203000021`) are byte-identical to their copies on other branches. Nothing else was modified.
 - **TEC migrations:** 00022–00030 exist only on this branch.
-- **`main` is behind:** `main` contains none of `20261130000047`–`20261203000030`.
+- **Correction:** an earlier note said `main` lacks `20261130000047`–`20261203000021`. That came from a stale local `main` ref (`09cb88b`). The real Production `main` (`origin/main` = `1beff10`) contains all of them. Only the 9 TEC migrations are new.
 - **Production history unread:** I tried to read Production's applied history (read-only), but the session's permission policy blocked it. Production drift therefore must be checked by the owner (release step 2).
 
 ## 2. Session revocation security review (`tec_action_session_revoke_sessions_server` + `tec-enforcement-admin`)
@@ -278,3 +278,32 @@ Correctly formatted requests (allowed origin, correct method and body) were sent
 - Revoked access tokens remain valid for PostgREST and Realtime until they expire; combine revocation with suspension.
 - Production revocation is disabled.
 - Store purchases, gifts and iMap encounter rewards were not settled live on TEST.
+
+## Release candidate (TEC only)
+- **Branch:** `release/tec-citizen-management`. It is cut from the latest Production `main` (`origin/main` = `1beff10`) plus the 10 TEC commits, cherry-picked cleanly. Its tree is identical to the verified checkpoint `9dba2c3`. It has not been pushed or merged.
+- **Diff vs `main`:** 49 files, all Citizen Management, Security Intelligence, enforcement and approvals, or Moderator App integration:
+  - `admin/tec-citizen-management.js`, plus TEC sections of `app.js` and `scipt.css` (workstation entry, delegate visibility, lazy loader)
+  - `_shared/enforcement.ts`, and a suspension guard in 11 Edge Functions plus `web-push`
+  - `tec-enforcement-admin`, which is inert in Production
+  - migrations `20261203000022`–`30`
+  - preflight support for lazy-loaded admin modules
+  - TEC tests and docs
+  - no gameplay, balance, XP or asset code
+- **Non-TEC dependencies:** TEC migrations reference objects created by 9 non-TEC migrations. **All 9 are already on Production `main`.** None is added by this release.
+  - `20261130000047` (walk), `…0051` (encounters), `…0053` (MoneyTree integration)
+  - `20261201000001` (reward ledger), `20261201000017` (stock exchange)
+  - `20261202000005` (catalog), `20261202000050` (presence)
+  - `20261203000016` (bulk adjustments), `20261203000020` (social gifts)
+  - Also required: `20261203000010` (`imap_realtime_can_receive_city`, replaced by 00025).
+  - **Whether these are applied to the Production database must be confirmed** by `supabase migration list --linked` when Production access is restored.
+- **Verification on the release candidate:**
+  - full suite 539/539
+  - Edge Functions all bundle
+  - Pages build passes (680 files; workstation included; no TEST references)
+  - production preflight passes
+- **Deployment gate (not started):**
+  1. restore authorized Production CLI access
+  2. verify Production migration history
+  3. create and validate a fresh backup
+  4. follow release procedure steps 3–10 above
+- **Kept disabled:** scheduled scanning and Production session revocation.
