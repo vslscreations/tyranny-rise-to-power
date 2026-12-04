@@ -174,7 +174,7 @@
         <td>${esc(f.evidence_quality.replaceAll('_',' '))}</td><td>${esc(date(f.detected_at))}</td><td>${esc(f.status.replaceAll('_',' '))}</td></tr>`).join('');
       const history=(s.scanHistory||[]).slice(0,5).map(x=>`<tr><td>${esc(date(x.started_at))}</td><td>${esc(x.scan_mode)}${x.subject_citizen_id?` · ${esc(x.subject_citizen_id)}`:''}</td><td>${esc(x.status)}</td><td>${esc(x.scanned_citizens)}</td><td>${esc(x.flags_created)}</td></tr>`).join('');
       const f=s.filters;
-      frame(`<div class="tec-security-title"><div><span class="tec-eyebrow">DETERMINISTIC RULE REVIEW</span><h3>Security Intelligence</h3><p>Investigative signals only. Findings do not change balances or account access.</p></div><div class="tec-security-actions"><button type="button" class="tec-button primary" data-action="run-security-scan" ${state.loading?'disabled':''}>${state.loading?'Scanning…':'Run incremental scan'}</button><button type="button" class="tec-button quiet" data-action="show-security-cases">Investigations</button><button type="button" class="tec-button quiet" data-action="show-action-approvals">${s.actorKind==='owner'?'Approvals':'My proposals'}</button></div></div>
+      frame(`<div class="tec-security-title"><div><span class="tec-eyebrow">DETERMINISTIC RULE REVIEW</span><h3>Security Intelligence</h3><p>Investigative signals only. Findings do not change balances or account access.</p></div><div class="tec-security-actions"><button type="button" class="tec-button primary" data-action="run-security-scan" ${state.loading?'disabled':''}>${state.loading?'Scanning…':(f.citizen?'Scan this citizen':'Run next nationwide batch')}</button><button type="button" class="tec-button quiet" data-action="show-security-cases">Investigations</button><button type="button" class="tec-button quiet" data-action="show-action-approvals">${s.actorKind==='owner'?'Approvals':'My proposals'}</button></div></div>
         ${s.lastScanMessage?`<div class="tec-notice">${esc(s.lastScanMessage)}</div>`:''}
         <div class="tec-card-grid"><article class="tec-card"><span>Open signals</span><strong>${esc(counts.open??'—')}</strong></article><article class="tec-card"><span>Critical</span><strong class="tec-security-critical">${esc(counts.critical??0)}</strong></article><article class="tec-card"><span>Awaiting owner review</span><strong>${esc(counts.awaiting_owner_review??0)}</strong></article><article class="tec-card"><span>Resolved</span><strong>${esc(counts.resolved??0)}</strong></article></div>
         <div class="tec-alert info">${last?`Last completed scan: ${esc(date(last.finished_at))} · ${esc(last.scanned_citizens)} citizens · ${esc(last.flags_created)} new flags`:'No completed scan yet.'} Incremental scans are bounded to 500 citizens per request; scheduling is opt-in and not enabled by this migration.</div>
@@ -366,8 +366,9 @@
     }
     async function runSecurityScan() {
       state.loading=true;state.error='';render();const token=++activeRequest;
-      try { const result=await call(RPC.securityScan,{p_citizen:null,p_limit:250});if(token!==activeRequest)return;
-        state.security.lastScanMessage=result.status==='completed'?`Scan ${result.scan_id}: ${result.scanned_citizens} citizens checked; ${result.flags_created} new flags.`:
+      const requestedCitizen=String(state.security.filters.citizen||'').trim()||null;
+      try { const result=await call(RPC.securityScan,{p_citizen:requestedCitizen,p_limit:requestedCitizen?1:250});if(token!==activeRequest)return;
+        state.security.lastScanMessage=result.status==='completed'?(requestedCitizen?`Citizen scan ${result.scan_id}: ${result.scanned_citizens} citizen checked; ${result.flags_created} new flags.`:`Nationwide scan batch ${result.scan_id}: ${result.scanned_citizens} citizens checked; ${result.flags_created} new flags.`):
           result.status==='skipped_concurrent'?'Another scan is running; this request was safely skipped.':`Scan did not complete: ${result.error||result.status}.`;
         state.security.view='dashboard';await loadSecurityDashboard();
       } catch(error){if(token===activeRequest){state.error=error?.message||'Unable to start the security scan.';state.loading=false;render();}}
@@ -554,7 +555,20 @@
     rootNode.addEventListener('keydown',(event)=>{if(event.key==='Enter'&&event.target.dataset.field==='directory-query'){event.preventDefault();rootNode.querySelector('[data-action="search-directory"]')?.click();}});
     if(options.initialRoute==='approvals') void loadActionProposals('all');
     else if(options.initialRoute==='security') void loadSecurityDashboard(); else void loadDirectory();
-    return { state, refresh: loadDirectory, openCitizen: loadProfile, destroy(){rootNode.replaceChildren();} };
+    async function refresh() {
+      if (state.route === 'security') {
+        const s=state.security;
+        if (s.view==='approvals') return loadActionProposals(s.proposalStatus);
+        if (s.view==='proposal'&&s.proposal) return loadActionProposal(s.proposal.proposal_id);
+        if (s.view==='cases') return loadSecurityCases();
+        if (s.view==='case'&&s.caseDetail) return loadSecurityCase(s.caseDetail.case_id);
+        if (s.view==='flag'&&s.flag) return loadSecurityFlag(s.flag.flag_id);
+        return loadSecurityDashboard();
+      }
+      if (state.profile) return loadProfile(state.profile.citizen_id);
+      return loadDirectory();
+    }
+    return { state, refresh, openCitizen: loadProfile, destroy(){rootNode.replaceChildren();} };
   }
 
   const exported={ RPC, PAGE_SIZE, escapeHtml:esc, formatMoney:money, formatDate:date, transactionLabel, activityLabel, mount };

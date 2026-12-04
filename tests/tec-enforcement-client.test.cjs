@@ -20,7 +20,7 @@ test('security delegates reach only the proposal queue; database and TEST Auth A
   const app = source('app.js');
   const sql = source('supabase/migrations/20261203000025_tec_enforcement_approvals.sql');
   const admin = source('supabase/functions/tec-enforcement-admin/index.ts');
-  assert.match(app, /initialRoute: ownerAllowed \? 'security' : 'approvals'/);
+  assert.match(app, /initialRoute: ownerAllowed \|\| moderatorAppState\.securityCapabilities\?\.scopes\?\.read_flags \? 'security' : 'approvals'/);
   assert.match(sql, /kind='owner' OR p\.proposed_by=auth\.uid\(\)/);
   assert.match(sql, /owner_id:=public\.tec_authorized_owner\(\)/);
   assert.match(sql, /approval_snapshot IS DISTINCT FROM public\.tec_action_snapshot/);

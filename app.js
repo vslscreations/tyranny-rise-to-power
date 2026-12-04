@@ -519,6 +519,9 @@ let lockVisible = true;
 
 const moderatorAppState = {
   visible: false,
+  securityCapabilities: null,
+  canOpenWorkstation: false,
+  securityOnly: false,
   queue: [],
   loading: false,
   error: null,
@@ -923,6 +926,22 @@ function getAvatarBackgroundCss(value) {
 
 function versionAssetUrl(value) {
   return typeof window.TyrannyVersionedAssetUrl === 'function' ? window.TyrannyVersionedAssetUrl(value) : value;
+}
+
+let tecWorkstationScriptPromise = null;
+function loadTecCitizenWorkstationScript() {
+  if (window.TyrannyTecCitizenManagement) return Promise.resolve(window.TyrannyTecCitizenManagement);
+  if (tecWorkstationScriptPromise) return tecWorkstationScriptPromise;
+  tecWorkstationScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = versionAssetUrl('./admin/tec-citizen-management.js');
+    script.onload = () => window.TyrannyTecCitizenManagement
+      ? resolve(window.TyrannyTecCitizenManagement)
+      : reject(new Error('Citizen Management workstation did not initialize.'));
+    script.onerror = () => reject(new Error('Citizen Management workstation could not be loaded.'));
+    document.head.appendChild(script);
+  }).catch((error) => { tecWorkstationScriptPromise = null; throw error; });
+  return tecWorkstationScriptPromise;
 }
 
 function getAvatarStyle(avatarUrl, backgroundKey) {
@@ -5281,6 +5300,9 @@ async function refreshModeratorAppVisibility() {
   const localDevOverride = isModeratorDevOverrideEnabled();
 
   if (!supabase || !session?.user) {
+    moderatorAppState.securityCapabilities = null;
+    moderatorAppState.canOpenWorkstation = false;
+    moderatorAppState.securityOnly = false;
     if (localDevOverride || window.location.protocol === 'file:') {
       moderatorAppState.visible = true;
       renderAppGrid();
@@ -5300,13 +5322,26 @@ async function refreshModeratorAppVisibility() {
     ]);
     if (epoch !== authBootstrapEpoch) return false;
 
-    const canAccessQueue = localDevOverride || accessResults.some((result) =>
-      result.status === 'fulfilled' && !result.value?.error && result.value?.data === true);
+    const canAccessApp = localDevOverride || accessResults[0]?.status === 'fulfilled' && !accessResults[0].value?.error && accessResults[0].value?.data === true;
+    const isOwner = accessResults[1]?.status === 'fulfilled' && !accessResults[1].value?.error && accessResults[1].value?.data === true;
+    let capabilities = null;
+    if (canAccessApp && !localDevOverride && !isOwner) {
+      const result = await supabase.rpc('tec_security_self_capabilities');
+      if (!result?.error && result?.data?.allowed === true) capabilities = result.data;
+    }
+    moderatorAppState.securityCapabilities = capabilities;
+    moderatorAppState.canOpenWorkstation = isOwner || localDevOverride || capabilities?.allowed === true;
+    moderatorAppState.securityOnly = Boolean(capabilities?.allowed && !capabilities?.is_owner && !capabilities?.is_moderator);
+    const canAccessQueue = canAccessApp || isOwner || capabilities?.allowed === true;
     moderatorAppState.visible = canAccessQueue;
+    if (moderatorAppState.securityOnly) moderatorAppState.currentSubpage = 'workstation';
     renderAppGrid();
     return canAccessQueue;
   } catch (error) {
     console.warn('Moderator app visibility check failed:', error);
+    moderatorAppState.securityCapabilities = null;
+    moderatorAppState.canOpenWorkstation = false;
+    moderatorAppState.securityOnly = false;
     moderatorAppState.visible = localDevOverride || window.location.protocol === 'file:';
     renderAppGrid();
     return moderatorAppState.visible;
@@ -10112,6 +10147,16 @@ function renderAppContent(appId, mode = 'normal') {
   }
 
   if (appId === 'moderator') {
+    const moderatorToolsNav = moderatorAppState.securityOnly
+      ? '<button type="button" class="secondary-button moderator-subpage-button active" data-action="moderator-subpage" data-subpage="workstation" aria-pressed="true"><span aria-hidden="true">⌕</span> Citizen Management</button>'
+      : `<button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="activity" aria-pressed="false"><span aria-hidden="true">◷</span> Activity Center</button>
+          <button type="button" class="secondary-button moderator-subpage-button active" data-action="moderator-subpage" data-subpage="queue" aria-pressed="true"><span aria-hidden="true">▤</span> Submission review</button>
+          <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="citizens" aria-pressed="false"><span aria-hidden="true">♙</span> Citizen management</button>
+          ${moderatorAppState.canOpenWorkstation ? '<button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="workstation" aria-pressed="false"><span aria-hidden="true">⌕</span> Citizen Management workstation</button>' : ''}
+          <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="owner" aria-pressed="false"><span aria-hidden="true">◈</span> Balance adjustments</button>
+          <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="polls" aria-pressed="false"><span aria-hidden="true">▥</span> Civic polls</button>
+          <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="newsroom" aria-pressed="false"><span aria-hidden="true">▣</span> News publishing</button>
+          <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="announcements" aria-pressed="false"><span aria-hidden="true">✉</span> Mass notifications</button>`;
     body.innerHTML = `
       <div class="moneytree-dashboard moderator-workspace">
         <header class="moderator-header">
@@ -10119,14 +10164,7 @@ function renderAppContent(appId, mode = 'normal') {
           <div><span>TYRANNY ADMINISTRATION</span><h2>Moderator workspace</h2><p>Manage submissions and community operations.</p></div>
         </header>
         <nav class="moderator-subpage-nav" aria-label="Moderator tools">
-          <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="activity" aria-pressed="false"><span aria-hidden="true">◷</span> Activity Center</button>
-          <button type="button" class="secondary-button moderator-subpage-button active" data-action="moderator-subpage" data-subpage="queue" aria-pressed="true"><span aria-hidden="true">▤</span> Submission review</button>
-          <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="citizens" aria-pressed="false"><span aria-hidden="true">♙</span> Citizen management</button>
-          <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="workstation" aria-pressed="false"><span aria-hidden="true">⌕</span> Investigation workstation</button>
-          <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="owner" aria-pressed="false"><span aria-hidden="true">◈</span> Balance adjustments</button>
-          <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="polls" aria-pressed="false"><span aria-hidden="true">▥</span> Civic polls</button>
-          <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="newsroom" aria-pressed="false"><span aria-hidden="true">▣</span> News publishing</button>
-          <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="announcements" aria-pressed="false"><span aria-hidden="true">✉</span> Mass notifications</button>
+          ${moderatorToolsNav}
         </nav>
 
         <div class="moneytree-panel moderator-subpage-panel" data-moderator-subpage="activity"><div id="moderatorActivityCenter"></div></div>
@@ -11806,17 +11844,22 @@ function renderAppContent(appId, mode = 'normal') {
             }
             if (nextSubpage === 'citizens' && moderatorAppState.ownerAccess) void loadCitizenDirectory();
             if (nextSubpage === 'workstation') {
+              if (!moderatorAppState.canOpenWorkstation) {
+                const workstationRoot = document.getElementById('tecWorkstationMount');
+                if (workstationRoot) workstationRoot.textContent = 'Authorized owner or security delegation required.';
+                return;
+              }
               const workstationRoot = document.getElementById('tecWorkstationMount');
-              const ownerAllowed = moderatorAppState.ownerAccess || await loadOwnerAccessForApp();
-              if (!tecCitizenWorkstation && window.TyrannyTecCitizenManagement && workstationRoot) {
-                tecCitizenWorkstation = window.TyrannyTecCitizenManagement.mount(workstationRoot, {
+              const ownerAllowed = moderatorAppState.ownerAccess || moderatorAppState.securityCapabilities?.is_owner || await loadOwnerAccessForApp();
+              try {
+                const module = await loadTecCitizenWorkstationScript();
+                if (!tecCitizenWorkstation && module && workstationRoot) tecCitizenWorkstation = module.mount(workstationRoot, {
                   rpc: (name, args) => getAuthClient().rpc(name, args),
                   invoke: (name, body) => getAuthClient().functions.invoke(name, { body }),
-                  initialRoute: ownerAllowed ? 'security' : 'approvals',
+                  initialRoute: ownerAllowed || moderatorAppState.securityCapabilities?.scopes?.read_flags ? 'security' : 'approvals',
                 });
-              } else {
-                void tecCitizenWorkstation?.refresh();
-              }
+                else void tecCitizenWorkstation?.refresh();
+              } catch (error) { if (workstationRoot) workstationRoot.textContent = error.message || 'Unable to open Citizen Management.'; }
             }
           }
           return;
@@ -12278,11 +12321,12 @@ function renderAppContent(appId, mode = 'normal') {
         }
     };
     body.addEventListener('click', body.moderatorActionHandler);
+    if (moderatorAppState.securityOnly) body.querySelector('[data-subpage="workstation"]')?.click();
 
     syncModeratorSubpageVisibility();
     renderAnnouncementPanel();
     if (moderatorAppState.currentSubpage === 'activity') window.TyrannyActivityCenter?.mount(document.getElementById('moderatorActivityCenter'));
-    else { window.TyrannyActivityCenter?.deactivate(); loadModeratorQueueForApp(); refreshOwnerPanel(); }
+    else { window.TyrannyActivityCenter?.deactivate(); if (!moderatorAppState.securityOnly) { loadModeratorQueueForApp(); refreshOwnerPanel(); } }
     return;
   }
 
@@ -13568,6 +13612,9 @@ function initializeAuthUi() {
         // Remove cached account views before another citizen can sign in.
         document.querySelectorAll('.app-window').forEach(node => node.remove());
         moderatorAppState.visible = false;
+        moderatorAppState.securityCapabilities = null;
+        moderatorAppState.canOpenWorkstation = false;
+        moderatorAppState.securityOnly = false;
         renderAppGrid();
         autoIMapOpenedFor = null;
         void window.TyrannyPush?.stop();

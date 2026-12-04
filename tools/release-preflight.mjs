@@ -169,10 +169,14 @@ export async function preflight({ dir = '.pages-build', env = 'production', log 
   // 5. Administrative modules: if index.html loads admin code it must be present; the modules must
   //    not contain data, only RPC calls (server authorization is checked elsewhere).
   const html = texts['index.html'] || '';
+  const appJs = texts['app.js'] || '';
   const adminRefs = [...html.matchAll(/src=["']\.\/(admin\/[^"']+)["']/g)].map((m) => m[1].split(/[?#]/)[0]);
   for (const a of adminRefs) if (!names.has(a)) err(`index.html loads ${a}, which is missing`);
   for (const f of files.filter((x) => x.rel.startsWith('admin/') && x.rel.endsWith('.js'))) {
-    if (!adminRefs.includes(f.rel)) warn(`${f.rel}: administrative module not loaded by index.html`);
+    const escaped = f.rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const lazyLoaded = /createElement\(\s*['"]script['"]\s*\)/.test(appJs)
+      && new RegExp(`versionAssetUrl\\(\\s*['"]\\.\\/${escaped}['"]\\s*\\)`).test(appJs);
+    if (!adminRefs.includes(f.rel) && !lazyLoaded) warn(`${f.rel}: administrative module not loaded by index.html or app.js lazy loader`);
     if (/\b(INSERT|UPDATE|DELETE)\s+(INTO|FROM)?\s*public\./i.test(texts[f.rel])) err(`${f.rel}: contains SQL; admin modules must only call RPCs`);
   }
   if (adminRefs.length) info.push(`Administrative modules included: ${adminRefs.join(', ')}`);

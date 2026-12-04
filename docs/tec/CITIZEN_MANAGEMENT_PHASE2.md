@@ -22,6 +22,14 @@ All contracts are server-side `SECURITY DEFINER` functions with a separate owner
 
 The UI calls these contracts through an injected `rpc(name, args)` adapter. Future employee capabilities should be a separately authorized adapter with explicit delegated permissions; current owner access is not inferred from a president, moderator, or other in-game role.
 
+## Moderator App integration
+
+The existing Moderator App now exposes **Citizen Management workstation** to the registered owner and callers with an active security delegation that includes `read_flags` or `submit_actions`. Ordinary MoneyTree moderators retain their existing moderation tools and do not receive the workstation entry. The security-delegate route hides unrelated moderator controls. Every Citizen Management data and action request remains independently scope-checked by its server contract; a navigation capability is not data authorization.
+
+The workstation client is lazy-loaded only after the authorized user opens it. Owner profile administration history now includes Phase 4 enforcement audit records through the existing `tec_administrative_history` contract. Security scanning supports an individual citizen ID or the next bounded nationwide batch; nationwide completion requires repeated owner-initiated batches.
+
+The integration migration is `20261203000029_tec_moderator_app_citizen_management.sql`. It is a new forward migration and has only been applied in isolated local test fixtures. TEST migration history could not be checked because TEST access was unavailable; verify its version is unapplied before applying it to TEST. Do not rename or alter any migration shown as already applied by the target database.
+
 ## Financial coverage and limitations
 
 The financial ledger has a verified opening snapshot at the Phase 1 cutover and records post-cutover wallet changes. Reconciliation shows the opening balance only when a verified snapshot exists; activity before the coverage start is not presented as complete history. Existing source receipts are attributed where reliable. The workstation separates casino wager, payout, and net result, and reports stock sale proceeds without claiming realized profit because available sale records do not establish reliable cost basis. Store refunds and authentication/device telemetry are outside scope. Related transfers currently cover iMap gifts; repository source review found no other citizen-to-citizen cash transfer pathway.

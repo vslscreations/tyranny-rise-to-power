@@ -39,7 +39,8 @@ for (const [label, moderator, owner, expected] of [
     const { context, calls } = fixture({ can_access_moderator_app: { data: moderator }, is_owner_for_authenticated_user: { data: owner } });
     assert.equal(await context.refreshModeratorAppVisibility(), expected);
     assert.equal(context.moderatorAppState.visible, expected);
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, label === 'moderator' ? 3 : 2);
+    if (label === 'moderator') assert.equal(context.moderatorAppState.canOpenWorkstation, false);
     assert(!calls.includes('get-moneytree-moderation-queue'));
   });
 }
@@ -47,6 +48,15 @@ for (const [label, moderator, owner, expected] of [
 test('an owner lookup failure does not hide a confirmed moderator', async () => {
   const { context } = fixture({ can_access_moderator_app: { data: true }, is_owner_for_authenticated_user: new Error('offline') });
   assert.equal(await context.refreshModeratorAppVisibility(), true);
+});
+
+test('an explicitly scoped security delegate receives only Citizen Management access', async () => {
+  const { context } = fixture({ can_access_moderator_app: { data: true }, is_owner_for_authenticated_user: { data: false },
+    tec_security_self_capabilities: { data: { allowed: true, is_owner: false, is_moderator: false, scopes: { read_flags: true } } } });
+  assert.equal(await context.refreshModeratorAppVisibility(), true);
+  assert.equal(context.moderatorAppState.canOpenWorkstation, true);
+  assert.equal(context.moderatorAppState.securityOnly, true);
+  assert.equal(context.moderatorAppState.currentSubpage, 'workstation');
 });
 
 test('an errored access response cannot grant visibility', async () => {

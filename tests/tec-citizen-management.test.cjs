@@ -11,6 +11,7 @@ const enforcementMigration = fs.readFileSync(path.join(__dirname, '../supabase/m
 const enforcementPrivacyMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000026_tec_enforcement_private_realtime_status.sql'), 'utf8');
 const sessionReceiptMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000027_tec_test_session_revoke_server_receipt.sql'), 'utf8');
 const financialSerializationMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000028_tec_financial_restriction_serialization.sql'), 'utf8');
+const moderatorIntegrationMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000029_tec_moderator_app_citizen_management.sql'), 'utf8');
 const OWNER='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', OWNER_AUTH='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const A='00000000-0000-4000-8000-000000000001', B='00000000-0000-4000-8000-000000000002';
 const UA='cccccccc-cccc-4ccc-8ccc-000000000001';
@@ -34,6 +35,7 @@ async function fixture(t, count = 2) {
     CREATE TABLE citizens(id uuid primary key,auth_user_id uuid,public_name text,registration_date timestamptz default now());
     CREATE TABLE citizen_private(citizen_id uuid primary key,balance numeric(12,2) not null,profession text default 'Worker',social_class text default 'Middle',education text default 'No Diploma',account_status text default 'active');
     CREATE TABLE moneytree_owners(citizen_id uuid primary key);
+    CREATE TABLE moneytree_moderators(citizen_id uuid primary key);
     CREATE TABLE owner_balance_adjustments(id uuid primary key default gen_random_uuid(),owner_citizen_id uuid,target_citizen_id uuid,amount numeric(12,2),reason text,idempotency_key text,balance_before numeric(12,2),balance_after numeric(12,2),created_at timestamptz default now());
     CREATE TABLE world_activity(id bigint generated always as identity primary key,occurred_at timestamptz default now(),category text,action text,actor_id uuid,actor_name text,subject_id uuid,subject_name text,entity_type text,entity_id text,summary text,details jsonb default '{}');
     CREATE TABLE citizen_xp(citizen_id uuid primary key,total_xp bigint);
@@ -86,6 +88,7 @@ async function fixture(t, count = 2) {
   await db.exec(enforcementPrivacyMigration);
   await db.exec(sessionReceiptMigration);
   await db.exec(financialSerializationMigration);
+  await db.exec(moderatorIntegrationMigration);
   await db.exec(`SET request.jwt.claim.sub='${OWNER_AUTH}'`);
   return db;
 }
@@ -117,6 +120,31 @@ test('cutover preserves wallets and reconciles every captured balance change', a
   await db.exec('ALTER TABLE citizen_private ENABLE TRIGGER tec_capture_wallet_changes');
   const mismatch=(await db.query('SELECT tec_reconcile_balance($1) result',[A])).rows[0].result;
   assert.equal(mismatch.reconciled,false); assert.equal(mismatch.discrepancy,7);
+});
+
+test('Moderator App integration grants only explicit security navigation and keeps owner audit history complete', async t=>{
+  const db=await fixture(t);
+  const delegateAuth='cccccccc-cccc-4ccc-8ccc-000000000001';
+  await db.query(`INSERT INTO tec_security_delegations(auth_user_id,scopes,granted_by,grant_reason)
+    VALUES ($1,ARRAY['read_flags']::text[],$2,'authorized investigation access')`,[delegateAuth,OWNER_AUTH]);
+  await db.exec(`SET request.jwt.claim.sub='${delegateAuth}'`);
+  const delegate=(await db.query('SELECT tec_security_self_capabilities() capabilities')).rows[0].capabilities;
+  assert.equal(delegate.allowed,true); assert.equal(delegate.is_owner,false); assert.equal(delegate.scopes.read_flags,true);
+  assert.equal((await db.query('SELECT can_access_moderator_app() allowed')).rows[0].allowed,true);
+
+  const citizenAuth='cccccccc-cccc-4ccc-8ccc-000000000002';
+  await db.query('INSERT INTO moneytree_moderators(citizen_id) VALUES ($1)',[B]);
+  await db.exec(`SET request.jwt.claim.sub='${citizenAuth}'`);
+  const citizen=(await db.query('SELECT tec_security_self_capabilities() capabilities')).rows[0].capabilities;
+  assert.equal(citizen.allowed,false); assert.equal(citizen.is_moderator,true);
+  assert.equal((await db.query('SELECT can_access_moderator_app() allowed')).rows[0].allowed,true,'existing moderation access remains intact');
+  await assert.rejects(db.query('SELECT tec_administrative_history($1)',[A]),/owner/i);
+
+  await db.exec(`SET request.jwt.claim.sub='${OWNER_AUTH}'`);
+  await db.query(`INSERT INTO tec_enforcement_audit(actor_auth_user_id,actor_kind,operation,subject_citizen_id,reason,previous_state,resulting_state)
+    VALUES ($1,'owner','warning_issued',$2,'documented warning','{}','{"warning":"active"}')`,[OWNER_AUTH,A]);
+  const history=(await db.query('SELECT tec_administrative_history($1) result',[A])).rows[0].result;
+  assert.ok(history.items.some(item=>item.type==='enforcement:warning_issued'));
 });
 
 test('post-cutover starting balances are opening snapshots, not fictional income', async t=>{

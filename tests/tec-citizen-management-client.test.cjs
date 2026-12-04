@@ -37,6 +37,20 @@ test('workstation view contracts never request private messages or device/authen
   assert.match(sql, /REVOKE ALL ON FUNCTION public\.tec_directory_list[\s\S]+FROM PUBLIC,anon,service_role/);
 });
 
+test('Moderator App loads Citizen Management only after authorized navigation and supports targeted scan refresh', () => {
+  const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+  const app=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
+  const client=fs.readFileSync(path.join(__dirname,'../admin/tec-citizen-management.js'),'utf8');
+  assert.doesNotMatch(html,/admin\/tec-citizen-management\.js/);
+  assert.match(app,/function loadTecCitizenWorkstationScript\(\)/);
+  assert.match(app,/if \(!moderatorAppState\.canOpenWorkstation\)/);
+  assert.match(app,/Citizen Management workstation/);
+  assert.match(app,/tec_security_self_capabilities/);
+  assert.match(client,/p_citizen:requestedCitizen,p_limit:requestedCitizen\?1:250/);
+  assert.match(client,/Scan this citizen/);
+  assert.match(client,/async function refresh\(\)/);
+});
+
 test('Security Intelligence rules keep scans opt-in and expose only bounded evidence contracts', () => {
   const sql=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261203000024_tec_security_intelligence.sql'),'utf8');
   assert.match(sql,/CREATE TABLE public\.tec_security_flags/);

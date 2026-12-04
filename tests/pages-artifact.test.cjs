@@ -160,6 +160,11 @@ test('admin modules are included and wired, carry no backend data; preflight sta
   fs.mkdirSync(path.join(d2, 'admin'), { recursive: true }); fs.writeFileSync(path.join(d2, 'admin/imap-admin.js'), '// x');
   const q2 = quiet(); await build.buildArtifact({ root: d2, out: '.pages-build', log: q2.log });
   assert.ok(q2.lines.some((l) => /WARN .*not loaded by index.html/.test(l)));
+  const { dir: d3, put } = fixture({ adminScripts: false });
+  put('admin/tec-citizen-management.js', '// lazy module');
+  fs.writeFileSync(path.join(d3, 'app.js'), "const s=document.createElement('script'); s.src=versionAssetUrl('./admin/tec-citizen-management.js');");
+  const q3 = quiet(); await build.buildArtifact({ root: d3, out: '.pages-build', log: q3.log });
+  assert.ok(!q3.lines.some((l) => /tec-citizen-management\.js: administrative module not loaded/.test(l)), 'explicit app-level lazy loaders are recognized');
 });
 
 test('repository files: workflow is least-privilege and main-only; Pages docs state the public-repo limitation', () => {
