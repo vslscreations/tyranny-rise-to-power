@@ -8,6 +8,9 @@ const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/2
 const workstationMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000023_tec_citizen_management_workstation.sql'), 'utf8');
 const securityMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000024_tec_security_intelligence.sql'), 'utf8');
 const enforcementMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000025_tec_enforcement_approvals.sql'), 'utf8');
+const enforcementPrivacyMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000026_tec_enforcement_private_realtime_status.sql'), 'utf8');
+const sessionReceiptMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000027_tec_test_session_revoke_server_receipt.sql'), 'utf8');
+const financialSerializationMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000028_tec_financial_restriction_serialization.sql'), 'utf8');
 const OWNER='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', OWNER_AUTH='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const A='00000000-0000-4000-8000-000000000001', B='00000000-0000-4000-8000-000000000002';
 const UA='cccccccc-cccc-4ccc-8ccc-000000000001';
@@ -16,6 +19,7 @@ async function fixture(t, count = 2) {
   const db=await PGlite.create(); t.after(()=>db.close());
   await db.exec(`CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role; CREATE ROLE authenticator;
     CREATE SCHEMA auth; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.role',true),'') $$;
     CREATE SCHEMA realtime; CREATE TABLE realtime.messages(extension text,topic text);
     CREATE FUNCTION realtime.topic() RETURNS text LANGUAGE sql STABLE AS $$ SELECT current_setting('realtime.topic',true) $$;
     CREATE FUNCTION realtime.send(jsonb,text,text,boolean) RETURNS void LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$;
@@ -79,6 +83,9 @@ async function fixture(t, count = 2) {
   await db.exec(workstationMigration);
   await db.exec(securityMigration);
   await db.exec(enforcementMigration);
+  await db.exec(enforcementPrivacyMigration);
+  await db.exec(sessionReceiptMigration);
+  await db.exec(financialSerializationMigration);
   await db.exec(`SET request.jwt.claim.sub='${OWNER_AUTH}'`);
   return db;
 }
@@ -198,6 +205,12 @@ test('owner-only search, summaries, access audit, pagination, and 1,000 syntheti
   assert.equal((await db.query('SELECT (tec_reconcile_balance($1)->>\'reconciled\')::boolean value',[A])).rows[0].value,true);
   t.diagnostic(`1,000 synthetic wallet writes and change captures: ${elapsed} ms in PGlite`);
   assert.equal((await db.query('SELECT count(*)::int n FROM citizen_private')).rows[0].n,1001);
+  const financeStarted=performance.now();
+  const financial=(await db.query('SELECT tec_financial_breakdown($1) result',[A])).rows[0].result;
+  const financialPage=(await db.query("SELECT tec_financial_transaction_search($1,'','all',NULL,NULL,100,0) result",[A])).rows[0].result;
+  const financeMs=Math.round(performance.now()-financeStarted);
+  assert.equal(Number(financial.net),1); assert.equal(financialPage.items.length,2);
+  t.diagnostic(`1,000-citizen financial breakdown and transaction page: ${financeMs} ms in PGlite`);
   const directoryStarted=performance.now();
   const directory=(await db.query("SELECT tec_directory_list('Synthetic Citizen','balance','desc',NULL,'reconciled',100,0) result")).rows[0].result;
   const directoryMs=Math.round(performance.now()-directoryStarted);
@@ -341,6 +354,12 @@ test('approved enforcement proposals are version-bound, owner-only, auditable, a
   assert.equal((await db.query('SELECT account_status FROM citizen_private WHERE citizen_id=$1',[A])).rows[0].account_status,'suspended');
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[UA]);
   await assert.rejects(db.query('SELECT tec_enforcement_assert_active()'),/Account access is suspended/i);
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",["cccccccc-cccc-4ccc-8ccc-000000000002"]);
+  assert.equal((await db.query('SELECT tec_enforcement_is_suspended($1) suspended',[UA])).rows[0].suspended,false,
+    'an active citizen cannot probe another citizen suspension state');
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[UA]);
+  assert.equal((await db.query('SELECT tec_enforcement_is_suspended($1) suspended',[UA])).rows[0].suspended,true,
+    'Realtime authorization can still inspect the caller account status');
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[OWNER_AUTH]);
   await db.query("UPDATE tec_enforcement_state SET suspended_until=clock_timestamp()-interval '1 second' WHERE citizen_id=$1",[A]);
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[UA]);
@@ -352,14 +371,21 @@ test('approved enforcement proposals are version-bound, owner-only, auditable, a
   const sessions=await proposal('revoke_sessions',{},null,'Globally revokes refresh sessions; existing access tokens can persist until expiration.');
   await submit(sessions.proposal_id);
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[OWNER_AUTH]); await approve(sessions.proposal_id);
-  const start=(await db.query('SELECT tec_action_session_revoke_begin($1,1) result',[sessions.proposal_id])).rows[0].result;
+  await db.query('SET ROLE authenticated');
+  await assert.rejects(db.query('SELECT tec_action_session_revoke_begin($1,1) result',[sessions.proposal_id]),/permission denied/i,
+    'the owner browser role cannot forge a TEST Auth Admin receipt');
+  await db.query('RESET ROLE');
+  await db.query("SELECT set_config('request.jwt.claim.role','service_role',false)");
+  const start=(await db.query('SELECT tec_action_session_revoke_begin_server($1,1,$2) result',[sessions.proposal_id,OWNER_AUTH])).rows[0].result;
   assert.equal(start.status,'started'); assert.equal(start.auth_user_id,UA);
-  const finished=(await db.query('SELECT tec_action_session_revoke_finish($1,1,$2,true,$3::jsonb) result',[
-    sessions.proposal_id,start.attempt_id,JSON.stringify({status:'revoked',scope:'global_refresh_sessions'}),
+  const finished=(await db.query('SELECT tec_action_session_revoke_finish_server($1,1,$2,true,$3::jsonb,$4) result',[
+    sessions.proposal_id,start.attempt_id,JSON.stringify({status:'revoked',scope:'global_refresh_sessions'}),OWNER_AUTH,
   ])).rows[0].result;
   assert.equal(finished.status,'executed');
-  const sessionReplay=(await db.query('SELECT tec_action_session_revoke_begin($1,1) result',[sessions.proposal_id])).rows[0].result;
+  const sessionReplay=(await db.query('SELECT tec_action_session_revoke_begin_server($1,1,$2) result',[sessions.proposal_id,OWNER_AUTH])).rows[0].result;
   assert.equal(sessionReplay.replayed,true);
   assert.ok((await db.query('SELECT count(*)::int n FROM tec_enforcement_audit WHERE operation IN (\'action_executed\',\'sessions_revoked\')')).rows[0].n>=3);
   assert.match(enforcementMigration,/ALTER ROLE authenticator SET pgrst\.db_pre_request/);
+  assert.match(financialSerializationMigration,/FOR UPDATE/);
+  assert.match(sessionReceiptMigration,/GRANT EXECUTE ON FUNCTION public\.tec_action_session_revoke_begin_server[\s\S]+TO service_role/);
 });

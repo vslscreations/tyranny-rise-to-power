@@ -29,7 +29,7 @@
     if (!rootNode || !options || typeof options.rpc !== 'function') throw new TypeError('A mount point and RPC adapter are required.');
     const state = {
       route: 'directory', citizenId: null, profile: null, overviewAdmin: [], section: 'overview', error: '', notice: '', loading: false,
-      security: { view:'dashboard', filters:{citizen:'',severity:'',rule:'',status:'open',from:'',to:''}, dashboard:null, scanHistory:[], cases:[], casesTotal:0, casePage:0, flag:null, evidence:null, caseDetail:null, page:0, caseStatus:'all', actorKind:'owner', lastScanMessage:'', proposals:[], proposalsTotal:0, proposalStatus:'awaiting_approval', proposal:null, proposalSubject:null, proposalFlag:null, proposalInvestigation:null },
+      security: { view:'dashboard', filters:{citizen:'',severity:'',rule:'',status:'open',from:'',to:''}, dashboard:null, scanHistory:[], cases:[], casesTotal:0, casePage:0, flag:null, evidence:null, caseDetail:null, page:0, caseStatus:'all', actorKind:'owner', lastScanMessage:'', proposals:[], proposalsTotal:0, proposalStatus:'awaiting_approval', proposal:null, editingProposal:null, proposalSubject:null, proposalFlag:null, proposalInvestigation:null },
       directory: { query: '', sort: 'name', direction: 'asc', status: '', reconciliation: 'all', offset: 0, total: 0, items: [] },
       finances: { query: '', application: 'all', days: 30, offset: 0, total: 0, breakdown: null, rows: [], expanded: null, inspection: null },
       activity: { application: 'all', type: 'all', days: 30, offset: 0, total: 0, rows: [] },
@@ -239,31 +239,36 @@
       const executionControls=isOwner&&['approved','execution_failed'].includes(p.status)?`<div class="tec-panel"><div class="tec-panel-heading"><h4>${p.status==='execution_failed'?'Retry execution':'Execute approved action'}</h4></div><p><strong>Expected consequences:</strong> ${esc(p.expected_consequences)}</p><p>This executes the stored version ${esc(p.version)} for ${esc(p.public_name)}. No enforcement action runs before this owner step.</p><button class="tec-button primary" data-action="execute-action-proposal">${p.status==='execution_failed'?'Retry this action':'Execute approved action'}</button></div>`:'';
       const ownerCanSubmit=isOwner&&['draft','returned_for_revision'].includes(p.status);
       const delegateCanSubmit=!isOwner&&['draft','returned_for_revision'].includes(p.status);
+      const canRevise=(ownerCanSubmit||delegateCanSubmit);
       return `<div class="tec-security-title"><div><span class="tec-eyebrow">ACTION PROPOSAL · VERSION ${esc(p.version)}</span><h3>${esc(p.action_type.replaceAll('_',' '))}</h3><p class="tec-mono">${esc(p.proposal_id)}</p></div><span class="tec-pill">${esc(p.status.replaceAll('_',' '))}</span></div>
         <div class="tec-toolbar"><button class="tec-button quiet" data-action="show-action-approvals">← Approvals</button><button class="tec-button quiet" data-action="open-citizen" data-citizen="${esc(p.subject_citizen_id)}">Open citizen profile</button>${p.investigation_id?`<button class="tec-button quiet" data-action="open-proposal-investigation" data-case="${esc(p.investigation_id)}">Open investigation</button>`:''}</div>
         <div class="tec-two-column"><article class="tec-panel"><h4>Subject and action</h4><p><strong>${esc(p.public_name)}</strong> · ${esc(p.subject_citizen_id)}</p><p><strong>Action:</strong> ${esc(p.action_type.replaceAll('_',' '))}</p><p><strong>Parameters:</strong></p><pre>${esc(JSON.stringify(p.action_parameters,null,2))}</pre><p><strong>Proposed duration:</strong> ${p.proposed_duration_seconds?`${esc(p.proposed_duration_seconds)} seconds`:'Not applicable / indefinite as specified'}</p><p><strong>Proposal expires:</strong> ${esc(date(p.expires_at))}</p></article>
         <article class="tec-panel"><h4>Review rationale</h4><p><strong>Justification</strong></p><p>${esc(p.justification)}</p><p><strong>Expected consequences</strong></p><p>${esc(p.expected_consequences)}</p><p><strong>Proposed by</strong> ${esc(p.proposed_by)}</p></article></div>
         <div class="tec-panel"><h4>Supporting evidence references</h4><pre>${esc(JSON.stringify(p.evidence_refs||[],null,2))}</pre></div>
-        ${decisionControls}${executionControls}${ownerCanSubmit||delegateCanSubmit?`<div class="tec-panel"><p>Only an owner can approve or execute administrative actions.</p>${ownerCanSubmit||delegateCanSubmit?`<button class="tec-button primary" data-action="submit-action-proposal">Submit this proposal for owner review</button>`:''}</div>`:''}
+        ${decisionControls}${executionControls}${canRevise?`<div class="tec-panel"><p>Only an owner can approve or execute administrative actions.</p><button class="tec-button quiet" data-action="edit-action-proposal">Revise proposal</button><button class="tec-button primary" data-action="submit-action-proposal">Submit this proposal for owner review</button></div>`:''}
         ${p.decisions?.length?`<div class="tec-panel"><h4>Previous decisions</h4>${p.decisions.map(d=>`<article class="tec-admin-event"><time>${esc(date(d.decided_at))}</time><div><strong>${esc(d.decision.replaceAll('_',' '))} · proposal version ${esc(d.proposal_version)}</strong><p>${esc(d.reason)}</p></div></article>`).join('')}</div>`:''}
         ${p.executions?.length?`<div class="tec-panel"><h4>Execution attempts</h4>${p.executions.map(a=>`<article class="tec-admin-event"><time>${esc(date(a.started_at))}</time><div><strong>${esc(a.status.replaceAll('_',' '))}</strong><pre>${esc(JSON.stringify(a.outcome||{},null,2))}</pre></div></article>`).join('')}</div>`:''}`;
     }
 
     function securityProposalFormView() {
-      const s=state.security,subject=s.proposalSubject||s.flag?.citizen_id||state.profile?.citizen_id;
+      const s=state.security,editing=s.editingProposal,subject=s.proposalSubject||s.flag?.citizen_id||state.profile?.citizen_id;
       const flagRef=s.proposalFlag||s.flag?.flag_id;
-      return `<div class="tec-security-title"><div><span class="tec-eyebrow">SECURITY RECOMMENDATION</span><h3>Propose an administrative action</h3><p>Submitting creates a recommendation only. Enforcement requires a separate owner approval and execution.</p></div></div>
+      const params=editing?.action_parameters||{};
+      const expiryDate=editing?.expires_at?new Date(editing.expires_at):null;
+      const localDate=expiryDate?`${expiryDate.getFullYear()}-${String(expiryDate.getMonth()+1).padStart(2,'0')}-${String(expiryDate.getDate()).padStart(2,'0')}T${String(expiryDate.getHours()).padStart(2,'0')}:${String(expiryDate.getMinutes()).padStart(2,'0')}`:'';
+      const option=(value,label)=>`<option value="${value}" ${editing?.action_type===value?'selected':''}>${label}</option>`;
+      return `<div class="tec-security-title"><div><span class="tec-eyebrow">SECURITY RECOMMENDATION</span><h3>${editing?'Revise':'Propose'} an administrative action</h3><p>Submitting creates a recommendation only. Enforcement requires a separate owner approval and execution.</p></div></div>
         <div class="tec-toolbar"><button class="tec-button quiet" data-action="show-security-dashboard">← Security Intelligence</button>${flagRef?`<button class="tec-button quiet" data-action="open-security-flag" data-flag="${esc(flagRef)}">Return to security flag</button>`:''}</div>
         <div class="tec-panel"><p><strong>Subject citizen:</strong> ${esc(subject||'Unavailable')}</p><div class="tec-two-column">
-          <label><span>Proposed action</span><select data-field="proposal-action"><option value="official_warning">Official citizen warning</option><option value="financial_restriction">Temporary financial restriction</option><option value="account_suspension">Account suspension</option><option value="remove_financial_restriction">Remove financial restriction</option><option value="restore_account">Restore suspended account</option><option value="balance_adjustment">Balance correction using existing owner adjustment tool</option><option value="revoke_sessions">Revoke active refresh sessions</option></select></label>
-          <label><span>Suspension mode</span><select data-field="proposal-suspension-mode"><option value="temporary">Temporary</option><option value="indefinite">Indefinite</option></select></label>
-          <label><span>Duration in seconds (temporary actions)</span><input type="number" min="1" step="1" data-field="proposal-duration"></label>
-          <label><span>Balance correction amount, if selected</span><input type="number" step="0.01" data-field="proposal-amount"></label>
-          <label><span>Balance correction reason, if selected</span><input data-field="proposal-balance-reason"></label>
-          <label><span>Proposal expires on</span><input type="datetime-local" data-field="proposal-expires"></label>
-          <label class="tec-search"><span>Written justification</span><textarea data-field="proposal-justification" rows="4" placeholder="Explain the evidence and why this action is recommended"></textarea></label>
-          <label class="tec-search"><span>Expected consequences</span><textarea data-field="proposal-consequences" rows="4" placeholder="Describe exactly what the proposed action will change and what remains available"></textarea></label>
-        </div><button class="tec-button primary" data-action="create-and-submit-proposal">Submit recommendation for owner approval</button></div>`;
+          <label><span>Proposed action</span><select data-field="proposal-action">${option('official_warning','Official citizen warning')}${option('financial_restriction','Temporary financial restriction')}${option('account_suspension','Account suspension')}${option('remove_financial_restriction','Remove financial restriction')}${option('restore_account','Restore suspended account')}${option('balance_adjustment','Balance correction using existing owner adjustment tool')}${option('revoke_sessions','Revoke active refresh sessions')}</select></label>
+          <label><span>Suspension mode</span><select data-field="proposal-suspension-mode"><option value="temporary" ${params.mode==='temporary'?'selected':''}>Temporary</option><option value="indefinite" ${params.mode==='indefinite'?'selected':''}>Indefinite</option></select></label>
+          <label><span>Duration in seconds (temporary actions)</span><input type="number" min="1" step="1" data-field="proposal-duration" value="${esc(editing?.proposed_duration_seconds||'')}"></label>
+          <label><span>Balance correction amount, if selected</span><input type="number" step="0.01" data-field="proposal-amount" value="${esc(params.amount??'')}"></label>
+          <label><span>Balance correction reason, if selected</span><input data-field="proposal-balance-reason" value="${esc(params.reason||'')}"></label>
+          <label><span>Proposal expires on</span><input type="datetime-local" data-field="proposal-expires" value="${esc(localDate)}"></label>
+          <label class="tec-search"><span>Written justification</span><textarea data-field="proposal-justification" rows="4" placeholder="Explain the evidence and why this action is recommended">${esc(editing?.justification||'')}</textarea></label>
+          <label class="tec-search"><span>Expected consequences</span><textarea data-field="proposal-consequences" rows="4" placeholder="Describe exactly what the proposed action will change and what remains available">${esc(editing?.expected_consequences||'')}</textarea></label>
+        </div><button class="tec-button primary" data-action="create-and-submit-proposal">${editing?'Save revision and resubmit':'Submit recommendation for owner approval'}</button></div>`;
     }
 
     function pagination(which, offset, total) {
@@ -393,7 +398,7 @@
     }
     function startActionProposal({citizen,flag=null,investigation=null}) {
       state.security.proposalSubject=citizen;state.security.proposalFlag=flag;state.security.proposalInvestigation=investigation;
-      state.security.proposal=null;state.security.view='proposal-form';state.route='security';state.error='';render();
+      state.security.proposal=null;state.security.editingProposal=null;state.security.view='proposal-form';state.route='security';state.error='';render();
     }
     async function createAndSubmitProposal() {
       const s=state.security,action=rootNode.querySelector('[data-field="proposal-action"]')?.value;
@@ -413,12 +418,18 @@
         state.error='Complete the subject, applicable duration, proposal expiry, justification, expected consequences, and balance correction details.';return render();
       }
       const flag=s.flag&&s.flag.flag_id===s.proposalFlag?s.flag:null;
-      const refs=[...(flag?[{type:'security_flag',id:flag.flag_id}]:[]),...(flag?.evidence?.transaction_id?[{type:'financial_transaction',id:flag.evidence.transaction_id}]:[])];
+      const refs=s.editingProposal?.evidence_refs||[...(flag?[{type:'security_flag',id:flag.flag_id}]:[]),...(flag?.evidence?.transaction_id?[{type:'financial_transaction',id:flag.evidence.transaction_id}]:[])];
       state.loading=true;state.error='';render();
       try{
-        const created=await call(RPC.actionCreate,{p_investigation:s.proposalInvestigation,p_citizen:s.proposalSubject,p_action:action,p_parameters:params,
-          p_evidence_refs:refs,p_justification:justification,p_duration_seconds:proposedDuration,p_consequences:consequences,p_expires_at:new Date(expiry).toISOString()});
-        await call(RPC.actionSubmit,{p_proposal:created.proposal_id});return loadActionProposal(created.proposal_id);
+        const common={p_action:action,p_parameters:params,p_evidence_refs:refs,p_justification:justification,
+          p_duration_seconds:proposedDuration,p_consequences:consequences,p_expires_at:new Date(expiry).toISOString()};
+        let proposalId;
+        if(s.editingProposal){
+          const revised=await call(RPC.actionUpdate,{p_proposal:s.editingProposal.proposal_id,...common});proposalId=revised.proposal_id;
+        }else{
+          const created=await call(RPC.actionCreate,{p_investigation:s.proposalInvestigation,p_citizen:s.proposalSubject,...common});proposalId=created.proposal_id;
+        }
+        s.editingProposal=null;await call(RPC.actionSubmit,{p_proposal:proposalId});return loadActionProposal(proposalId);
       }catch(error){state.error=error?.message||'Unable to submit the action proposal.';state.loading=false;render();}
     }
     async function saveProposalDecision() {
@@ -496,6 +507,9 @@
       if(action==='open-security-flag')return loadSecurityFlag(target.dataset.flag);
       if(action==='open-security-case')return loadSecurityCase(target.dataset.case);
       if(action==='open-action-proposal')return loadActionProposal(target.dataset.proposal);
+      if(action==='edit-action-proposal'){const p=state.security.proposal;if(p&&['draft','returned_for_revision'].includes(p.status)){
+        state.security.editingProposal=p;state.security.proposalSubject=p.subject_citizen_id;state.security.proposalInvestigation=p.investigation_id;
+        state.security.proposalFlag=null;state.security.view='proposal-form';state.error='';return render();}}
       if(action==='search-action-proposals')return loadActionProposals(rootNode.querySelector('[data-field="proposal-status"]')?.value||'awaiting_approval');
       if(action==='propose-action-from-flag'){const f=state.security.flag;if(f)return startActionProposal({citizen:f.citizen_id,flag:f.flag_id,investigation:null});}
       if(action==='propose-action-from-profile'){if(state.profile)return startActionProposal({citizen:state.profile.citizen_id});}

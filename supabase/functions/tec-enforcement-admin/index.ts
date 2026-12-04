@@ -43,28 +43,30 @@ Deno.serve(async (req) => {
   const version=Number(payload?.version);
   if (!proposalId||!Number.isInteger(version)||version<1) return response(400,{error:'Proposal id and version are required.'},origin);
 
+  const adminClient=createClient(supabaseUrl,secretKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
   let attemptId:string|null=null;
   try {
-    const {data:begin,error:beginError}=await userClient.rpc('tec_action_session_revoke_begin',{p_proposal:proposalId,p_version:version});
+    const {data:begin,error:beginError}=await adminClient.rpc('tec_action_session_revoke_begin_server',{
+      p_proposal:proposalId,p_version:version,p_actor_auth_user_id:user.id,
+    });
     if (beginError) return response(403,{error:beginError.message},origin);
     if (begin?.status==='executed') return response(200,begin,origin);
     if (!['started','in_progress'].includes(begin?.status)||!begin?.auth_user_id||!begin?.attempt_id)
       return response(409,{error:'Session revocation was not authorized.'},origin);
     attemptId=begin.attempt_id;
-    const adminClient=createClient(supabaseUrl,secretKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
     const {error:revokeError}=await adminClient.auth.admin.signOut(begin.auth_user_id,'global');
     const result={status:revokeError?'failed':'revoked',scope:'global_refresh_sessions',
       limitation:'Already-issued access tokens may remain valid until expiry; the application API gate remains authoritative for suspended citizens.'};
-    const {data:finish,error:finishError}=await userClient.rpc('tec_action_session_revoke_finish',{
+    const {data:finish,error:finishError}=await adminClient.rpc('tec_action_session_revoke_finish_server',{
       p_proposal:proposalId,p_version:version,p_attempt:attemptId,p_success:!revokeError,
-      p_result:revokeError?{code:revokeError.status||null,message:revokeError.message}:result,
+      p_result:revokeError?{code:revokeError.status||null,message:revokeError.message}:result,p_actor_auth_user_id:user.id,
     });
     if (finishError) return response(503,{error:'Auth Admin completed, but the execution receipt could not be recorded. Retry the same proposal to reconcile it.',attempt_id:attemptId},origin);
     return response(revokeError?502:200,finish,origin);
   } catch (error) {
-    if (attemptId) await userClient.rpc('tec_action_session_revoke_finish',{
+    if (attemptId) await adminClient.rpc('tec_action_session_revoke_finish_server',{
       p_proposal:proposalId,p_version:version,p_attempt:attemptId,p_success:false,
-      p_result:{message:error instanceof Error?error.message:'Auth Admin request failed.'},
+      p_result:{message:error instanceof Error?error.message:'Auth Admin request failed.'},p_actor_auth_user_id:user.id,
     }).catch(()=>undefined);
     return response(502,{error:'TEST Auth Admin session revocation failed.',attempt_id:attemptId},origin);
   }
