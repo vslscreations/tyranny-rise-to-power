@@ -130,11 +130,8 @@ BEGIN
       CASE WHEN NEW.amount>0 THEN 'money_creation' ELSE 'money_removal' END effect,
       oba.id::text ref,oba.target_citizen_id related,oba.id admin_ref,
       jsonb_build_object('reason',oba.reason,'amount',oba.amount,'balance_before',oba.balance_before,'balance_after',oba.balance_after) detail
-      FROM public.owner_balance_adjustments oba WHERE oba.target_citizen_id=NEW.citizen_id AND oba.amount=NEW.amount
-        -- owner_adjust_citizen_balance writes its row inside an exception block (a subtransaction with its own xid),
-        -- so also accept the row written in this same transaction with the exact before/after balances.
-        AND (oba.xmin=NEW.source_xid OR (oba.created_at=now() AND oba.balance_before=NEW.previous_balance
-          AND oba.balance_after=NEW.resulting_balance))
+      FROM public.owner_balance_adjustments oba WHERE oba.target_citizen_id=NEW.citizen_id AND oba.xmin=NEW.source_xid
+        AND oba.amount=NEW.amount
     UNION ALL
     SELECT 2,'imap','citizen_transfer','citizen_transfer',g.id::text,
       CASE WHEN g.giver_citizen_id=NEW.citizen_id THEN g.recipient_citizen_id ELSE g.giver_citizen_id END,
