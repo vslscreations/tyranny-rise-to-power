@@ -10,6 +10,9 @@ test('workstation exports bounded reusable investigation contracts', () => {
     'tec_directory_list', 'tec_profile_overview', 'tec_financial_breakdown',
     'tec_financial_transaction_search', 'tec_activity_search', 'tec_related_transfer_summary',
     'tec_related_transfers', 'tec_administrative_history', 'tec_inspect_financial_transaction',
+    'tec_security_dashboard', 'tec_security_scan', 'tec_security_scan_history', 'tec_security_flag_inspect',
+    'tec_security_flag_evidence', 'tec_security_flag_review', 'tec_security_case_search',
+    'tec_security_case_create', 'tec_security_case_detail', 'tec_security_case_append',
   ]);
   assert.throws(() => workstation.mount(null, { rpc() {} }), /mount point/);
   assert.throws(() => workstation.mount({}, {}), /RPC adapter/);
@@ -29,4 +32,15 @@ test('workstation view contracts never request private messages or device/authen
   assert.match(activity, /entity_type NOT IN \('messages'/);
   assert.doesNotMatch(activity, /device_id|auth_token|password_hash/);
   assert.match(sql, /REVOKE ALL ON FUNCTION public\.tec_directory_list[\s\S]+FROM PUBLIC,anon,service_role/);
+});
+
+test('Security Intelligence rules keep scans opt-in and expose only bounded evidence contracts', () => {
+  const sql=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261203000024_tec_security_intelligence.sql'),'utf8');
+  assert.match(sql,/CREATE TABLE public\.tec_security_flags/);
+  assert.match(sql,/UNIQUE\(rule_key,citizen_id,fingerprint\)/);
+  assert.match(sql,/CREATE FUNCTION public\.tec_security_scheduled_scan/);
+  assert.doesNotMatch(sql,/SELECT\s+cron\.schedule\(/i);
+  assert.match(sql,/p_limit NOT BETWEEN 1 AND 500/);
+  assert.match(sql,/CREATE FUNCTION public\.tec_security_flag_evidence/);
+  assert.doesNotMatch(sql,/private_message|device_fingerprint|password_hash/i);
 });

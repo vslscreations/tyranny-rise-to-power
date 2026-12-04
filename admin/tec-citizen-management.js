@@ -8,6 +8,10 @@
     directory: 'tec_directory_list', profile: 'tec_profile_overview', finance: 'tec_financial_breakdown',
     transactions: 'tec_financial_transaction_search', activity: 'tec_activity_search', related: 'tec_related_transfer_summary',
     transfers: 'tec_related_transfers', admin: 'tec_administrative_history', inspect: 'tec_inspect_financial_transaction',
+    securityDashboard: 'tec_security_dashboard', securityScan: 'tec_security_scan', securityScanHistory: 'tec_security_scan_history',
+    securityFlag: 'tec_security_flag_inspect', securityEvidence: 'tec_security_flag_evidence', securityReview: 'tec_security_flag_review',
+    securityCases: 'tec_security_case_search', securityCaseCreate: 'tec_security_case_create', securityCase: 'tec_security_case_detail',
+    securityCaseAppend: 'tec_security_case_append',
   });
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   const unavailable = (value) => value === null || value === undefined || value === '' ? 'Unavailable' : String(value);
@@ -22,6 +26,7 @@
     if (!rootNode || !options || typeof options.rpc !== 'function') throw new TypeError('A mount point and RPC adapter are required.');
     const state = {
       route: 'directory', citizenId: null, profile: null, overviewAdmin: [], section: 'overview', error: '', notice: '', loading: false,
+      security: { view:'dashboard', filters:{citizen:'',severity:'',rule:'',status:'open',from:'',to:''}, dashboard:null, scanHistory:[], cases:[], casesTotal:0, casePage:0, flag:null, evidence:null, caseDetail:null, page:0, caseStatus:'all', actorKind:'owner', lastScanMessage:'' },
       directory: { query: '', sort: 'name', direction: 'asc', status: '', reconciliation: 'all', offset: 0, total: 0, items: [] },
       finances: { query: '', application: 'all', days: 30, offset: 0, total: 0, breakdown: null, rows: [], expanded: null, inspection: null },
       activity: { application: 'all', type: 'all', days: 30, offset: 0, total: 0, rows: [] },
@@ -39,6 +44,7 @@
       rootNode.innerHTML = `<section class="tec-workstation" aria-label="Citizen Management workstation">
         <header class="tec-workstation-header"><div><span class="tec-eyebrow">TEC · SECURITY INVESTIGATION</span><h2>Citizen Management</h2>
           <p>Review recorded financial and citizen activity. All access is audited.</p></div>
+          <button type="button" class="tec-button quiet" data-action="security-dashboard">Security Intelligence</button>
           ${state.route === 'profile' ? `<button type="button" class="tec-button quiet" data-action="back-directory">← Citizen directory</button>` : ''}
         </header>
         ${state.error ? `<div class="tec-alert" role="alert">${esc(state.error)}</div>` : ''}
@@ -75,7 +81,7 @@
     function overviewView() {
       const p=state.profile||{}, r=p.reconciliation||{}, assets=p.assets||{}, prog=p.progression||{};
       const inventory=assets.store_inventory||[], stocks=assets.stock_positions||[];
-      return `<div class="tec-profile-heading"><div><span class="tec-eyebrow">CITIZEN PROFILE</span><h3>${esc(p.public_name)}</h3><p>${p.handle?`@${esc(p.handle)} · `:''}<span class="tec-mono">${esc(p.citizen_id)}</span></p></div><div class="tec-pill">${esc(unavailable(p.account_status))}</div></div>
+      return `<div class="tec-profile-heading"><div><span class="tec-eyebrow">CITIZEN PROFILE</span><h3>${esc(p.public_name)}</h3><p>${p.handle?`@${esc(p.handle)} · `:''}<span class="tec-mono">${esc(p.citizen_id)}</span></p></div><div><button type="button" class="tec-button quiet" data-action="create-case-from-profile">Create investigation</button> <span class="tec-pill">${esc(unavailable(p.account_status))}</span></div></div>
         ${profileTabs()}<div class="tec-card-grid">
           <article class="tec-card"><span>Current balance</span><strong>${esc(money(p.balance))}</strong><small>${esc(r.reconciled?'Reconciled':'Reconciliation '+(r.reconciled===false?'discrepancy':'unavailable'))}</small></article>
           <article class="tec-card"><span>Progression</span><strong>${prog.level?`Level ${esc(prog.level)}`:'Unavailable'}</strong><small>${prog.total_xp?`${esc(prog.total_xp)} XP`:`${esc(p.total_xp??'Unavailable')} XP`}</small></article>
@@ -151,6 +157,67 @@
         <div class="tec-panel"><div class="tec-panel-heading"><h4>Administrative history</h4><span>${a.total} records</span></div><div class="tec-admin-timeline">${rows||'<p class="tec-muted">No administrative records found.</p>'}</div>${pagination('admin',a.offset,a.total)}</div>`;
     }
 
+    function securityView() {
+      const s=state.security;
+      if(s.view==='flag'&&s.flag) return securityFlagView();
+      if(s.view==='cases') return securityCasesView();
+      if(s.view==='case'&&s.caseDetail) return securityCaseView();
+      const d=s.dashboard||{},counts=d.counts||{},items=d.items||[],last=d.last_completed_scan;
+      const rows=items.map(f=>`<tr><td><button class="tec-link-button" data-action="open-security-flag" data-flag="${esc(f.flag_id)}"><strong>${esc(f.rule_key.replaceAll('_',' '))}</strong><small>${esc(f.explanation)}</small></button></td>
+        <td><button class="tec-link-button" data-action="open-citizen" data-citizen="${esc(f.citizen_id)}">${esc(f.public_name)}</button></td><td><span class="tec-security-severity ${esc(f.severity)}">${esc(f.severity)}</span></td>
+        <td>${esc(f.evidence_quality.replaceAll('_',' '))}</td><td>${esc(date(f.detected_at))}</td><td>${esc(f.status.replaceAll('_',' '))}</td></tr>`).join('');
+      const history=(s.scanHistory||[]).slice(0,5).map(x=>`<tr><td>${esc(date(x.started_at))}</td><td>${esc(x.scan_mode)}${x.subject_citizen_id?` · ${esc(x.subject_citizen_id)}`:''}</td><td>${esc(x.status)}</td><td>${esc(x.scanned_citizens)}</td><td>${esc(x.flags_created)}</td></tr>`).join('');
+      const f=s.filters;
+      frame(`<div class="tec-security-title"><div><span class="tec-eyebrow">DETERMINISTIC RULE REVIEW</span><h3>Security Intelligence</h3><p>Investigative signals only. Findings do not change balances or account access.</p></div><div class="tec-security-actions"><button type="button" class="tec-button primary" data-action="run-security-scan" ${state.loading?'disabled':''}>${state.loading?'Scanning…':'Run incremental scan'}</button><button type="button" class="tec-button quiet" data-action="show-security-cases">Investigations</button></div></div>
+        ${s.lastScanMessage?`<div class="tec-notice">${esc(s.lastScanMessage)}</div>`:''}
+        <div class="tec-card-grid"><article class="tec-card"><span>Open signals</span><strong>${esc(counts.open??'—')}</strong></article><article class="tec-card"><span>Critical</span><strong class="tec-security-critical">${esc(counts.critical??0)}</strong></article><article class="tec-card"><span>Awaiting owner review</span><strong>${esc(counts.awaiting_owner_review??0)}</strong></article><article class="tec-card"><span>Resolved</span><strong>${esc(counts.resolved??0)}</strong></article></div>
+        <div class="tec-alert info">${last?`Last completed scan: ${esc(date(last.finished_at))} · ${esc(last.scanned_citizens)} citizens · ${esc(last.flags_created)} new flags`:'No completed scan yet.'} Incremental scans are bounded to 500 citizens per request; scheduling is opt-in and not enabled by this migration.</div>
+        <nav class="tec-tabs" aria-label="Security views"><button type="button" data-action="show-security-dashboard" aria-current="page">Flags</button><button type="button" data-action="show-security-cases">Investigations</button></nav>
+        <div class="tec-toolbar"><label class="tec-search"><span>Citizen ID</span><input data-field="security-citizen" value="${esc(f.citizen)}" placeholder="Optional citizen ID"></label>
+          <label><span>Severity</span><select data-field="security-severity">${[['','All severities'],['critical','Critical'],['high','High'],['medium','Medium'],['informational','Informational']].map(([v,l])=>`<option value="${v}" ${f.severity===v?'selected':''}>${l}</option>`).join('')}</select></label>
+          <label><span>Detection rule</span><select data-field="security-rule"><option value="">All rules</option>${SECURITY_RULES.map(x=>`<option value="${x}" ${f.rule===x?'selected':''}>${esc(x.replaceAll('_',' '))}</option>`).join('')}</select></label>
+          <label><span>Review status</span><select data-field="security-status">${[['open','Open'],['in_review','In review'],['awaiting_owner_review','Awaiting owner review'],['resolved','Resolved'],['dismissed','Dismissed'],['all','All statuses']].map(([v,l])=>`<option value="${v}" ${f.status===v?'selected':''}>${l}</option>`).join('')}</select></label>
+          <label><span>Detected after</span><input type="date" data-field="security-from" value="${esc(f.from)}"></label><label><span>Detected before</span><input type="date" data-field="security-to" value="${esc(f.to)}"></label>
+          <button type="button" class="tec-button primary" data-action="search-security">Apply filters</button></div>
+        <div class="tec-panel"><div class="tec-panel-heading"><h4>Open and reviewed security flags</h4><span>${esc(d.total??0)} records</span></div>
+          <div class="tec-table-wrap"><table class="tec-table"><thead><tr><th>Detection</th><th>Citizen</th><th>Severity</th><th>Evidence quality</th><th>Detected</th><th>Status</th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="tec-empty">No security flags match these filters.</td></tr>'}</tbody></table></div>${pagination('security',s.page*PAGE_SIZE,Number(d.total||0))}</div>
+        <div class="tec-panel"><div class="tec-panel-heading"><h4>Recent scan history</h4><button type="button" class="tec-button quiet" data-action="show-scan-history">Refresh history</button></div><div class="tec-table-wrap"><table class="tec-table"><thead><tr><th>Started</th><th>Scope</th><th>Status</th><th>Citizens</th><th>New flags</th></tr></thead><tbody>${history||'<tr><td colspan="5" class="tec-empty">No scan runs yet.</td></tr>'}</tbody></table></div></div>`);
+    }
+
+    const SECURITY_RULES=['financial_balance_discrepancy','financial_unverified_wallet_change','financial_duplicate_settlement_reference','financial_missing_settlement_reference','casino_settlement_mismatch','casino_unusual_payout','stock_settlement_mismatch','gameplay_reward_configuration_mismatch','gameplay_encounter_payment_without_activity','gameplay_lap_payment_without_activity','gameplay_duplicate_encounter_payment','moneytree_reward_without_approved_submission','moneytree_recycled_content','transfers_repeated_pair','transfers_unusual_frequency','transfers_recent_account_funnel','account_restriction_churn'];
+    function securityFlagView() {
+      const f=state.security.flag,e=f.evidence||{},sources=state.security.evidence?.sources||[];
+      const refs=Object.entries(e).map(([k,v])=>`<div><strong>${esc(k.replaceAll('_',' '))}</strong><pre>${esc(typeof v==='string'?v:JSON.stringify(v,null,2))}</pre></div>`).join('');
+      const sourceRows=sources.map(x=>`<article class="tec-evidence-source"><span class="tec-eyebrow">${esc(x.source.replaceAll('_',' '))} · ${esc(x.reference)}</span><pre>${esc(JSON.stringify(x.record,null,2))}</pre></article>`).join('');
+      const related=(f.related_citizens||[]).map(id=>`<button class="tec-button quiet" data-action="open-citizen" data-citizen="${esc(id)}">Open ${esc(id)}</button>`).join(' ');
+      return `<div class="tec-security-title"><div><span class="tec-eyebrow">SECURITY FLAG</span><h3>${esc(f.rule_key.replaceAll('_',' '))}</h3><p>${esc(f.explanation)}</p></div><span class="tec-security-severity ${esc(f.severity)}">${esc(f.severity)}</span></div>
+        <div class="tec-toolbar"><button class="tec-button quiet" data-action="security-dashboard">← Security dashboard</button><button class="tec-button quiet" data-action="open-citizen" data-citizen="${esc(f.citizen_id)}">Open citizen profile</button>
+        <button class="tec-button quiet" data-action="open-flag-finances" ${e.transaction_id?'':'disabled'}>Open financial history</button><button class="tec-button primary" data-action="create-case-from-flag">Create investigation</button></div>
+        <div class="tec-card-grid"><article class="tec-card"><span>Evidence quality</span><strong>${esc(f.evidence_quality.replaceAll('_',' '))}</strong></article><article class="tec-card"><span>Review status</span><strong>${esc(f.status.replaceAll('_',' '))}</strong></article><article class="tec-card"><span>First detected</span><strong>${esc(date(f.first_detected_at))}</strong></article><article class="tec-card"><span>Most recent</span><strong>${esc(date(f.last_detected_at))}</strong></article></div>
+        <div class="tec-panel"><div class="tec-panel-heading"><h4>Evidence summary</h4><span>Rule ${esc(f.rule_version)} · flag ${esc(f.flag_id)}</span></div><p>${esc(f.explanation)}</p><div class="tec-two-column">${refs||'<p class="tec-muted">No structured evidence fields were recorded.</p>'}</div></div>
+        <div class="tec-panel"><div class="tec-panel-heading"><h4>Supporting source records</h4><span>${sources.length} records</span></div>${sourceRows||'<p class="tec-muted">Source records are unavailable for this reference. The stored evidence summary remains visible.</p>'}</div>
+        <div class="tec-panel"><h4>Related citizens</h4>${related||'<p class="tec-muted">No related citizens were identified by this rule.</p>'}</div>
+        <div class="tec-panel"><div class="tec-panel-heading"><h4>Review status</h4></div><div class="tec-toolbar compact"><label><span>Status</span><select data-field="flag-review-status"><option value="in_review">In review</option><option value="awaiting_owner_review">Awaiting owner review</option><option value="resolved">Resolved (owner only)</option><option value="dismissed">Dismissed (owner only)</option></select></label><label class="tec-search"><span>Reason</span><input data-field="flag-review-reason" placeholder="Reason for review status change"></label><button class="tec-button primary" data-action="save-flag-review">Save status</button></div></div>`;
+    }
+    function securityCasesView() {
+      const s=state.security,items=s.cases||[];const rows=items.map(c=>`<tr><td><button class="tec-link-button" data-action="open-security-case" data-case="${esc(c.case_id)}"><strong>${esc(c.public_name)}</strong><small class="tec-mono">${esc(c.case_id)}</small></button></td><td>${esc(c.status.replaceAll('_',' '))}</td><td>${esc((c.related_citizens||[]).length)}</td><td>${esc(date(c.modified_at))}</td></tr>`).join('');
+      return `<div class="tec-security-title"><div><span class="tec-eyebrow">INVESTIGATION WORKQUEUE</span><h3>Investigations</h3><p>Case notes and recommendations are append-only. Only the owner can resolve or dismiss.</p></div></div>
+        <nav class="tec-tabs"><button data-action="show-security-dashboard">Security flags</button><button data-action="show-security-cases" aria-current="page">Investigations</button></nav>
+        <div class="tec-toolbar"><label><span>Status</span><select data-field="case-status">${[['all','All'],['open','Open'],['investigating','Investigating'],['awaiting_owner_review','Awaiting owner review'],['resolved','Resolved'],['dismissed','Dismissed']].map(([v,l])=>`<option value="${v}" ${s.caseStatus===v?'selected':''}>${l}</option>`).join('')}</select></label><button class="tec-button primary" data-action="search-cases">Apply filters</button></div>
+        <div class="tec-panel"><div class="tec-table-wrap"><table class="tec-table"><thead><tr><th>Subject</th><th>Status</th><th>Related citizens</th><th>Last modified</th></tr></thead><tbody>${rows||'<tr><td colspan="4" class="tec-empty">No investigations match this filter.</td></tr>'}</tbody></table></div>${pagination('cases',s.casePage*PAGE_SIZE,s.casesTotal||0)}</div>`;
+    }
+    function securityCaseView() {
+      const c=state.security.caseDetail,hist=c.history||[],flags=c.flags||[];
+      const history=hist.map(x=>`<article class="tec-admin-event"><time>${esc(date(x.occurred_at))}</time><div><span class="tec-eyebrow">${esc(x.event_type.replaceAll('_',' '))} · ${esc(x.actor_kind)}</span><p>${esc(x.content||x.reason||'Status updated')}</p>${x.evidence_refs?.length?`<details><summary>Evidence references</summary><pre>${esc(JSON.stringify(x.evidence_refs,null,2))}</pre></details>`:''}</div></article>`).join('');
+      const linked=flags.map(f=>`<button class="tec-link-button" data-action="open-security-flag" data-flag="${esc(f.flag_id)}">${esc(f.severity)} · ${esc(f.rule_key.replaceAll('_',' '))}</button>`).join('<br>');
+      return `<div class="tec-security-title"><div><span class="tec-eyebrow">INVESTIGATION CASE</span><h3>${esc(c.public_name)}</h3><p class="tec-mono">${esc(c.case_id)}</p></div><span class="tec-pill">${esc(c.status.replaceAll('_',' '))}</span></div>
+        <div class="tec-toolbar"><button class="tec-button quiet" data-action="show-security-cases">← Investigations</button><button class="tec-button quiet" data-action="open-citizen" data-citizen="${esc(c.subject_citizen_id)}">Open subject profile</button></div>
+        <div class="tec-two-column"><article class="tec-panel"><h4>Current findings</h4><p>${esc(c.findings||'No findings recorded yet.')}</p><h4>Recommendation</h4><p>${esc(c.recommendation||'No recommendation submitted.')}</p><h4>Associated flags</h4>${linked||'<p class="tec-muted">No flags linked.</p>'}</article>
+        <article class="tec-panel"><h4>Case participants</h4><p>Subject: ${esc(c.subject_citizen_id)}</p><p>Related citizens:</p>${(c.related_citizens||[]).map(id=>`<button class="tec-button quiet" data-action="open-citizen" data-citizen="${esc(id)}">${esc(id)}</button>`).join(' ')||'<span class="tec-muted">None</span>'}</article></div>
+        <div class="tec-panel"><div class="tec-panel-heading"><h4>Append investigation history</h4><span>History is retained</span></div><div class="tec-toolbar compact"><label><span>Entry type</span><select data-field="case-event-type"><option value="note">Note</option><option value="finding">Finding</option><option value="recommendation">Recommendation for owner review</option>${state.security.actorKind==='owner'?'<option value="status_changed">Change status (owner)</option>':''}</select></label><label><span>New status</span><select data-field="case-new-status" ${state.security.actorKind==='owner'?'':'disabled'}><option value="investigating">Investigating</option><option value="awaiting_owner_review">Awaiting owner review</option><option value="resolved">Resolved</option><option value="dismissed">Dismissed</option></select></label><label class="tec-search"><span>Reason / content</span><textarea data-field="case-content" rows="3" placeholder="Record source-backed findings or explain the status change"></textarea></label><button class="tec-button primary" data-action="append-case-history">Append entry</button></div></div>
+        <div class="tec-panel"><h4>Investigation history</h4><div class="tec-admin-timeline">${history||'<p class="tec-muted">No history entries.</p>'}</div></div>`;
+    }
+
     function pagination(which, offset, total) {
       return `<div class="tec-pagination"><span>Page ${Math.floor(offset/PAGE_SIZE)+1} · ${total} records</span><div>
         <button type="button" class="tec-button quiet" data-action="page-prev" data-page="${which}" ${offset===0||state.loading?'disabled':''}>Previous</button>
@@ -158,6 +225,7 @@
     }
 
     function render() {
+      if(state.route==='security') return securityView();
       if (state.route==='directory') return directoryView();
       const view=state.section==='finances'?financesView():state.section==='activity'?activityView():state.section==='related'?relatedView():state.section==='admin'?adminView():overviewView();
       frame(view);
@@ -230,16 +298,109 @@
       catch(error){state.error=error?.message||'Unable to inspect this transaction.';}
       finally{if(token===activeRequest){state.loading=false;render();}}
     }
+    async function loadSecurityDashboard() {
+      const s=state.security,f=s.filters;state.route='security';s.view='dashboard';state.loading=true;state.error='';render();const token=++activeRequest;
+      const day=(value,end=false)=>value?new Date(value+(end?'T23:59:59.999Z':'T00:00:00.000Z')).toISOString():null;
+      try {
+        const [dashboard,history]=await Promise.all([
+          call(RPC.securityDashboard,{p_citizen:f.citizen||null,p_severity:f.severity||null,p_rule:f.rule||null,p_status:f.status,
+            p_from:day(f.from),p_to:day(f.to,true),p_limit:PAGE_SIZE,p_offset:s.page*PAGE_SIZE}),
+          call(RPC.securityScanHistory,{p_limit:5,p_offset:0}),
+        ]);
+        if(token!==activeRequest)return;s.dashboard=dashboard;s.scanHistory=history.items||[];s.actorKind=dashboard.actor_kind||'owner';
+      } catch(error){if(token===activeRequest)state.error=error?.message||'Unable to load Security Intelligence.';}
+      finally{if(token===activeRequest){state.loading=false;render();}}
+    }
+    async function runSecurityScan() {
+      state.loading=true;state.error='';render();const token=++activeRequest;
+      try { const result=await call(RPC.securityScan,{p_citizen:null,p_limit:250});if(token!==activeRequest)return;
+        state.security.lastScanMessage=result.status==='completed'?`Scan ${result.scan_id}: ${result.scanned_citizens} citizens checked; ${result.flags_created} new flags.`:
+          result.status==='skipped_concurrent'?'Another scan is running; this request was safely skipped.':`Scan did not complete: ${result.error||result.status}.`;
+        state.security.view='dashboard';await loadSecurityDashboard();
+      } catch(error){if(token===activeRequest){state.error=error?.message||'Unable to start the security scan.';state.loading=false;render();}}
+    }
+    async function loadSecurityFlag(id) {
+      state.route='security';state.security.view='flag';state.security.flag=null;state.security.evidence=null;state.loading=true;state.error='';render();const token=++activeRequest;
+      try {const [flag,evidence]=await Promise.all([call(RPC.securityFlag,{p_flag:id}),call(RPC.securityEvidence,{p_flag:id})]);if(token!==activeRequest)return;state.security.flag=flag;state.security.evidence=evidence;}
+      catch(error){if(token===activeRequest)state.error=error?.message||'Unable to load flag evidence.';}
+      finally{if(token===activeRequest){state.loading=false;render();}}
+    }
+    async function loadSecurityCases() {
+      state.route='security';state.security.view='cases';state.loading=true;state.error='';render();const token=++activeRequest;
+      try{const d=await call(RPC.securityCases,{p_status:state.security.caseStatus,p_citizen:null,p_limit:PAGE_SIZE,p_offset:state.security.casePage*PAGE_SIZE});if(token!==activeRequest)return;state.security.cases=d.items||[];state.security.casesTotal=Number(d.total||0);}
+      catch(error){if(token===activeRequest)state.error=error?.message||'Unable to load investigation cases.';}
+      finally{if(token===activeRequest){state.loading=false;render();}}
+    }
+    async function loadSecurityCase(id) {
+      state.route='security';state.security.view='case';state.security.caseDetail=null;state.loading=true;state.error='';render();const token=++activeRequest;
+      try{state.security.caseDetail=await call(RPC.securityCase,{p_case:id});if(token!==activeRequest)return;}
+      catch(error){if(token===activeRequest)state.error=error?.message||'Unable to load investigation history.';}
+      finally{if(token===activeRequest){state.loading=false;render();}}
+    }
+    async function createInvestigation(flagId=null) {
+      if(!state.profile?.citizen_id)return;
+      const f=state.security.flag;
+      state.loading=true;state.error='';render();
+      try {const created=await call(RPC.securityCaseCreate,{p_citizen:state.profile.citizen_id,p_flag:flagId,p_related:f?.related_citizens||[],
+        p_evidence_refs:flagId?(f?.evidence?.transaction_id?[{type:'financial_transaction',id:f.evidence.transaction_id}]:[]):[],p_reason:flagId?'Investigation opened from security flag.':'Investigation opened from citizen profile.'});
+        state.security.lastScanMessage='Investigation draft created.';return loadSecurityCase(created.case_id);
+      }catch(error){state.error=error?.message||'Unable to create the investigation draft.';state.loading=false;render();}
+    }
+    async function createFlagInvestigation() {
+      const f=state.security.flag;if(!f)return;
+      state.loading=true;state.error='';render();
+      try{const created=await call(RPC.securityCaseCreate,{p_citizen:f.citizen_id,p_flag:f.flag_id,p_related:f.related_citizens||[],
+        p_evidence_refs:f.evidence?.transaction_id?[{type:'financial_transaction',id:f.evidence.transaction_id}]:[],p_reason:`Investigation opened from ${f.rule_key} security flag.`});return loadSecurityCase(created.case_id);}
+      catch(error){state.error=error?.message||'Unable to create the investigation draft.';state.loading=false;render();}
+    }
+    async function openCitizenSection(id,section='overview') { await loadProfile(id);if(state.profile){state.section=section;await loadSection();} }
+    async function saveFlagReview() {
+      const status=rootNode.querySelector('[data-field="flag-review-status"]')?.value,reason=rootNode.querySelector('[data-field="flag-review-reason"]')?.value.trim();
+      if(!status||!reason){state.error='Enter a reason before changing flag review status.';return render();}
+      try{await call(RPC.securityReview,{p_flag:state.security.flag.flag_id,p_status:status,p_reason:reason});return loadSecurityFlag(state.security.flag.flag_id);}
+      catch(error){state.error=error?.message||'Unable to update flag review status.';render();}
+    }
+    async function appendCaseHistory() {
+      const type=rootNode.querySelector('[data-field="case-event-type"]')?.value,content=rootNode.querySelector('[data-field="case-content"]')?.value.trim();
+      if(!content){state.error='Add investigation notes before saving.';return render();}
+      try{await call(RPC.securityCaseAppend,{p_case:state.security.caseDetail.case_id,p_event_type:type,p_content:content,p_evidence_refs:[],p_new_status:type==='recommendation'?'awaiting_owner_review':type==='status_changed'?rootNode.querySelector('[data-field="case-new-status"]')?.value:null});return loadSecurityCase(state.security.caseDetail.case_id);}
+      catch(error){state.error=error?.message||'Unable to append investigation history.';render();}
+    }
 
     rootNode.addEventListener('click', async (event) => {
       const target=event.target.closest('[data-action]');if(!target)return;
       const action=target.dataset.action;
+      if(action==='security-dashboard')return loadSecurityDashboard();
+      if(action==='show-security-dashboard'){state.security.view='dashboard';return loadSecurityDashboard();}
+      if(action==='show-security-cases'){state.security.caseStatus=rootNode.querySelector('[data-field="case-status"]')?.value||state.security.caseStatus;return loadSecurityCases();}
+      if(action==='search-security'){
+        const s=state.security;s.filters.citizen=rootNode.querySelector('[data-field="security-citizen"]')?.value.trim()||'';
+        s.filters.severity=rootNode.querySelector('[data-field="security-severity"]')?.value||'';s.filters.rule=rootNode.querySelector('[data-field="security-rule"]')?.value||'';
+        s.filters.status=rootNode.querySelector('[data-field="security-status"]')?.value||'open';s.filters.from=rootNode.querySelector('[data-field="security-from"]')?.value||'';s.filters.to=rootNode.querySelector('[data-field="security-to"]')?.value||'';s.page=0;return loadSecurityDashboard();
+      }
+      if(action==='run-security-scan')return runSecurityScan();
+      if(action==='show-scan-history')return loadSecurityDashboard();
+      if(action==='open-security-flag')return loadSecurityFlag(target.dataset.flag);
+      if(action==='open-security-case')return loadSecurityCase(target.dataset.case);
+      if(action==='search-cases'){state.security.caseStatus=rootNode.querySelector('[data-field="case-status"]')?.value||'all';state.security.casePage=0;return loadSecurityCases();}
+      if(action==='save-flag-review')return saveFlagReview();
+      if(action==='create-case-from-profile')return createInvestigation();
+      if(action==='create-case-from-flag')return createFlagInvestigation();
+      if(action==='append-case-history')return appendCaseHistory();
+      if(action==='open-flag-finances'){const f=state.security.flag;if(f)return openCitizenSection(f.citizen_id,'finances');return;}
+      if(action==='open-citizen'&&state.route==='security'&&state.security.flag)return openCitizenSection(target.dataset.citizen);
       if(action==='search-directory'){state.directory.query=rootNode.querySelector('[data-field="directory-query"]').value.trim();state.directory.status=rootNode.querySelector('[data-field="directory-status"]').value;state.directory.reconciliation=rootNode.querySelector('[data-field="directory-reconciliation"]').value;state.directory.sort=rootNode.querySelector('[data-field="directory-sort"]').value;state.directory.direction=rootNode.querySelector('[data-field="directory-direction"]').value;state.directory.offset=0;return loadDirectory();}
-      if(action==='open-citizen')return loadProfile(target.dataset.citizen);
+      if(action==='open-citizen')return openCitizenSection(target.dataset.citizen);
       if(action==='back-directory'){state.route='directory';state.error='';return loadDirectory();}
       if(action==='profile-tab'){state.section=target.dataset.tab;state.error='';return loadSection();}
       if(action==='directory-prev'){state.directory.offset=Math.max(0,state.directory.offset-PAGE_SIZE);return loadDirectory();}
       if(action==='directory-next'){state.directory.offset+=PAGE_SIZE;return loadDirectory();}
+      if((action==='page-prev'||action==='page-next')&&target.dataset.page==='security'){
+        state.security.page=Math.max(0,state.security.page+(action==='page-prev'?-1:1));return loadSecurityDashboard();
+      }
+      if((action==='page-prev'||action==='page-next')&&target.dataset.page==='cases'){
+        state.security.casePage=Math.max(0,state.security.casePage+(action==='page-prev'?-1:1));return loadSecurityCases();
+      }
       if(action==='search-finance'){state.finances.query=rootNode.querySelector('[data-field="finance-query"]').value.trim();state.finances.application=rootNode.querySelector('[data-field="finance-application"]').value;state.finances.offset=0;return loadFinance();}
       if(action==='search-activity'){state.activity.application=rootNode.querySelector('[data-field="activity-application"]').value;state.activity.type=rootNode.querySelector('[data-field="activity-type"]').value.trim()||'all';state.activity.offset=0;return loadActivity();}
       if(action==='inspect-transaction'){if(state.finances.expanded===target.dataset.event){state.finances.expanded=null;state.finances.inspection=null;render();return;}return inspectTransaction(target.dataset.event);}

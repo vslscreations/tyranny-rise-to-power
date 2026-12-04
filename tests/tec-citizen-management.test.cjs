@@ -6,6 +6,7 @@ const { PGlite } = require('@electric-sql/pglite');
 
 const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000022_tec_citizen_management_financial_activity.sql'), 'utf8');
 const workstationMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000023_tec_citizen_management_workstation.sql'), 'utf8');
+const securityMigration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261203000024_tec_security_intelligence.sql'), 'utf8');
 const OWNER='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', OWNER_AUTH='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const A='00000000-0000-4000-8000-000000000001', B='00000000-0000-4000-8000-000000000002';
 const UA='cccccccc-cccc-4ccc-8ccc-000000000001';
@@ -25,17 +26,22 @@ async function fixture(t, count = 2) {
     CREATE TABLE citizen_xp(citizen_id uuid primary key,total_xp bigint);
     CREATE TABLE imap_encounters(id uuid primary key,citizen_id uuid,category text,status text,choice_key text,settlement text,assigned_at timestamptz default now(),resolved_at timestamptz);
     CREATE TABLE imap_social_gifts(id uuid primary key,citizen_id uuid, giver_citizen_id uuid,recipient_citizen_id uuid,amount numeric,request_id uuid,giver_balance_after numeric,recipient_balance_after numeric,created_at timestamptz default now());
-    CREATE TABLE lucky7_transaction_history(id uuid primary key,citizen_id uuid,game_type text,wager numeric,payout numeric,net_change numeric,status text,idempotency_key text);
-    CREATE TABLE stock_market_trades(id bigint generated always as identity,citizen_id uuid,symbol text,side text,shares int,unit_price numeric,gross_amount numeric,fee numeric,net_amount numeric);
+    CREATE TABLE lucky7_transaction_history(id uuid primary key,citizen_id uuid,game_type text,wager numeric,payout numeric,net_change numeric,status text,idempotency_key text,balance_after numeric,result jsonb default '{}',created_at timestamptz default now());
+    CREATE TABLE stock_market_trades(id bigint generated always as identity,citizen_id uuid,symbol text,side text,shares int,unit_price numeric,gross_amount numeric,fee numeric,net_amount numeric,balance_after numeric,created_at timestamptz default now());
     CREATE TABLE store_purchases(id uuid primary key,citizen_id uuid,item_name text,quantity int,original_total numeric,tax_amount numeric,final_amount numeric,status text);
-    CREATE TABLE imap_reward_ledger(id bigint generated always as identity,citizen_id uuid,kind text,encounter_id uuid,category text,status text,cash numeric,debit numeric,xp bigint);
-    CREATE TABLE moneytree_reward_ledger(id uuid primary key,citizen_id uuid,contribution_key text,reward_category text,amount numeric);
+    CREATE TABLE imap_reward_ledger(id bigint generated always as identity,citizen_id uuid,kind text,encounter_id uuid,category text,status text,cash numeric,debit numeric,xp bigint,tier text,walk_day date,lap_number smallint,config_version int default 1,created_at timestamptz default now());
+    CREATE TABLE moneytree_reward_ledger(id uuid primary key,citizen_id uuid,contribution_key text,reward_category text,amount numeric,created_at timestamptz default now());
     CREATE TABLE moneytree_clock_in_claims(id uuid primary key,citizen_id uuid,window_start timestamptz,reward_amount numeric);
     CREATE TABLE citizen_level_rewards(citizen_id uuid,level int,amount numeric,xp_event_id bigint);
     CREATE TABLE citizen_social_handles(citizen_id uuid unique,handle text);
     CREATE TABLE citizen_inventory(id uuid primary key default gen_random_uuid(),citizen_id uuid,item_name text,quantity int,granted_at timestamptz default now(),purchase_id uuid,is_active boolean default true);
     CREATE TABLE stock_market_positions(citizen_id uuid,symbol text,shares int,average_cost numeric,updated_at timestamptz default now());
-    CREATE TABLE moneytree_contributions(id uuid primary key default gen_random_uuid(),citizen_id uuid,moderation_state text,moderated_at timestamptz,moderation_reason text,created_at timestamptz default now());
+    CREATE TABLE moneytree_contributions(id uuid primary key default gen_random_uuid(),citizen_id uuid,moderation_state text,moderated_at timestamptz,moderation_reason text,created_at timestamptz default now(),content text default 'fixture text',word_count int default 0,contribution_type text default 'reply');
+    CREATE TABLE imap_reward_settings(singleton boolean primary key default true,lap_cash numeric default 20);
+    INSERT INTO imap_reward_settings DEFAULT VALUES;
+    CREATE TABLE imap_reward_tiers(tier text primary key,cash numeric);
+    INSERT INTO imap_reward_tiers VALUES('common',3),('moderate',6),('high',15),('exceptional',50);
+    CREATE TABLE imap_lap_completions(citizen_id uuid,walk_day date,lap_number smallint,step_id bigint);
     CREATE TABLE owner_bulk_balance_adjustment_items(reference uuid,citizen_id uuid,adjustment_id uuid);
     CREATE TABLE world_activity_settings(singleton boolean primary key default true,recording_started_at timestamptz default now());
     INSERT INTO world_activity_settings DEFAULT VALUES;
@@ -49,6 +55,7 @@ async function fixture(t, count = 2) {
     INSERT INTO citizen_xp SELECT id,0 FROM citizens;`);
   await db.exec(migration);
   await db.exec(workstationMigration);
+  await db.exec(securityMigration);
   await db.exec(`SET request.jwt.claim.sub='${OWNER_AUTH}'`);
   return db;
 }
@@ -174,6 +181,14 @@ test('owner-only search, summaries, access audit, pagination, and 1,000 syntheti
   assert.equal(directory.total,1000); assert.equal(directory.items.length,100);
   assert.equal(Number(directory.items[0].balance),101); assert.equal(directory.items[0].reconciliation_status,'reconciled');
   t.diagnostic(`1,000-citizen directory search/sort/filter/page: ${directoryMs} ms in PGlite`);
+  const scanStarted=performance.now();
+  const firstScan=(await db.query('SELECT tec_security_scan(NULL,500) result')).rows[0].result;
+  const secondScan=(await db.query('SELECT tec_security_scan(NULL,500) result')).rows[0].result;
+  const scanMs=Math.round(performance.now()-scanStarted);
+  assert.equal(firstScan.status,'completed'); assert.equal(secondScan.status,'completed');
+  assert.equal(firstScan.scanned_citizens+secondScan.scanned_citizens,1000);
+  assert.equal((await db.query("SELECT count(*)::int n FROM tec_security_flags WHERE rule_key='financial_unverified_wallet_change'")).rows[0].n,1000);
+  t.diagnostic(`1,000-citizen incremental security scan with 1,000 synthetic wallet events: ${scanMs} ms in PGlite`);
   await db.query('INSERT INTO citizen_social_handles(citizen_id,handle) VALUES($1,$2)',[A,'detective']);
   const profile=(await db.query('SELECT tec_profile_overview($1) result',[A])).rows[0].result;
   assert.equal(profile.handle,'detective'); assert.equal(profile.assets.store_inventory.length,0);
@@ -182,4 +197,68 @@ test('owner-only search, summaries, access audit, pagination, and 1,000 syntheti
   assert.equal(pages.rows[0].result.items.length,100);
   await db.query("SELECT set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-000000000002',false)");
   await assert.rejects(db.query("SELECT tec_search_citizens('Synthetic Citizen',100,0)"),/Owner access|required/i);
+});
+
+test('security scans detect unverified wallet changes, suppress duplicates, and keep delegated authority narrow', async t=>{
+  const db=await fixture(t);
+  await db.query('UPDATE citizen_private SET balance=balance+9 WHERE citizen_id=$1',[A]);
+  const casino=(await db.query(`INSERT INTO lucky7_transaction_history(id,citizen_id,game_type,wager,payout,net_change,status,idempotency_key,balance_after)
+    VALUES(gen_random_uuid(),$1,'slots',20,35,99,'posted','security-fixture',109) RETURNING id`,[A])).rows[0].id;
+  await db.query(`INSERT INTO tec_financial_balance_events(source_xid,citizen_id,event_kind,amount,previous_balance,resulting_balance,source_application,transaction_category,settlement_reference,attribution)
+    VALUES(pg_current_xact_id()::xid,$1,'balance_change',99,10,109,'casino','gambling_net',$2,'source_ledger')`,[A,String(casino)]);
+  const encounter='dddddddd-dddd-4ddd-8ddd-000000000001';
+  await db.query("INSERT INTO imap_encounters(id,citizen_id,status) VALUES($1,$2,'resolved')",[encounter,A]);
+  await db.query(`INSERT INTO imap_reward_ledger(citizen_id,kind,encounter_id,category,status,cash,debit,xp,tier,created_at)
+    VALUES($1,'encounter',$2,'trivia','paid',99,0,1,'common',now()),($1,'encounter',$2,'trivia','paid',99,0,1,'common',now())`,[A,encounter]);
+  await db.query(`INSERT INTO moneytree_reward_ledger(id,citizen_id,contribution_key,reward_category,amount,created_at)
+    VALUES(gen_random_uuid(),$1,'missing-approved-source','reply',10,now())`,[A]);
+  for(let n=0;n<6;n++) await db.query(`INSERT INTO imap_social_gifts(id,giver_citizen_id,recipient_citizen_id,amount,request_id,created_at)
+    VALUES(gen_random_uuid(),$1,$2,1,gen_random_uuid(),now())`,[A,B]);
+  for(let n=0;n<3;n++) await db.query(`INSERT INTO imap_social_gifts(id,giver_citizen_id,recipient_citizen_id,amount,request_id,created_at)
+    VALUES(gen_random_uuid(),$1,$2,200,gen_random_uuid(),now())`,[B,A]);
+  const scanned=(await db.query('SELECT tec_security_scan($1,10) result',[A])).rows[0].result;
+  const scanFailure=(await db.query('SELECT failure FROM tec_security_scan_runs WHERE scan_id=$1',[scanned.scan_id])).rows[0]?.failure;
+  assert.equal(scanned.status,'completed',scanFailure||''); assert.equal(scanned.scanned_citizens,1);
+  const flags=(await db.query("SELECT * FROM tec_security_flags WHERE citizen_id=$1 AND rule_key='financial_unverified_wallet_change'",[A])).rows;
+  assert.equal(flags.length,1); assert.equal(flags[0].evidence_quality,'statistical_anomaly');
+  assert.equal(flags[0].evidence.attribution,'unclassified');
+  const ruleKeys=(await db.query('SELECT DISTINCT rule_key FROM tec_security_flags')).rows.map(x=>x.rule_key);
+  assert.ok(ruleKeys.includes('casino_settlement_mismatch'));
+  assert.ok(ruleKeys.includes('gameplay_reward_configuration_mismatch'));
+  assert.ok(ruleKeys.includes('gameplay_duplicate_encounter_payment'));
+  assert.ok(ruleKeys.includes('moneytree_reward_without_approved_submission'));
+  assert.ok(ruleKeys.includes('transfers_repeated_pair'));
+  assert.ok(ruleKeys.includes('transfers_gift_concentration'));
+  await db.query('SELECT tec_security_scan($1,10)',[A]);
+  assert.equal((await db.query("SELECT count(*)::int n FROM tec_security_flags WHERE citizen_id=$1 AND rule_key='financial_unverified_wallet_change'",[A])).rows[0].n,1);
+  const dashboard=(await db.query("SELECT tec_security_dashboard(NULL,NULL,NULL,'open',NULL,NULL,50,0) result")).rows[0].result;
+  assert.ok(dashboard.items.some(x=>x.rule_key==='financial_unverified_wallet_change'));
+  const flagId=flags[0].flag_id;
+  const inspected=(await db.query('SELECT tec_security_flag_inspect($1) result',[flagId])).rows[0].result;
+  assert.equal(inspected.evidence.transaction_id,Number(flags[0].evidence.transaction_id));
+  const sourceEvidence=(await db.query('SELECT tec_security_flag_evidence($1) result',[flagId])).rows[0].result;
+  assert.ok(sourceEvidence.sources.some(x=>x.source==='financial_transaction'));
+  const config=(await db.query("SELECT tec_security_rule_config_set('transfers_frequency',true,'{\"gifts_per_pair_24h\":7,\"gifts_per_citizen_24h\":14}'::jsonb,1,'Conservative synthetic review update') result")).rows[0].result;
+  assert.equal(config.rule_version,2);
+  await db.query('SELECT tec_security_delegate($1,$2,now()+interval \'1 day\',$3)',[UA,['read_flags','read_evidence','draft_cases','append_findings','scan'],'Temporary security review delegation']);
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[UA]);
+  const delegated=(await db.query("SELECT tec_security_dashboard(NULL,NULL,NULL,'open',NULL,NULL,50,0) result")).rows[0].result;
+  assert.ok(delegated.items.some(x=>x.flag_id===flagId));
+  const created=(await db.query('SELECT tec_security_case_create($1,$2,$3,$4,$5) result',[A,flagId,[B],JSON.stringify([{type:'financial_transaction',id:flags[0].evidence.transaction_id}]),'Review unexplained wallet event'])).rows[0].result;
+  const caseId=created.case_id;
+  await db.query("SELECT tec_security_case_append($1,'recommendation',$2,$3,'awaiting_owner_review')",[caseId,'Recommend owner review after source verification.',JSON.stringify([{type:'financial_transaction',id:flags[0].evidence.transaction_id}])]);
+  await assert.rejects(db.query("SELECT tec_security_case_append($1,'status_changed','Dismissed by delegate','[]'::jsonb,'dismissed')",[caseId]),/Only the owner can resolve or dismiss/i);
+  await assert.rejects(db.query('SELECT tec_security_rule_config_set($1,true,$2::jsonb,2,$3)', ['transfers_frequency','{}','forbidden delegate update']),/Owner access required/i);
+  const detail=(await db.query('SELECT tec_security_case_detail($1) result',[caseId])).rows[0].result;
+  assert.equal(detail.status,'awaiting_owner_review'); assert.equal(detail.history.length,2);
+  assert.equal((await db.query("SELECT has_table_privilege('authenticated','public.tec_security_flags','SELECT') value")).rows[0].value,false);
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[OWNER_AUTH]);
+  await db.query("SELECT tec_security_case_append($1,'status_changed','Owner reviewed and resolved with source explanation.','[]'::jsonb,'resolved')",[caseId]);
+  const resolved=(await db.query('SELECT tec_security_case_detail($1) result',[caseId])).rows[0].result;
+  assert.equal(resolved.status,'resolved');
+  await db.query('SELECT tec_security_revoke_delegate($1,$2)',[UA,'Delegation test complete']);
+  await db.query("SELECT set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-000000000002',false)");
+  await assert.rejects(db.query("SELECT tec_security_dashboard(NULL,NULL,NULL,'open',NULL,NULL,50,0)"),/access denied/i);
+  assert.ok((await db.query('SELECT count(*)::int n FROM tec_security_access_audit')).rows[0].n>=8);
+  assert.doesNotMatch(securityMigration,/SELECT\s+cron\.schedule\('tec-security-incremental'/i);
 });
