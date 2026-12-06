@@ -283,6 +283,10 @@ const appCatalog = {
   },
 };
 
+// Phone-only folders stay separate from the server-managed iMap catalog.
+const phoneFolderCatalog = { games: { name: 'Games', icon: '▦', color: '#83d8ff', unread: 0, folder: true } };
+const getAppDefinition = (appId) => appCatalog[appId] || phoneFolderCatalog[appId];
+
 let notificationMoneytreeTarget = null;
 let notificationNewsTarget = null;
 
@@ -5156,16 +5160,18 @@ async function refreshCitizenBalanceFromSupabase(citizenId) {
 }
 
 function renderAppGrid() {
-  const keys = Object.keys(appCatalog)
+  const keys = [...Object.keys(appCatalog), ...Object.keys(phoneFolderCatalog)]
     .filter((appId) => appId !== 'messages')
     .filter((appId) => appId !== 'associates')
     .filter((appId) => appId !== 'moderator' || moderatorAppState.visible);
   appGrid.innerHTML = keys
     .map((appId) => {
-      const app = appCatalog[appId];
+      const app = getAppDefinition(appId);
       const badge = app.unread > 0 ? `<span class="badge">${app.unread}</span>` : '';
       const lockedClass = app.locked ? 'locked' : '';
-      const iconMarkup = app.icon.startsWith('.')
+      const iconMarkup = app.folder
+        ? '<span class="icon-graphic app-folder-icon" aria-hidden="true"><span></span><span></span><span></span><span></span></span>'
+        : app.icon.startsWith('.')
         ? `<span class="icon-graphic app-icon-image" style="background-image: url('${versionAssetUrl(app.icon)}'); background-size: cover; background-position: center; background-repeat: no-repeat; border-color: rgba(255,255,255,0.08);"></span>`
         : `<span class="icon-graphic" style="background: linear-gradient(135deg, rgba(255,255,255,0.18), ${app.color}55); color: ${app.color};">${app.icon}</span>`;
 
@@ -5188,7 +5194,7 @@ function renderAppGrid() {
   appGrid.querySelectorAll('.app-icon').forEach((button) => {
     button.addEventListener('click', () => {
       const appId = button.dataset.appId;
-      if (appCatalog[appId].locked) {
+      if (getAppDefinition(appId).locked) {
         openApp(appId, 'locked');
         return;
       }
@@ -5444,6 +5450,42 @@ function setClock() {
   }
 }
 
+function approvedExternalGameUrl(game) {
+  if (!game || game.launchType !== 'external' || typeof game.sourceUrl !== 'string') return null;
+  try {
+    const url = new URL(game.sourceUrl);
+    if (url.protocol !== 'https:' || url.origin !== 'https://playgama.com' || url.pathname !== '/game/orbit-shift' || url.search || url.hash) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function renderGamesApp(body) {
+  const games = Array.isArray(window.TyrannyGameCatalog) ? window.TyrannyGameCatalog : [];
+  body.innerHTML = `
+    <section class="games-shell" aria-label="Games folder">
+      <header class="games-header">
+        <div>
+          <div class="games-kicker">Arcade</div>
+          <h1>Games</h1>
+          <p>${games.length} ${games.length === 1 ? 'game' : 'games'} in your folder</p>
+        </div>
+        <span class="games-folder-mark" aria-hidden="true">▦</span>
+      </header>
+      ${games.length ? `<div class="games-grid">${games.map((game) => {
+        const gameUrl = approvedExternalGameUrl(game);
+        return gameUrl ? `
+        <a class="game-tile" href="${escapeHtml(gameUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(game.title)} in a new tab">
+          <img class="game-tile-icon" src="${escapeHtml(versionAssetUrl(game.icon))}" alt="" />
+          <span>${escapeHtml(game.title)}</span>
+        </a>` : '';
+      }).join('')}</div>` : '<p class="games-empty">No games are available yet.</p>'}
+      <p class="games-footnote">More games can be added to this folder.</p>
+    </section>
+  `;
+}
+
 function ensureAppWindow(appId) {
   if (!appState[appId]) {
     appState[appId] = {
@@ -5457,7 +5499,7 @@ function ensureAppWindow(appId) {
     appWindow = document.createElement('section');
     appWindow.id = `app-${appId}`;
     appWindow.className = 'app-window';
-    appWindow.setAttribute('aria-label', `${appCatalog[appId].name} app`);
+    appWindow.setAttribute('aria-label', `${getAppDefinition(appId).name} app`);
 
     appWindow.innerHTML = `
       <div class="app-body"></div>
@@ -8225,6 +8267,8 @@ function renderCareerPathTreeMarkup(privateRecord = {}, inventoryItems = []) {
 function renderAppContent(appId, mode = 'normal') {
   const appWindow = ensureAppWindow(appId);
   const body = appWindow.querySelector('.app-body');
+
+  if (appId === 'games') { renderGamesApp(body); return; }
 
   if (appId === 'tutorial') {
     window.TyrannyTutorial.render(body, {
@@ -12662,11 +12706,9 @@ function getIMapTutorialContext() {
   };
 }
 
-// Home is iMap. The phone home screen stays one tap away (iMap's Phone button → returnHome()).
+// The floating Home control returns directly to the phone app grid.
 function goHome() {
-  if (!window.TyrannyIMapLoader && !window.TyrannyIMap) { returnHome(); return; }
   returnHome();
-  openApp('imap');
 }
 
 function replayIMapTutorial() {
@@ -12788,7 +12830,7 @@ function openApp(appId, mode = 'normal', options = {}) {
   window.TyrannyCreatorNotifications?.close(false);
   if (appId !== 'social') cleanupSocialChatRealtime();
   const appWindow = ensureAppWindow(appId);
-  const shouldRefreshApp = appId === 'tutorial' || appId === 'moderator' || appId === 'voting' || appId === 'associates' || appId === 'assetmap' || appId === 'stockmarket' || !appWindow.dataset.initialized || appWindow.dataset.mode !== mode;
+  const shouldRefreshApp = appId === 'games' || appId === 'tutorial' || appId === 'moderator' || appId === 'voting' || appId === 'associates' || appId === 'assetmap' || appId === 'stockmarket' || !appWindow.dataset.initialized || appWindow.dataset.mode !== mode;
 
   if (shouldRefreshApp) {
     const firstLoad = renderAppContent(appId, mode);

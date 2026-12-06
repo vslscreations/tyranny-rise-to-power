@@ -25,13 +25,14 @@ export const ALLOWLIST = {
   dirs: {
     assets: { extensions: new Set(IMG), exclude: ['assets/references/', 'assets/skill tree asset pack.0/'] },
     images: { extensions: new Set(IMG), exclude: [] },
+    games: { extensions: new Set(['.js']), exclude: [] },
     imap: { extensions: new Set(['.js', '.css', ...IMG]), exclude: ['imap/assets/landmarks/presidential-billboard.webp', 'imap/assets/landmarks/community-billboard.webp'] },
     admin: { extensions: new Set(['.js', '.css']), exclude: [] },
   },
   generated: new Set(['version.json']),
 };
 // Always required for the game shell to start.
-export const REQUIRED = ['index.html', 'manifest.webmanifest', 'service-worker.js', 'scipt.css', 'asset-version.js', 'supabase-config.js', 'supabase-client.js', 'app.js', 'imap/imap.js'];
+export const REQUIRED = ['index.html', 'manifest.webmanifest', 'service-worker.js', 'scipt.css', 'asset-version.js', 'supabase-config.js', 'supabase-client.js', 'app.js', 'imap/imap.js', 'games/game-catalog.js'];
 // Supabase project references that must never ship in a production artifact.
 export const TEST_PROJECT_REFS = ['lbudrtbplhztjsazbito'];
 export const PRODUCTION_PROJECT_REF = 'msbaewlbbipflcmvjkjf';
@@ -81,7 +82,7 @@ export function extractRefs(rel, text) {
   if (rel.endsWith('.css')) for (const m of text.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) push(m[1], m.index, 'asset');
   if (rel.endsWith('.webmanifest')) for (const m of text.matchAll(/"(?:src|start_url|scope)"\s*:\s*"([^"]+)"/g)) push(m[1], m.index, 'asset');
   if (rel.endsWith('.js')) {
-    for (const m of text.matchAll(/['"`]((?:\.\/|\/)?(?:assets|images|imap|admin)\/[^'"`\s${}]+?\.(?:png|webp|svg|jpe?g|gif|ico|js|css)(?:\?[^'"`#\s]*)?(?:#[^'"`\s]*)?)['"`]/gi)) push(m[1], m.index, 'asset');
+    for (const m of text.matchAll(/['"`]((?:\.\/|\/)?(?:assets|images|imap|admin|games)\/[^'"`\s${}]+?\.(?:png|webp|svg|jpe?g|gif|ico|js|css)(?:\?[^'"`#\s]*)?(?:#[^'"`\s]*)?)['"`]/gi)) push(m[1], m.index, 'asset');
     for (const m of text.matchAll(/['"`](\/(?!\/)[A-Za-z0-9_.-][^'"`\s]*\.(?:png|webp|svg|jpe?g|gif|ico|js|css|html|webmanifest))['"`]/g)) push(m[1], m.index, 'absolute');
   }
   return refs;
