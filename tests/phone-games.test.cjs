@@ -8,6 +8,16 @@ const catalog = require('../games/game-catalog.js');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'scipt.css'), 'utf8');
+test('Games folder uses the approved executive crest as its home-screen artwork', () => {
+  const imagePath = path.join(root, 'images/icons/tyranny_games_executive_crest.png');
+  const image = fs.readFileSync(imagePath);
+  assert.deepEqual([...image.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.equal(image.readUInt32BE(16), 512);
+  assert.equal(image.readUInt32BE(20), 512);
+  assert.match(app, /games: \{ name: 'Games', icon: '\.\/images\/icons\/tyranny_games_executive_crest\.png'/);
+  assert.match(app, /const iconMarkup = app\.icon\.startsWith\('\.'\)[\s\S]{0,280}app-icon-image/);
+});
+
 test('Games folder uses a reusable catalog with the approved Orbit Shift public page', () => {
   assert.ok(Object.isFrozen(catalog));
   assert.equal(catalog.length, 1);
