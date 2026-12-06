@@ -284,7 +284,7 @@ const appCatalog = {
 };
 
 // Phone-only folders stay separate from the server-managed iMap catalog.
-const phoneFolderCatalog = { games: { name: 'Games', icon: '▦', color: '#83d8ff', unread: 0, folder: true } };
+const phoneFolderCatalog = { games: { name: 'Games', icon: './images/icons/tyranny_games_executive_crest.png', color: '#83d8ff', unread: 0, folder: true } };
 const getAppDefinition = (appId) => appCatalog[appId] || phoneFolderCatalog[appId];
 
 let notificationMoneytreeTarget = null;
@@ -5169,10 +5169,10 @@ function renderAppGrid() {
       const app = getAppDefinition(appId);
       const badge = app.unread > 0 ? `<span class="badge">${app.unread}</span>` : '';
       const lockedClass = app.locked ? 'locked' : '';
-      const iconMarkup = app.folder
+      const iconMarkup = app.icon.startsWith('.')
+        ? `<span class="icon-graphic app-icon-image${app.folder ? ' app-folder-image' : ''}" style="background-image: url('${versionAssetUrl(app.icon)}'); background-size: cover; background-position: center; background-repeat: no-repeat; border-color: rgba(255,255,255,0.08);" aria-hidden="true"></span>`
+        : app.folder
         ? '<span class="icon-graphic app-folder-icon" aria-hidden="true"><span></span><span></span><span></span><span></span></span>'
-        : app.icon.startsWith('.')
-        ? `<span class="icon-graphic app-icon-image" style="background-image: url('${versionAssetUrl(app.icon)}'); background-size: cover; background-position: center; background-repeat: no-repeat; border-color: rgba(255,255,255,0.08);"></span>`
         : `<span class="icon-graphic" style="background: linear-gradient(135deg, rgba(255,255,255,0.18), ${app.color}55); color: ${app.color};">${app.icon}</span>`;
 
       return `
