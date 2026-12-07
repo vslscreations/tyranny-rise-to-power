@@ -13,9 +13,17 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#101827" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Tyranny" />
+    <script>
+      (function () {
+        var standalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+        if (standalone) document.documentElement.classList.add("is-standalone");
+      })();
+    </script>
     <link rel="icon" type="image/png" href="./images/icons/favicon.PNG" />
-    <link rel="apple-touch-icon" href="./images/icons/favicon.PNG" />
-    <link rel="stylesheet" href="./scipt.css?v=stock-market-1" />
+    <link rel="apple-touch-icon" sizes="192x192" href="./images/icons/pwa-192.png" />
+    <link rel="stylesheet" href="./scipt.css?v=install-guide-1" />
     <link rel="stylesheet" href="./imap/imap.css" />
     <link rel="stylesheet" href="./imap/imap-encounter.css" />
     <link rel="stylesheet" href="./admin/imap-admin.css" />
@@ -68,6 +76,20 @@
                   <button id="showRegister" type="button" class="text-link">Create account</button>
                   <button id="showRecover" type="button" class="text-link">Forgot password?</button>
                 </div>
+                <aside class="install-guide" aria-labelledby="installGuideTitle">
+                  <h3 id="installGuideTitle">For the best experience</h3>
+                  <p>Add Tyranny to your home screen for a more immersive, app-like gaming experience.</p>
+                  <ul class="install-steps">
+                    <li>
+                      <svg class="install-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v11M8 7l4-4 4 4" /><path d="M6 11H5v9h14v-9h-1" /></svg>
+                      <span><strong>iPhone:</strong> Open in Safari &rarr; Tap Share &rarr; Add to Home Screen.</span>
+                    </li>
+                    <li>
+                      <svg class="install-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="5" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="12" cy="19" r="1.6" /></svg>
+                      <span><strong>Android:</strong> Open in Chrome &rarr; Tap the three-dot menu &rarr; Add to Home screen or Install app.</span>
+                    </li>
+                  </ul>
+                </aside>
               </div>
 
               <div id="registerForm" class="auth-form hidden">
