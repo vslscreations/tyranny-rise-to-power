@@ -11,5 +11,12 @@
       sourceUrl: 'https://playgama.com/game/orbit-shift',
       launchType: 'external',
     }),
+    Object.freeze({
+      id: 'klipzi-city',
+      title: 'Klipzi City',
+      icon: './images/icons/klipzi-city.png',
+      sourceUrl: 'https://play.city.klipzi.com/',
+      launchType: 'external',
+    }),
   ]);
 });

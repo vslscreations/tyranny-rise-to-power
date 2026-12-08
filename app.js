@@ -5450,11 +5450,19 @@ function setClock() {
   }
 }
 
+// Exact public game pages the Games folder may open (new tab only; no embedding, no rewards).
+const APPROVED_EXTERNAL_GAMES = Object.freeze({
+  'orbit-shift': Object.freeze({ origin: 'https://playgama.com', pathname: '/game/orbit-shift' }),
+  'klipzi-city': Object.freeze({ origin: 'https://play.city.klipzi.com', pathname: '/' }),
+});
+
 function approvedExternalGameUrl(game) {
   if (!game || game.launchType !== 'external' || typeof game.sourceUrl !== 'string') return null;
+  const approved = Object.prototype.hasOwnProperty.call(APPROVED_EXTERNAL_GAMES, game.id) ? APPROVED_EXTERNAL_GAMES[game.id] : null;
+  if (!approved) return null;
   try {
     const url = new URL(game.sourceUrl);
-    if (url.protocol !== 'https:' || url.origin !== 'https://playgama.com' || url.pathname !== '/game/orbit-shift' || url.search || url.hash) return null;
+    if (url.protocol !== 'https:' || url.origin !== approved.origin || url.pathname !== approved.pathname || url.search || url.hash || url.username || url.password) return null;
     return url.href;
   } catch {
     return null;
