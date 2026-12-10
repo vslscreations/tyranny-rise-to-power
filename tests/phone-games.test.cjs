@@ -100,7 +100,10 @@ test('Orbit Shift opens in a new tab while Tyranny remains open', () => {
   assert.match(css, /\.game-tile:focus-visible/);
 });
 
-test('Games menu has no incentive banner or reward status messaging', () => {
+test('Games menu has no footer invitation and centers game titles', () => {
+  assert.doesNotMatch(app, /More games can be added/i);
+  assert.doesNotMatch(app, /games-footnote/);
+  assert.match(css, /\.game-tile\{[^}]*text-align:center/);
   assert.doesNotMatch(app, /PLAY &amp; EARN|Reward Claimed|Reward Available|Daily launch reward/);
   assert.doesNotMatch(app, /games-earn-banner|game-reward-status|games-reward-notice/);
 });

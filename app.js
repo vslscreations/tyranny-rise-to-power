@@ -5490,7 +5490,6 @@ function renderGamesApp(body) {
           <span>${escapeHtml(game.title)}</span>
         </a>` : '';
       }).join('')}</div>` : '<p class="games-empty">No games are available yet.</p>'}
-      <p class="games-footnote">More games can be added to this folder.</p>
     </section>
   `;
 }
