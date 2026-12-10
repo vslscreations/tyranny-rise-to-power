@@ -281,6 +281,12 @@ const appCatalog = {
     color: '#ffb86b',
     unread: 0,
   },
+  executivecommand: {
+    name: 'Executive Command',
+    icon: './images/icons/executive-command.svg',
+    color: '#d9b45b',
+    unread: 0,
+  },
 };
 
 // Phone-only folders stay separate from the server-managed iMap catalog.
@@ -563,6 +569,8 @@ const moderatorAppState = {
   ownerHistory: [],
   currentSubpage: 'queue',
 };
+
+const executiveCommandState = { visible: false };
 
 function clearOwnerCitizenLookup() {
   moderatorAppState.ownerSearchRequestToken++;
@@ -5163,7 +5171,8 @@ function renderAppGrid() {
   const keys = [...Object.keys(appCatalog), ...Object.keys(phoneFolderCatalog)]
     .filter((appId) => appId !== 'messages')
     .filter((appId) => appId !== 'associates')
-    .filter((appId) => appId !== 'moderator' || moderatorAppState.visible);
+    .filter((appId) => appId !== 'moderator' || moderatorAppState.visible)
+    .filter((appId) => appId !== 'executivecommand' || executiveCommandState.visible === true);
   appGrid.innerHTML = keys
     .map((appId) => {
       const app = getAppDefinition(appId);
@@ -5194,6 +5203,10 @@ function renderAppGrid() {
   appGrid.querySelectorAll('.app-icon').forEach((button) => {
     button.addEventListener('click', () => {
       const appId = button.dataset.appId;
+      if (appId === 'executivecommand') {
+        if (executiveCommandState.visible === true) void launchExecutiveCommand();
+        return;
+      }
       if (getAppDefinition(appId).locked) {
         openApp(appId, 'locked');
         return;
@@ -5202,6 +5215,55 @@ function renderAppGrid() {
     });
   });
 }
+
+async function refreshExecutiveCommandVisibility() {
+  const epoch = authBootstrapEpoch;
+  const supabase = getAuthClient();
+  executiveCommandState.visible = false;
+  try {
+    const session = (await supabase?.auth.getSession())?.data?.session;
+    if (!session?.user) {
+      renderAppGrid();
+      return false;
+    }
+    const result = await supabase.rpc('is_owner_for_authenticated_user');
+    if (epoch !== authBootstrapEpoch) return false;
+    executiveCommandState.visible = !result?.error && result?.data === true;
+  } catch (error) {
+    console.warn('Executive Command owner check failed:', error);
+    executiveCommandState.visible = false;
+  }
+  renderAppGrid();
+  return executiveCommandState.visible;
+}
+
+async function launchExecutiveCommand() {
+  if (executiveCommandState.visible !== true) return;
+  const popup = window.open('about:blank', '_blank');
+  if (!popup) {
+    window.alert('Allow pop-ups to open Executive Command.');
+    return;
+  }
+  popup.opener = null;
+  try {
+    const supabase = getAuthClient();
+    const { data, error } = await supabase.functions.invoke('get-tec-mobile-url', {
+      method: 'POST',
+      body: {},
+    });
+    if (error) throw error;
+    const target = new URL(data?.url);
+    if (target.protocol !== 'https:' || !target.hostname.endsWith('.ts.net') || target.port || target.pathname !== '/' || target.search || target.hash || target.username || target.password) {
+      throw new Error('Invalid Executive Command address.');
+    }
+    popup.location.replace(target.href);
+  } catch (error) {
+    popup.close();
+    console.warn('Executive Command could not be opened:', error);
+    window.alert('Executive Command could not be opened. Please try again.');
+  }
+}
+
 
 function bindCitizenReputationTools(host, citizenId) {
   const rules = host.querySelector('[data-reputation-rules]');
@@ -13231,7 +13293,7 @@ async function bootstrapAuthSession() {
       }
     }
 
-    await Promise.all([loadCitizenProfile(profileState.citizen), refreshModeratorAppVisibility()]);
+    await Promise.all([loadCitizenProfile(profileState.citizen), refreshModeratorAppVisibility(), refreshExecutiveCommandVisibility()]);
     if (epoch !== authBootstrapEpoch) return;
 
     hideCitizenSetup();
@@ -13662,6 +13724,7 @@ function initializeAuthUi() {
         // Remove cached account views before another citizen can sign in.
         document.querySelectorAll('.app-window').forEach(node => node.remove());
         moderatorAppState.visible = false;
+        executiveCommandState.visible = false;
         moderatorAppState.securityCapabilities = null;
         moderatorAppState.canOpenWorkstation = false;
         moderatorAppState.securityOnly = false;
@@ -13688,6 +13751,10 @@ function initializeAuthUi() {
       }
 
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        if (event === 'SIGNED_IN' && profileState.citizen?.auth_user_id !== session?.user?.id) {
+          executiveCommandState.visible = false;
+          renderAppGrid();
+        }
         if (profileState.citizen?.auth_user_id !== session?.user?.id) window.TyrannyLeveling?.reset();
         // Supabase can emit SIGNED_IN on tab focus. Refreshing a token does not
         // require downloading the profile or rebuilding the game screen.

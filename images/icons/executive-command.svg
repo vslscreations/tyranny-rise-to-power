@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Executive crest">
+  <defs>
+    <linearGradient id="field" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#121c2c"/>
+      <stop offset="1" stop-color="#05080e"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f5d982"/>
+      <stop offset="1" stop-color="#b68a37"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="118" height="118" rx="26" fill="url(#field)"/>
+  <rect x="4" y="4" width="112" height="112" rx="23" fill="none" stroke="#d3ad58" stroke-opacity=".42" stroke-width="2"/>
+  <path d="M60 15 68 27 82 22 82 37 97 41 88 53 99 64 85 70 87 85 72 83 65 98 55 86 42 95 38 80 23 79 31 65 20 55 34 48 30 33 45 35 52 21Z" fill="none" stroke="url(#gold)" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M60 36c-8 0-14 5-18 12-5-3-10-4-15-3 5 4 8 8 10 13-5 0-9 2-13 6 8 0 13 2 18 6 4 3 8 4 13 3v-9l5 5 5-5v9c5 1 9 0 13-3 5-4 10-6 18-6-4-4-8-6-13-6 2-5 5-9 10-13-5-1-10 0-15 3-4-7-10-12-18-12Z" fill="url(#gold)"/>
+  <path d="m59 58-7 20 8-5 8 5-7-20" fill="#111a29"/>
+  <path d="M60 79v13m-16 2h32m-27-5h22" stroke="#e5c56e" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="60" cy="31" r="3" fill="#f5d982"/>
+</svg>
