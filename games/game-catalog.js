@@ -18,5 +18,12 @@
       sourceUrl: 'https://play.city.klipzi.com/',
       launchType: 'external',
     }),
+    Object.freeze({
+      id: 'new-world-champions',
+      title: 'New World Champions',
+      icon: './images/icons/new-world-champions.png',
+      sourceUrl: 'https://newworldchampions.tech/gioca/',
+      launchType: 'external',
+    }),
   ]);
 });

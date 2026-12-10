@@ -20,7 +20,7 @@ test('Games folder uses the approved executive crest as its home-screen artwork'
 
 test('Games folder uses a reusable catalog with the approved Orbit Shift public page', () => {
   assert.ok(Object.isFrozen(catalog));
-  assert.equal(catalog.length, 2);
+  assert.equal(catalog.length, 3);
   for (const game of catalog) {
     assert.ok(Object.isFrozen(game));
     assert.deepEqual(Object.keys(game).sort(), ['icon', 'id', 'launchType', 'sourceUrl', 'title']);
@@ -49,11 +49,29 @@ test('Klipzi City sits after Orbit Shift and opens its approved public page exte
   assert.match(app, /'klipzi-city': Object\.freeze\(\{ origin: 'https:\/\/play\.city\.klipzi\.com', pathname: '\/' \}\)/);
 });
 
+test('New World Champions is appended with its exact approved external page', () => {
+  assert.equal(catalog[0].id, 'orbit-shift');
+  assert.equal(catalog[1].id, 'klipzi-city');
+  assert.deepEqual(catalog[2], {
+    id: 'new-world-champions',
+    title: 'New World Champions',
+    icon: './images/icons/new-world-champions.png',
+    sourceUrl: 'https://newworldchampions.tech/gioca/',
+    launchType: 'external',
+  });
+  assert.match(app, /'new-world-champions': Object\.freeze\(\{ origin: 'https:\/\/newworldchampions\.tech', pathname: '\/gioca\/' \}\)/);
+});
+
 test('only exact approved game pages can be opened from the Games folder', () => {
   const start = app.indexOf('const APPROVED_EXTERNAL_GAMES'), end = app.indexOf('function renderGamesApp');
   const approvedExternalGameUrl = new Function(`${app.slice(start, end)}; return approvedExternalGameUrl;`)();
   assert.equal(approvedExternalGameUrl(catalog[0]), 'https://playgama.com/game/orbit-shift');
   assert.equal(approvedExternalGameUrl(catalog[1]), 'https://play.city.klipzi.com/');
+  assert.equal(approvedExternalGameUrl(catalog[2]), 'https://newworldchampions.tech/gioca/');
+  const newWorldChampions = catalog[2];
+  for (const sourceUrl of ['http://newworldchampions.tech/gioca/', 'https://newworldchampions.tech.evil.example/gioca/', 'https://newworldchampions.tech/other', 'https://newworldchampions.tech/gioca/?ref=x', 'https://user@newworldchampions.tech/gioca/']) {
+    assert.equal(approvedExternalGameUrl({ ...newWorldChampions, sourceUrl }), null, sourceUrl);
+  }
   const klipzi = catalog[1];
   for (const sourceUrl of ['http://play.city.klipzi.com/', 'https://play.city.klipzi.com.evil.example/', 'https://evil.example/?u=https://play.city.klipzi.com/',
     'https://play.city.klipzi.com/other', 'https://play.city.klipzi.com/?ref=x', 'https://play.city.klipzi.com/#x', 'https://user@play.city.klipzi.com/', 'javascript:alert(1)']) {

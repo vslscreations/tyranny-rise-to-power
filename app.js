@@ -5454,6 +5454,7 @@ function setClock() {
 const APPROVED_EXTERNAL_GAMES = Object.freeze({
   'orbit-shift': Object.freeze({ origin: 'https://playgama.com', pathname: '/game/orbit-shift' }),
   'klipzi-city': Object.freeze({ origin: 'https://play.city.klipzi.com', pathname: '/' }),
+  'new-world-champions': Object.freeze({ origin: 'https://newworldchampions.tech', pathname: '/gioca/' }),
 });
 
 function approvedExternalGameUrl(game) {
