@@ -553,7 +553,6 @@ const moderatorAppState = {
   ownerSearchRequestToken: 0,
   citizenDirectory: { query: '', offset: 0, rows: [], hasMore: false, loading: false, error: null, selectedId: null, requestToken: 0, deleting: false },
   announcement: { title: '', body: '', preview: false, busy: false, requestId: null, error: '', message: '' },
-  bugReports: { loading: false, error: '', reports: [], unreviewed: 0, category: 'all', status: 'unreviewed' },
   ownerAmount: '',
   ownerReason: '',
   ownerScope: 'citizen',
@@ -10266,7 +10265,6 @@ function renderAppContent(appId, mode = 'normal') {
       ? '<button type="button" class="secondary-button moderator-subpage-button active" data-action="moderator-subpage" data-subpage="workstation" aria-pressed="true"><span aria-hidden="true">⌕</span> Citizen Management</button>'
       : `<button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="activity" aria-pressed="false"><span aria-hidden="true">◷</span> Activity Center</button>
           <button type="button" class="secondary-button moderator-subpage-button active" data-action="moderator-subpage" data-subpage="queue" aria-pressed="true"><span aria-hidden="true">▤</span> Submission review</button>
-          <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="bug-reports" aria-pressed="false"><span aria-hidden="true">⚑</span> Bug Reports <span id="moderatorBugReportCount" class="moderator-review-count">0</span></button>
           <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="citizens" aria-pressed="false"><span aria-hidden="true">♙</span> Citizen management</button>
           ${moderatorAppState.canOpenWorkstation ? '<button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="workstation" aria-pressed="false"><span aria-hidden="true">⌕</span> Citizen Management workstation</button>' : ''}
           <button type="button" class="secondary-button moderator-subpage-button" data-action="moderator-subpage" data-subpage="owner" aria-pressed="false"><span aria-hidden="true">◈</span> Balance adjustments</button>
@@ -10292,14 +10290,6 @@ function renderAppContent(appId, mode = 'normal') {
           <div id="moderatorQueueNotice" aria-live="polite"></div>
           <div id="moderatorQueueCount" class="moderator-queue-count" aria-live="polite"></div>
           <div id="moderatorQueueState" class="moneytree-empty-state"><strong>Loading moderation queue…</strong><p>Verifying moderator authorization and fetching pending submissions.</p></div>
-        </div>
-
-        <div class="moneytree-panel moderator-subpage-panel" data-moderator-subpage="bug-reports">
-          <div class="moneytree-panel-header">
-            <div><span class="moderator-panel-kicker">Player feedback</span><h4>Bug Reports</h4><p>Review player-submitted issues and keep private moderator notes.</p></div>
-            <button type="button" class="moneytree-refresh-button" data-action="bug-reports-refresh">Refresh</button>
-          </div>
-          <div id="moderatorBugReportsState" aria-live="polite"></div>
         </div>
 
         <div class="moneytree-panel moderator-subpage-panel" data-moderator-subpage="citizens">
@@ -10348,7 +10338,6 @@ function renderAppContent(appId, mode = 'normal') {
     const announcementPanel = document.getElementById('moderatorAnnouncementState');
     const pollState = document.getElementById('moderatorPollState');
     const newsroomStateEl = document.getElementById('moderatorNewsroomState');
-    const bugReportsStateEl = document.getElementById('moderatorBugReportsState');
 
     const syncModeratorSubpageVisibility = () => {
       const activePage = moderatorAppState.currentSubpage || 'queue';
@@ -10363,65 +10352,6 @@ function renderAppContent(appId, mode = 'normal') {
         button.classList.toggle('active', isActive);
         button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
       });
-    };
-
-    const renderBugReports = () => {
-      if (!bugReportsStateEl) return;
-      const state = moderatorAppState.bugReports;
-      const count = document.getElementById('moderatorBugReportCount');
-      if (count) count.textContent = String(state.unreviewed);
-      if (state.loading) {
-        bugReportsStateEl.innerHTML = '<div class="moneytree-empty-state"><strong>Loading reports…</strong></div>';
-        return;
-      }
-      if (state.error) {
-        bugReportsStateEl.innerHTML = `<div class="moneytree-discussion-message error">${escapeHtml(state.error)}</div>`;
-        return;
-      }
-      const labels = {
-        account_login: 'Account and Login', moneytree: 'MoneyTree', store_purchases: 'Store and Purchases',
-        careers_education: 'Careers and Education', fakebook: 'FakeBook', imap: 'iMap',
-        visual_performance: 'Visual and Performance Issues', other: 'Other',
-      };
-      const filters = `<div class="moderator-bug-toolbar">
-        <select aria-label="Filter reports by status" data-bug-filter="status">
-          ${[['unreviewed','New'],['under_review','Under Review'],['resolved','Resolved'],['duplicate','Duplicate'],['all','All statuses']].map(([v,l]) => `<option value="${v}" ${state.status === v ? 'selected' : ''}>${l}</option>`).join('')}
-        </select>
-        <select aria-label="Filter reports by category" data-bug-filter="category">
-          <option value="all" ${state.category === 'all' ? 'selected' : ''}>All categories</option>
-          ${Object.entries(labels).map(([v,l]) => `<option value="${v}" ${state.category === v ? 'selected' : ''}>${l}</option>`).join('')}
-        </select>
-        <strong>${state.unreviewed} unreviewed</strong>
-      </div>`;
-      const cards = state.reports.map((report) => `<article class="moneytree-review-item moderator-bug-card" data-bug-report-id="${escapeHtml(report.id)}">
-        <div class="moneytree-review-header"><div><div class="moneytree-review-title">${escapeHtml(labels[report.category] || report.category)}</div>
-          <div class="moderator-bug-meta">${escapeHtml(report.citizen_username)} · ${escapeHtml(new Date(report.submitted_at).toLocaleString())} · ${escapeHtml(report.game_version || 'Version unavailable')}</div></div>
-          <span class="moneytree-review-pill">${escapeHtml(report.status === 'unreviewed' ? 'New' : report.status.replace('_', ' '))}</span></div>
-        <div class="moderator-bug-description">${escapeHtml(report.description)}</div>
-        <details><summary>Device details</summary><div class="moderator-bug-meta">${escapeHtml(report.device_info?.user_agent || 'Not available')}</div></details>
-        <label class="moneytree-review-label">Status
-          <select data-bug-status>
-            ${[['unreviewed','Unreviewed'],['under_review','Under Review'],['resolved','Resolved'],['duplicate','Duplicate']].map(([v,l]) => `<option value="${v}" ${report.status === v ? 'selected' : ''}>${l}</option>`).join('')}
-          </select>
-        </label>
-        <label class="moneytree-review-label">Internal moderator notes<textarea class="moneytree-review-reason moderator-bug-notes" maxlength="4000" data-bug-notes>${escapeHtml(report.moderator_notes || '')}</textarea></label>
-        <div class="moneytree-review-actions"><button type="button" class="moneytree-review-button approve" data-action="bug-report-save">Save report</button></div>
-      </article>`).join('');
-      bugReportsStateEl.innerHTML = filters + (cards || '<div class="moneytree-empty-state"><strong>No reports match these filters.</strong></div>');
-    };
-
-    const loadBugReports = async () => {
-      const state = moderatorAppState.bugReports;
-      state.loading = true; state.error = ''; renderBugReports();
-      try {
-        const { data, error } = await getAuthClient().functions.invoke('get-bug-reports', {
-          body: { status: state.status, category: state.category },
-        });
-        if (error || !Array.isArray(data?.reports)) throw error || new Error('Unable to load reports.');
-        state.reports = data.reports; state.unreviewed = Number(data.unreviewed_count) || 0;
-      } catch {
-        state.reports = []; state.error = 'Reports could not be loaded. Check moderator access and try again.';
-      } finally { state.loading = false; renderBugReports(); }
     };
 
     const renderNewsroomPanel = () => {
@@ -12001,42 +11931,6 @@ function renderAppContent(appId, mode = 'normal') {
     if (body.moderatorDraftHandler) {
       body.removeEventListener('input', body.moderatorDraftHandler);
     }
-    if (body.moderatorBugFilterHandler) body.removeEventListener('change', body.moderatorBugFilterHandler);
-    if (body.moderatorBugFilterHandler) body.removeEventListener('click', body.moderatorBugFilterHandler);
-    body.moderatorBugFilterHandler = async (event) => {
-      const filter = event.target.closest('[data-bug-filter]');
-      if (filter && event.type === 'change') {
-        moderatorAppState.bugReports[filter.dataset.bugFilter] = filter.value;
-        await loadBugReports();
-        return;
-      }
-      if (event.target.closest('[data-action="bug-reports-refresh"]')) {
-        await loadBugReports();
-        return;
-      }
-      const saveButton = event.target.closest('[data-action="bug-report-save"]');
-      if (saveButton) {
-        const card = saveButton.closest('[data-bug-report-id]');
-        if (!card) return;
-        saveButton.disabled = true;
-        try {
-          const { error } = await getAuthClient().functions.invoke('update-bug-report', {
-            body: {
-              id: card.dataset.bugReportId,
-              status: card.querySelector('[data-bug-status]').value,
-              moderator_notes: card.querySelector('[data-bug-notes]').value,
-            },
-          });
-          if (error) throw error;
-          await loadBugReports();
-        } catch {
-          moderatorAppState.bugReports.error = 'Changes could not be saved. Check moderator access and try again.';
-          renderBugReports();
-        } finally { saveButton.disabled = false; }
-      }
-    };
-    body.addEventListener('change', body.moderatorBugFilterHandler);
-    body.addEventListener('click', body.moderatorBugFilterHandler);
     body.moderatorDraftHandler = (event) => {
       const input = event.target.closest('[data-action="moderator-reject-reason"]');
       if (input?.dataset.contributionId) moderatorAppState.rejectionDrafts[input.dataset.contributionId] = input.value;
@@ -12062,7 +11956,6 @@ function renderAppContent(appId, mode = 'normal') {
               window.TyrannyActivityCenter?.deactivate();
               if (previousSubpage === 'activity') { void loadModeratorQueueForApp(); void refreshOwnerPanel(); }
             }
-            if (nextSubpage === 'bug-reports') void loadBugReports();
             if (nextSubpage === 'citizens' && moderatorAppState.ownerAccess) void loadCitizenDirectory();
             if (nextSubpage === 'workstation') {
               if (!moderatorAppState.canOpenWorkstation) {
@@ -13978,63 +13871,6 @@ function initializePhone() {
   });
 
   document.getElementById('closeSettings').addEventListener('click', closeSettingsMenu);
-  const bugReportForm = document.getElementById('bugReportForm');
-  const createBugSubmissionKey = () => {
-    if (crypto.randomUUID) return crypto.randomUUID();
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    return [...bytes].map((value, index) => `${[4, 6, 8, 10].includes(index) ? '-' : ''}${value.toString(16).padStart(2, '0')}`).join('');
-  };
-  const bugReportKey = () => {
-    if (!bugReportForm.dataset.submissionKey) bugReportForm.dataset.submissionKey = createBugSubmissionKey();
-    return bugReportForm.dataset.submissionKey;
-  };
-  document.getElementById('openBugReport')?.addEventListener('click', () => {
-    bugReportForm?.classList.remove('hidden');
-    document.getElementById('bugReportStatus').textContent = '';
-    document.getElementById('bugReportCategory')?.focus();
-  });
-  bugReportForm?.querySelectorAll('select, textarea').forEach((field) => {
-    field.addEventListener('input', () => { bugReportForm.dataset.submissionKey = createBugSubmissionKey(); });
-    field.addEventListener('change', () => { bugReportForm.dataset.submissionKey = createBugSubmissionKey(); });
-  });
-  bugReportForm?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const supabase = getAuthClient();
-    const category = document.getElementById('bugReportCategory')?.value || '';
-    const description = document.getElementById('bugReportDescription')?.value.trim() || '';
-    const status = document.getElementById('bugReportStatus');
-    const submit = document.getElementById('submitBugReport');
-    if (!bugReportForm.reportValidity()) return;
-    if (!supabase || !profileState.citizen?.auth_user_id) {
-      status.textContent = 'Sign in and load your citizen profile before reporting a bug.';
-      status.className = 'bug-report-status error';
-      return;
-    }
-    submit.disabled = true;
-    status.textContent = 'Submitting…';
-    status.className = 'bug-report-status';
-    try {
-      const gameVersion = document.querySelector('meta[name="game-version"]')?.content || window.TYRANNY_GAME_VERSION || null;
-      const { data, error } = await supabase.functions.invoke('submit-bug-report', {
-        body: { category, description, game_version: gameVersion, submission_key: bugReportKey() },
-      });
-      if (error || !data?.submitted) throw error || new Error('Submission failed');
-      status.textContent = data.duplicate ? 'This report was already received.' : 'Thank you. Your report was submitted.';
-      status.className = 'bug-report-status success';
-      bugReportForm.reset();
-      bugReportForm.dataset.submissionKey = createBugSubmissionKey();
-    } catch (error) {
-      const responseStatus = Number(error?.context?.status ?? error?.status ?? 0);
-      status.textContent = responseStatus === 429
-        ? 'You have reached the limit of 3 bug reports per hour. Please try again later.'
-        : 'We could not submit the report. Please try again in a moment.';
-      status.className = 'bug-report-status error';
-    } finally {
-      submit.disabled = false;
-    }
-  });
   document.getElementById('logoutButton').addEventListener('click', async () => {
     closeSettingsMenu();
     await handleLogout();

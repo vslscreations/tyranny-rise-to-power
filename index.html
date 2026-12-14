@@ -219,28 +219,8 @@
                 </div>
                 <div class="settings-list">
                   <button type="button" class="settings-item placeholder">Account</button>
-                  <button type="button" id="openBugReport" class="settings-item">Report a Bug</button>
                   <button type="button" id="logoutButton" class="settings-item danger">Logout</button>
                 </div>
-                <form id="bugReportForm" class="bug-report-form hidden" novalidate>
-                  <label for="bugReportCategory">Category</label>
-                  <select id="bugReportCategory" name="category" required>
-                    <option value="">Choose a category</option>
-                    <option value="account_login">Account and Login</option>
-                    <option value="moneytree">MoneyTree</option>
-                    <option value="store_purchases">Store and Purchases</option>
-                    <option value="careers_education">Careers and Education</option>
-                    <option value="fakebook">FakeBook</option>
-                    <option value="imap">iMap</option>
-                    <option value="visual_performance">Visual and Performance Issues</option>
-                    <option value="other">Other</option>
-                  </select>
-                  <label for="bugReportDescription">What happened?</label>
-                  <textarea id="bugReportDescription" name="description" rows="5" minlength="10" maxlength="2000" required placeholder="Describe what you expected and what happened."></textarea>
-                  <p class="bug-report-help">Please leave out passwords and other sensitive information.</p>
-                  <button id="submitBugReport" type="submit" class="settings-item bug-report-submit">Submit Report</button>
-                  <p id="bugReportStatus" class="bug-report-status" role="status" aria-live="polite"></p>
-                </form>
               </div>
             </div>
           </section>
