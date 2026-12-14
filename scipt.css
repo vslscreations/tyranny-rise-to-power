@@ -4651,6 +4651,51 @@ button {
   background: rgba(151, 28, 28, 0.26);
 }
 
+.bug-report-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px 10px 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f5ecda;
+}
+
+.bug-report-form.hidden { display: none; }
+.bug-report-form label { font-size: 0.86rem; font-weight: 700; }
+.bug-report-form select,
+.bug-report-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f5ecda;
+  font: inherit;
+}
+.bug-report-form select option { color: #111; }
+.bug-report-form textarea { min-height: 112px; resize: vertical; }
+.bug-report-help,
+.bug-report-status { margin: 0; font-size: 0.78rem; line-height: 1.4; }
+.bug-report-help { color: rgba(245, 236, 218, 0.68); }
+.bug-report-status.success { color: #a4efb5; }
+.bug-report-status.error { color: #ffb4a8; }
+.bug-report-submit { text-align: center; font-weight: 700; }
+.bug-report-submit:disabled { opacity: 0.65; }
+
+.moderator-bug-toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.moderator-bug-toolbar select { min-height: 42px; flex: 1 1 150px; }
+.moderator-bug-card { display: grid; gap: 10px; }
+.moderator-bug-meta { color: var(--muted, #a8aaa8); font-size: 0.84rem; overflow-wrap: anywhere; }
+.moderator-bug-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.moderator-bug-notes { min-height: 88px; width: 100%; box-sizing: border-box; }
+
+@media (max-width: 520px) {
+  .settings-panel { width: min(calc(100% - 20px), 420px); max-height: calc(100% - 88px); overflow-y: auto; margin: 0 10px 88px; }
+  .bug-report-form textarea { min-height: 132px; }
+}
+
 .notification-center {
   position: absolute;
   inset: 60px 16px auto 16px;
@@ -8766,6 +8811,31 @@ button {
 #app-moderator .moderator-directory-facts strong { color: #243d52; text-align: right; overflow-wrap: anywhere; }
 #app-moderator .moderator-directory-pagination { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; color: #647c8e; font-size: .72rem; }
 #app-moderator .moderator-directory-pagination button:disabled { opacity: .5; cursor: not-allowed; }
+#app-moderator .moderator-review-count {
+  display: inline-flex;
+  min-width: 20px;
+  min-height: 20px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0 5px;
+  background: #dcefeb;
+  color: #155d5d;
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+#app-moderator .moderator-bug-toolbar select,
+#app-moderator .moderator-bug-card select {
+  min-height: 42px;
+  border: 1px solid #dce4ec;
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: #fff;
+  color: #243d52;
+  font: inherit;
+}
+#app-moderator .moderator-bug-card textarea { min-height: 96px; color: #243d52; }
 #app-moderator .moderator-delete-panel { display: grid; gap: 10px; padding: 14px; border: 1px solid #e6b5b5; border-radius: 12px; background: #fff5f4; }
 #app-moderator .moderator-delete-panel p { margin: 0; color: #844242; font-size: .78rem; line-height: 1.5; }
 #app-moderator button:focus-visible, #app-moderator input:focus-visible, #app-moderator textarea:focus-visible, #app-moderator select:focus-visible { outline: 3px solid #72b8ba; outline-offset: 2px; }
