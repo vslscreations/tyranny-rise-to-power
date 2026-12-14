@@ -445,6 +445,7 @@ const storeState = {
   purchaseHistoryLoading: false,
   purchaseHistoryError: null,
   taxConfig: null,
+  taxConfigLoading: true,
   quote: null,
   purchaseRequestProductId: null,
   purchaseRequestKey: null,
@@ -6456,7 +6457,7 @@ function renderStoreApp() {
         </div>
       ` : ''}
 
-      ${storeState.taxConfig ? '' : `
+      ${storeState.taxConfig || storeState.taxConfigLoading ? '' : `
         <div class="store-error-state">
           <strong>Store checkout unavailable</strong>
           <p>Store checkout is temporarily unavailable because national sales tax has not been configured.</p>
@@ -6852,12 +6853,14 @@ async function fetchStoreCatalog() {
 
   storeState.loading = true;
   storeState.error = null;
+  storeState.taxConfigLoading = true;
   renderStoreApp();
 
   if (!supabase || !session?.user) {
     storeState.loading = false;
     storeState.hasLoaded = true;
     storeState.taxConfig = null;
+    storeState.taxConfigLoading = false;
     storeState.error = 'Please sign in to browse the Store.';
     renderStoreApp();
     return;
@@ -6922,6 +6925,7 @@ async function fetchStoreCatalog() {
     storeState.error = error?.message || 'Unable to load the Store right now. Please try again.';
     renderStoreApp();
   } finally {
+    storeState.taxConfigLoading = false;
     storeState.loading = false;
     renderStoreApp();
   }
